@@ -1,0 +1,14 @@
+name: Remediation Engine
+description: Detect, remediate, verify and propose fixes for security findings introduced by a pull request.
+author: manicho
+inputs:
+  mode:
+    description: >-
+      Stage of the pipeline to run: analyze, propose, verify-static, verify-dynamic, publish or cleanup.
+    required: true
+runs:
+  using: node24
+  main: dist/index.js
+branding:
+  icon: shield
+  color: blue
