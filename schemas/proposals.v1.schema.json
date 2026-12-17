@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manicho/remediation-engine/schemas/proposals.v1.schema.json",
+  "title": "Artifact produced by the propose job",
+  "type": "object",
+  "required": ["schemaVersion", "proposals"],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "proposals": { "type": "array", "items": { "type": "object" } }
+  }
+}

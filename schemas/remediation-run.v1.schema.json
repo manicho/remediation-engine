@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manicho/remediation-engine/schemas/remediation-run.v1.schema.json",
+  "title": "Final run record (remediation-run.json)",
+  "type": "object",
+  "required": ["schemaVersion", "engine", "run", "repository", "mode"],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "engine": {
+      "type": "object",
+      "required": ["version"],
+      "properties": { "version": { "type": "string" } }
+    },
+    "run": { "type": "object" },
+    "repository": { "type": "string" },
+    "mode": { "enum": ["SKIP", "DETECT_ONLY", "FULL"] }
+  }
+}
