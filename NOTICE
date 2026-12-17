@@ -1,0 +1,9 @@
+Remediation Engine
+Copyright 2026 The Remediation Engine contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+External analysis tools (Opengrep, OSV-Scanner, gitleaks) are not part of this
+distribution: they are downloaded at run time from their upstream releases,
+verified against pinned SHA-256 checksums, and invoked as separate processes.
+Each tool remains under its own license.

@@ -1,0 +1,30 @@
+# Dependencies and build output
+node_modules/
+coverage/
+*.tsbuildinfo
+# dist/ is intentionally versioned (see docs/adr/ADR-012)
+
+# Secrets and credentials — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.keystore
+credentials*.json
+secrets.*
+.npmrc.local
+
+# Local tooling and editor state
+.claude/settings.local.json
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Historical hand-off document, kept local only (not part of the public docs)
+docs/Remediation-Engine-contexto-y-direccion-MVP.md
