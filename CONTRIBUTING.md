@@ -1,0 +1,55 @@
+# Contributing to Remediation Engine
+
+Thanks for your interest in contributing. This project is **pre-release**; the scope and
+design are described in [`docs/MVP-IMPLEMENTATION.md`](docs/MVP-IMPLEMENTATION.md) and the
+decisions in [`docs/adr/`](docs/adr/). Technical documentation under `docs/` is written in
+Spanish; code, comments, the README and community files are in English.
+
+## Development setup
+
+Requirements: Node.js 24 (see `.nvmrc`) and npm.
+
+```sh
+npm ci
+npm run lint        # ESLint, including module-boundary rules
+npm run typecheck   # tsc --noEmit
+npm test            # Vitest
+npm run build       # bundles the action into dist/
+```
+
+`dist/` is committed. If you change anything under `src/`, run `npm run build` and commit
+the result; CI fails when `dist/` is out of date.
+
+## Architecture rules
+
+The code is a modular monolith. Each folder in `src/` is a module whose only public surface
+is its `index.ts`. Cross-module imports must go through that file and respect the allowed
+dependency graph (`eslint.config.js`). Relative imports use an explicit `.ts` extension.
+
+## Commits and pull requests
+
+- **Conventional Commits** for every commit message and for the pull request title, e.g.
+  `feat(analyzers): add gitleaks adapter` or `fix(config): reject unknown keys`.
+- **Developer Certificate of Origin (DCO):** every commit must carry a `Signed-off-by`
+  trailer. Use `git commit -s`. By signing off you certify the statements of the
+  [DCO](https://developercertificate.org/). There is no CLA.
+- **Privacy:** use your GitHub _noreply_ address as author and in `Signed-off-by`
+  (`<id>+<username>@users.noreply.github.com`). CI rejects any other address. Enable
+  _Keep my email addresses private_ and _Block command line pushes that expose my email_
+  in your GitHub settings.
+- Keep pull requests focused, add or update tests, and make sure CI is green.
+
+## Secrets
+
+Never commit secrets, tokens, keys or `.env*` files. CI runs gitleaks and GitHub push
+protection is enabled. If you commit a secret by mistake, rotate it immediately and tell
+the maintainers privately (see [`SECURITY.md`](SECURITY.md)).
+
+## Code of conduct
+
+Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+By contributing you agree that your contributions are licensed under the
+[Apache License 2.0](LICENSE).
