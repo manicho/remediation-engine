@@ -1,0 +1,40 @@
+{
+  "name": "remediation-engine",
+  "version": "0.0.0",
+  "description": "Automated security remediation for GitHub pull requests: detect, fix, verify, propose.",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/manicho/remediation-engine.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "check:readme": "node scripts/check-readme.mjs",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:emails": "node scripts/check-emails.mjs",
+    "check:commits": "node scripts/check-commits.mjs",
+    "check:dist": "node scripts/check-dist.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "ajv": "^8.20.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-boundaries": "^7.4.5",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}
