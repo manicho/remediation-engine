@@ -1,0 +1,171 @@
+import {
+  classifyJump,
+  compareSeverity,
+  compareVersions,
+  isPrerelease,
+  specStyle,
+} from '../domain/index.ts';
+import type {
+  AbstainDecision,
+  AbstentionCode,
+  Decision,
+  DependencyFacts,
+  DependencyPlan,
+  EffectiveConfig,
+  Finding,
+} from '../domain/index.ts';
+
+const DAY_MS = 86_400_000;
+
+const abstain = (f: Finding, code: AbstentionCode, detail: string): AbstainDecision => ({
+  findingId: f.id,
+  action: 'abstain',
+  code,
+  detail,
+});
+
+/**
+ * P1 — dependency policy (docs §8.1). Pure: all registry and OSV knowledge arrives in `facts`.
+ * Picks the minimal published version that clears every advisory and judges the step to it.
+ * Minor steps abstain until verification can run tests (M3, ADR-016).
+ */
+export function decideDependency(
+  finding: Finding,
+  facts: DependencyFacts,
+  config: EffectiveConfig,
+  nowMs: number,
+  dynamicVerification = false,
+): Decision {
+  const dep = config.dependencies;
+  const label = `${facts.packageName}@${facts.from}`;
+  if (!dep.remediate) {
+    return abstain(
+      finding,
+      'ABSTAIN_REMEDIATION_DISABLED',
+      'Dependency remediation is disabled in the configuration.',
+    );
+  }
+  if (compareSeverity(finding.severity, dep.minSeverity) < 0) {
+    return abstain(
+      finding,
+      'ABSTAIN_BELOW_SEVERITY_THRESHOLD',
+      `Severity ${finding.severity} is below the configured threshold (${dep.minSeverity}).`,
+    );
+  }
+  if (facts.lockfileVersion < 2) {
+    return abstain(
+      finding,
+      'ABSTAIN_UNSUPPORTED_LOCKFILE',
+      `${facts.lockfilePath} uses lockfileVersion ${facts.lockfileVersion}; only 2 and 3 are supported.`,
+    );
+  }
+  if (facts.workspaces) {
+    return abstain(
+      finding,
+      'ABSTAIN_NPM_WORKSPACES_UNSUPPORTED',
+      'The project uses npm workspaces, which are detection-only in this version.',
+    );
+  }
+  if (facts.direct && facts.group === 'devDependencies' && !dep.includeDevDependencies) {
+    return abstain(
+      finding,
+      'ABSTAIN_DEV_DEPENDENCY_EXCLUDED',
+      `${label} is a devDependency and devDependencies are excluded by the configuration.`,
+    );
+  }
+  if (facts.lookupError !== undefined) {
+    return abstain(
+      finding,
+      'ABSTAIN_REGISTRY_UNREACHABLE',
+      `Could not query the registry or OSV: ${facts.lookupError}`,
+    );
+  }
+  let style: DependencyPlan['style'] = 'in-range';
+  if (facts.direct) {
+    const parsed = facts.declaredSpec === undefined ? null : specStyle(facts.declaredSpec);
+    if (parsed === null) {
+      return abstain(
+        finding,
+        'ABSTAIN_UNSUPPORTED_RANGE',
+        `The declared specifier ${facts.declaredSpec === undefined ? '(none)' : `"${facts.declaredSpec}"`} is not a plain version range.`,
+      );
+    }
+    style = parsed;
+  }
+
+  const newer = facts.candidates.filter((c) => compareVersions(c.version, facts.from) > 0);
+  const usable = newer.filter((c) => !isPrerelease(c.version) && !c.deprecated);
+  const clean = usable.filter((c) => !c.vulnerable);
+  const target = [...clean].sort((a, b) => compareVersions(a.version, b.version))[0];
+  if (target === undefined) {
+    const anyClean = newer.some((c) => !c.vulnerable);
+    return facts.advisoriesWithFix || anyClean
+      ? abstain(
+          finding,
+          'ABSTAIN_NO_ELIGIBLE_VERSION',
+          `No release of ${facts.packageName} above ${facts.from} is stable, not deprecated and free of known vulnerabilities.`,
+        )
+      : abstain(finding, 'ABSTAIN_NO_FIX_AVAILABLE', `No fixed release of ${label} is published.`);
+  }
+
+  const jump = classifyJump(facts.from, target.version);
+  if (jump === 'major' || jump === 'none') {
+    return abstain(
+      finding,
+      'ABSTAIN_MAJOR_UPGRADE',
+      `The minimal fixing version ${target.version} is a major step from ${facts.from} (0.x minor steps count as major).`,
+    );
+  }
+  if (jump === 'minor') {
+    if (!dep.allowMinor) {
+      return abstain(
+        finding,
+        'ABSTAIN_MINOR_DISABLED',
+        `Fixing ${label} needs the minor step to ${target.version}, which is disabled in the configuration.`,
+      );
+    }
+    if (!dynamicVerification) {
+      return abstain(
+        finding,
+        'ABSTAIN_MINOR_REQUIRES_TESTS',
+        `Fixing ${label} needs the minor step to ${target.version}, which requires passing build and tests (not available yet).`,
+      );
+    }
+  }
+  const publishedMs =
+    target.publishedAt === undefined ? Number.NaN : Date.parse(target.publishedAt);
+  if (Number.isNaN(publishedMs)) {
+    return abstain(
+      finding,
+      'ABSTAIN_REGISTRY_UNREACHABLE',
+      `The registry did not report when ${facts.packageName}@${target.version} was published.`,
+    );
+  }
+  if (nowMs - publishedMs < dep.minReleaseAgeDays * DAY_MS) {
+    return abstain(
+      finding,
+      'ABSTAIN_RELEASE_TOO_RECENT',
+      `${facts.packageName}@${target.version} was published ${target.publishedAt}, less than ${dep.minReleaseAgeDays} day(s) ago.`,
+    );
+  }
+
+  return {
+    findingId: finding.id,
+    action: 'remediate',
+    remediatorId: 'npm-dependency',
+    plan: {
+      kind: 'dependency',
+      packageName: facts.packageName,
+      lockfilePath: facts.lockfilePath,
+      projectDir: facts.projectDir,
+      from: facts.from,
+      to: target.version,
+      jump,
+      direct: facts.direct,
+      ...(facts.group ? { group: facts.group } : {}),
+      style,
+      advisories: [...facts.advisoryIds],
+      publishedAt: target.publishedAt as string,
+    },
+  };
+}

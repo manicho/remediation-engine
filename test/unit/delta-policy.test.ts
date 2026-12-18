@@ -122,9 +122,12 @@ describe('decisions (M1: detection only)', () => {
   it('abstains on every finding with the mode reason or the category code', () => {
     const f = [finding('a'), finding('b')];
     const forked = decideFindings(f, { mode: 'DETECT_ONLY', reason: 'DETECT_ONLY_FORK' });
-    expect(forked.every((d) => d.code === 'DETECT_ONLY_FORK' && d.action === 'abstain')).toBe(true);
+    expect(forked.every((d) => d.action === 'abstain' && d.code === 'DETECT_ONLY_FORK')).toBe(true);
     const full = decideFindings(f, { mode: 'FULL' });
-    expect(full.map((d) => d.code)).toEqual(['DETECT_ONLY_CATEGORY', 'DETECT_ONLY_CATEGORY']);
+    expect(full.map((d) => (d.action === 'abstain' ? d.code : d.action))).toEqual([
+      'DETECT_ONLY_CATEGORY',
+      'DETECT_ONLY_CATEGORY',
+    ]);
     expect(full.map((d) => d.findingId)).toEqual(f.map((x) => x.id));
     expect(DEFAULT_CONFIG.version).toBe(1);
   });

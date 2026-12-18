@@ -5,4 +5,11 @@
  */
 export const MODULE_NAME = 'reporting' as const;
 
-export { SUMMARY_MARKER, renderComment, renderJobSummary, statusLine } from './render.ts';
+export {
+  SUMMARY_MARKER,
+  isVerified,
+  renderComment,
+  renderJobSummary,
+  renderPullRequestBody,
+  statusLine,
+} from './render.ts';

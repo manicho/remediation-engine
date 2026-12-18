@@ -3,6 +3,7 @@ import type { ConfigStatus } from './config.ts';
 import type { AnalyzerId, Category, Finding } from './findings.ts';
 import type { ExecutionMode, ModeReason } from './modes.ts';
 import type { PullRequestOrigin } from './pull-request.ts';
+import type { PublishCode, Remediation, VerificationResult } from './remediation.ts';
 
 export interface AnalyzerRunSummary {
   readonly id: AnalyzerId;
@@ -23,10 +24,22 @@ export interface PreexistingSummary {
   readonly byCategory: Partial<Record<Category, number>>;
 }
 
+/** What happened to the remediation branch and its pull request (docs §20.2). */
+export interface RemediationPublication {
+  readonly status: 'created' | 'updated' | 'unchanged' | 'closed' | 'none' | 'skipped' | 'blocked';
+  readonly code?: PublishCode;
+  readonly detail?: string;
+  readonly pullRequest?: number;
+  readonly pullRequestUrl?: string;
+  readonly branch?: string;
+  readonly tipSha?: string;
+}
+
 export interface PublicationRecord {
   readonly status: 'comment-updated' | 'comment-created' | 'summary-only' | 'skipped';
   readonly commentId?: number;
   readonly reason?: string;
+  readonly remediation?: RemediationPublication;
 }
 
 /** Final record of a run (`remediation-run.json`, docs §14.3). */
@@ -65,8 +78,8 @@ export interface RunRecord {
     readonly preexistingSummary: PreexistingSummary;
   };
   readonly decisions: readonly Decision[];
-  readonly remediations: readonly never[];
-  readonly combinedVerification: readonly never[];
+  readonly remediations: readonly Remediation[];
+  readonly combinedVerification: readonly VerificationResult[];
   readonly publication: PublicationRecord;
   readonly cost: {
     readonly actionsMinutesByJob: Record<string, number>;

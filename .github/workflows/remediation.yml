@@ -64,12 +64,70 @@ jobs:
           retention-days: ${{ steps.engine.outputs.retention-days || 90 }}
           if-no-files-found: ignore
 
+  verify-static:
+    name: Verify (static)
+    needs: analyze
+    # Only runs when `analyze` produced remediation candidates. A skipped job is not a failure.
+    if: ${{ needs.analyze.result == 'success' && needs.analyze.outputs.has-candidates == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Runs npm on the pull request's manifests (always with --ignore-scripts). Read-only, no secrets.
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: engine
+          persist-credentials: false
+      - name: Check out the pull request head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          path: target
+          persist-credentials: false
+      - name: Set up Node.js (deterministic npm)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Restore pinned analyzer binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/remediation-engine/tools
+          key: remediation-engine-tools-${{ runner.os }}-${{ hashFiles('engine/tools/tools.lock.json') }}
+      - name: Download the analysis
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: remediation-engine-analysis-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine
+      - name: Verify
+        id: engine
+        uses: ./engine
+        with:
+          mode: verify-static
+          target-dir: ${{ github.workspace }}/target
+          artifact-dir: ${{ runner.temp }}/remediation-engine
+        env:
+          RE_ENGINE_COMMIT: ${{ job.workflow_sha }}
+      - name: Upload the verified candidates
+        if: ${{ always() && steps.engine.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remediation-engine-candidates-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine/candidates.json
+          retention-days: ${{ needs.analyze.outputs.retention-days || 90 }}
+          if-no-files-found: ignore
+
   publish:
     name: Publish
-    needs: analyze
-    # `SKIP` runs are fully reported by `analyze`. Jobs skipped by `needs` are skipped too, so later
-    # milestones use `!cancelled() && !failure()` here (verified against the Actions semantics).
-    if: ${{ needs.analyze.result == 'success' && needs.analyze.outputs.mode != 'SKIP' }}
+    needs: [analyze, verify-static]
+    # `verify-static` is skipped when there is nothing to verify, and a skipped dependency would
+    # skip this job too; `!cancelled() && !failure()` keeps it running in that case. `SKIP` runs are
+    # fully reported by `analyze`.
+    if: ${{ !cancelled() && !failure() && needs.analyze.result == 'success' && needs.analyze.outputs.mode != 'SKIP' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The only job allowed to write to the repository. It executes no code of the pull request.
@@ -89,6 +147,12 @@ jobs:
         with:
           name: remediation-engine-analysis-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/remediation-engine
+      - name: Download the verified candidates
+        if: ${{ needs.verify-static.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: remediation-engine-candidates-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine
       - name: Publish
         id: engine
         uses: ./engine
@@ -105,3 +169,34 @@ jobs:
           path: ${{ runner.temp }}/remediation-engine/remediation-run.json
           retention-days: ${{ needs.analyze.outputs.retention-days || 90 }}
           if-no-files-found: ignore
+
+  cleanup:
+    name: Cleanup
+    # Closing a pull request removes the second PR and its branch. Never for fork pull requests,
+    # which never get a remediation branch.
+    if: ${{ github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Separate group: a close event must not be cancelled by, nor cancel, the run of another push.
+    concurrency:
+      group: remediation-engine-cleanup-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out the engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: engine
+          persist-credentials: false
+      - name: Clean up
+        uses: ./engine
+        with:
+          mode: cleanup
+          artifact-dir: ${{ runner.temp }}/remediation-engine
+        env:
+          RE_ENGINE_COMMIT: ${{ job.workflow_sha }}
+          GITHUB_TOKEN: ${{ github.token }}

@@ -15,12 +15,15 @@ import { CONFIG_PATH, loadConfig } from '../config/index.ts';
 import { computeDelta, packageKey, summarizePreexisting } from '../delta/index.ts';
 import type {
   AnalyzerRunSummary,
+  Decision,
+  DependencyFacts,
   EffectiveConfig,
   Finding,
+  Remediation,
   RevisionRef,
   RunError,
 } from '../domain/index.ts';
-import { pullRequestOrigin } from '../domain/index.ts';
+import { isDependencyLocation, pullRequestOrigin } from '../domain/index.ts';
 import { ToolInstaller, Workspace, currentPlatform, parseToolsLock } from '../execution/index.ts';
 import {
   appendStepSummary,
@@ -28,10 +31,13 @@ import {
   readRunInfo,
   setOutput,
 } from '../github/index.ts';
+import type { ModeDecision } from '../policy/index.ts';
 import { decideExecutionMode, decideFindings } from '../policy/index.ts';
+import { DependencyRemediator } from '../remediation/index.ts';
 import { renderJobSummary } from '../reporting/index.ts';
 import { EngineError, registerSecretsFromEnv, toErrorMessage } from '../shared/index.ts';
 import { getInput } from './context.ts';
+import { applyChainOutcomes, groupSteps } from './dependencies.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { isExcluded } from './paths.ts';
 import { ENGINE_VERSION } from './version.ts';
@@ -109,6 +115,7 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
   const newFindings: Finding[] = [];
   const preexistingFindings: Finding[] = [];
   let mergeBaseSha: string | undefined;
+  let lockfileVersions = new Map<string, number>();
 
   if (modeDecision.mode !== 'SKIP') {
     try {
@@ -126,7 +133,29 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
     errors.push(...result.errors);
     newFindings.push(...result.new);
     preexistingFindings.push(...result.preexisting);
+    lockfileVersions = result.lockfileVersions;
     await writeEvidence(outDir, result.raw);
+  }
+
+  // Policy P1 and the dependency patches (docs §9.2 steps 8-9). Only FULL mode remediates.
+  let decisions: Decision[] = [];
+  let candidates: Remediation[] = [];
+  if (modeDecision.mode !== 'SKIP') {
+    const planned = await ctx.log.group('Plan dependency remediations', () =>
+      planRemediations(
+        ctx,
+        ws,
+        config,
+        pr.headSha,
+        modeDecision,
+        newFindings,
+        lockfileVersions,
+        dir,
+      ),
+    );
+    decisions = planned.decisions;
+    candidates = planned.candidates;
+    errors.push(...planned.errors);
   }
 
   const analysis: AnalysisArtifact = {
@@ -163,14 +192,16 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
     },
     analyzers,
     findings: { new: newFindings, preexistingSummary: summarizePreexisting(preexistingFindings) },
-    decisions: modeDecision.mode === 'SKIP' ? [] : decideFindings(newFindings, modeDecision),
-    hasCandidates: false,
+    decisions,
+    hasCandidates: candidates.length > 0,
     hasSqliCandidates: false,
+    candidates,
+    effectiveConfig: config,
     errors,
   };
   await writeArtifact(outDir, ARTIFACT_FILES.analysis, 'analysis', analysis);
   setOutput('mode', analysis.mode, ctx.env);
-  setOutput('has-candidates', 'false', ctx.env);
+  setOutput('has-candidates', String(candidates.length > 0), ctx.env);
   setOutput('has-sqli-candidates', 'false', ctx.env);
   setOutput('artifact-dir', outDir, ctx.env);
   setOutput('retention-days', String(config.evidence.artifactRetentionDays), ctx.env);
@@ -192,6 +223,7 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
 }
 
 interface AnalysisResult {
+  lockfileVersions: Map<string, number>;
   analyzers: AnalyzerRunSummary[];
   errors: RunError[];
   new: Finding[];
@@ -351,7 +383,8 @@ async function analyzeRevisions(
 
   await ws.removeWorktree(baseWs.dir).catch(() => undefined);
   newFindings.sort((a, b) => a.id.localeCompare(b.id));
-  return { analyzers, errors, new: newFindings, preexisting, raw };
+  const lockfileVersions = new Map([...deltas].map(([p, d]) => [p, d.lockfileVersion]));
+  return { lockfileVersions, analyzers, errors, new: newFindings, preexisting, raw };
 }
 
 async function writeEvidence(dir: string, raw: ReadonlyMap<string, string>): Promise<void> {
@@ -359,4 +392,65 @@ async function writeEvidence(dir: string, raw: ReadonlyMap<string, string>): Pro
   const evidence = join(dir, 'evidence');
   await mkdir(evidence, { recursive: true });
   for (const [name, content] of raw) await writeFile(join(evidence, name), content, 'utf8');
+}
+
+interface PlannedRemediations {
+  decisions: Decision[];
+  candidates: Remediation[];
+  errors: RunError[];
+}
+
+/**
+ * Decides every new finding and, in FULL mode, builds the dependency patches for the ones the
+ * policy accepts. A finding whose patch cannot be built abstains with the reason.
+ */
+async function planRemediations(
+  ctx: PipelineContext,
+  ws: Workspace,
+  config: EffectiveConfig,
+  headSha: string,
+  mode: ModeDecision,
+  findings: readonly Finding[],
+  lockfileVersions: ReadonlyMap<string, number>,
+  checkoutDir: string,
+): Promise<PlannedRemediations> {
+  const policyInput = (facts: Map<string, DependencyFacts>) => ({
+    config,
+    dependencyFacts: facts,
+    nowMs: ctx.now().getTime(),
+  });
+  const deps = findings.filter((f) => f.category === 'security.dependency.vulnerable');
+  if (mode.mode !== 'FULL' || deps.length === 0) {
+    return { decisions: decideFindings(findings, mode), candidates: [], errors: [] };
+  }
+  const tmp = ctx.env['RUNNER_TEMP'] ?? tmpdir();
+  const neutralDir = join(tmp, `re-neutral-${process.pid}`);
+  await mkdir(neutralDir, { recursive: true });
+  const remediator = new DependencyRemediator({
+    runner: ctx.runner,
+    neutralDir,
+    ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
+  });
+  const facts = new Map<string, DependencyFacts>();
+  for (const f of deps) {
+    if (!isDependencyLocation(f.location)) continue;
+    facts.set(
+      f.id,
+      await remediator.assess(f, {
+        checkoutDir,
+        lockfileVersion: lockfileVersions.get(f.location.lockfilePath) ?? 3,
+      }),
+    );
+  }
+  const decided = decideFindings(findings, mode, policyInput(facts));
+  const steps = groupSteps(decided);
+  if (steps.length === 0) return { decisions: decided, candidates: [], errors: [] };
+  const scratch = join(tmp, `re-chain-${process.pid}`);
+  await rm(scratch, { recursive: true, force: true });
+  const outcomes = await remediator.buildChain(ws, scratch, headSha, steps);
+  const applied = applyChainOutcomes(decided, outcomes);
+  ctx.log.info(
+    `Dependency remediations: ${applied.candidates.length} patch(es) built, ${outcomes.length - applied.candidates.length} abstained.`,
+  );
+  return { ...applied, errors: [] };
 }

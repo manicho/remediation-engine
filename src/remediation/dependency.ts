@@ -1,0 +1,304 @@
+import { readFile } from 'node:fs/promises';
+import { join, posix } from 'node:path';
+import { isDependencyLocation } from '../domain/index.ts';
+import type {
+  AbstentionCode,
+  DependencyFacts,
+  DependencyGroup,
+  DependencyPlan,
+  Finding,
+  Patch,
+  Remediation,
+} from '../domain/index.ts';
+import type { ToolRunner } from '../execution/index.ts';
+import { Workspace } from '../execution/index.ts';
+import { sha256Hex, toErrorMessage } from '../shared/index.ts';
+import { DEFAULT_REGISTRY, VersionCatalog, npmFlags } from './registry.ts';
+
+const NPM_TIMEOUT_MS = 180_000;
+/** Combined size cap of the dependency patches of one run (docs §25.4, artifacts ≤ 2 MB). */
+export const MAX_PATCH_BYTES = 600 * 1024;
+const GROUPS: readonly DependencyGroup[] = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+];
+
+export interface DependencyRemediatorOptions {
+  readonly runner: ToolRunner;
+  /** Directory without a project `.npmrc`, used for registry queries. */
+  readonly neutralDir: string;
+  readonly registry?: string;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export interface AssessInput {
+  /** Absolute path of the checkout the lockfile belongs to. */
+  readonly checkoutDir: string;
+  readonly lockfileVersion: number;
+}
+
+interface PackageManifest {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  workspaces?: unknown;
+}
+
+/** One dependency to bump: the plan plus every finding it resolves. */
+export interface ChainStep {
+  readonly plan: DependencyPlan;
+  readonly findingIds: readonly string[];
+}
+
+export type ChainOutcome =
+  | { readonly ok: true; readonly step: ChainStep; readonly remediation: Remediation }
+  | {
+      readonly ok: false;
+      readonly step: ChainStep;
+      readonly code: AbstentionCode;
+      readonly detail: string;
+    };
+
+const shortAdvisories = (ids: readonly string[]): string =>
+  ids.length <= 3 ? ids.join(', ') : `${ids.slice(0, 3).join(', ')} +${ids.length - 3} more`;
+
+export function remediationId(plan: DependencyPlan): string {
+  return `dep-${sha256Hex(['dep', plan.lockfilePath, plan.packageName, plan.from, plan.to].join('|')).slice(0, 16)}`;
+}
+
+/** Conventional Commit message of a dependency bump, without trailers (docs §20.1). */
+export function commitMessage(plan: DependencyPlan): string {
+  const where = plan.projectDir === '' ? '' : ` in ${plan.projectDir}`;
+  const kind = plan.direct ? 'direct' : 'transitive';
+  return [
+    `fix(deps): bump ${plan.packageName} ${plan.from} -> ${plan.to}${where} (${shortAdvisories(plan.advisories) || 'known vulnerabilities'})`,
+    '',
+    `Updates the ${kind} dependency ${plan.packageName} from ${plan.from} to ${plan.to} (${plan.jump} update)`,
+    `to fix ${plan.advisories.join(', ') || 'known vulnerabilities'}. Only ${plan.direct && plan.style !== 'in-range' ? 'package.json and package-lock.json change' : 'package-lock.json changes'}.`,
+  ].join('\n');
+}
+
+function countChangedLines(diff: string): number {
+  return diff
+    .split('\n')
+    .filter((l) => (l.startsWith('+') || l.startsWith('-')) && !/^(\+\+\+|---) /.test(l)).length;
+}
+
+function changedFiles(diff: string): string[] {
+  return [...diff.matchAll(/^diff --git a\/(.+) b\/\1$/gm)].map((m) => m[1] as string);
+}
+
+/**
+ * Deterministic dependency remediation (docs §26.3 M2, D7): gathers registry facts for the policy
+ * and produces patches with the npm CLI (`--package-lock-only --ignore-scripts`, never a script).
+ */
+export class DependencyRemediator {
+  private readonly o: DependencyRemediatorOptions;
+  private readonly catalog: VersionCatalog;
+
+  constructor(options: DependencyRemediatorOptions) {
+    this.o = options;
+    this.catalog = new VersionCatalog({
+      runner: options.runner,
+      neutralDir: options.neutralDir,
+      ...(options.registry ? { registry: options.registry } : {}),
+      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+    });
+  }
+
+  private get registry(): string {
+    return this.o.registry ?? DEFAULT_REGISTRY;
+  }
+
+  /** Collects what policy P1 needs about a dependency finding. */
+  async assess(finding: Finding, input: AssessInput): Promise<DependencyFacts> {
+    if (!isDependencyLocation(finding.location)) throw new Error('Not a dependency finding.');
+    const loc = finding.location;
+    const projectDir =
+      posix.dirname(loc.lockfilePath) === '.' ? '' : posix.dirname(loc.lockfilePath);
+    const advisories = finding.evidence.advisories ?? [];
+    const base = {
+      packageName: loc.packageName,
+      from: loc.version,
+      lockfilePath: loc.lockfilePath,
+      projectDir,
+      lockfileVersion: input.lockfileVersion,
+      direct: loc.direct,
+      advisoryIds: advisories.map((a) => a.id),
+      advisoriesWithFix: advisories.some((a) => a.fixedVersions.length > 0),
+    };
+    let manifest: PackageManifest = {};
+    try {
+      manifest = JSON.parse(
+        await readFile(join(input.checkoutDir, projectDir, 'package.json'), 'utf8'),
+      ) as PackageManifest;
+    } catch {
+      // A lockfile without a readable package.json cannot be remediated safely.
+      return {
+        ...base,
+        workspaces: false,
+        candidates: [],
+        lookupError: 'package.json next to the lockfile is missing or unreadable',
+      };
+    }
+    const workspaces = manifest.workspaces !== undefined && manifest.workspaces !== null;
+    const group = loc.direct
+      ? GROUPS.find((g) => manifest[g]?.[loc.packageName] !== undefined)
+      : undefined;
+    const declaredSpec = group ? manifest[group]?.[loc.packageName] : undefined;
+    const declared = {
+      workspaces,
+      ...(group ? { group } : {}),
+      ...(declaredSpec !== undefined ? { declaredSpec } : {}),
+    };
+    if (workspaces || input.lockfileVersion < 2) {
+      return { ...base, ...declared, candidates: [] };
+    }
+    try {
+      const candidates = await this.catalog.candidates(loc.packageName, loc.version);
+      return { ...base, ...declared, candidates };
+    } catch (e) {
+      return { ...base, ...declared, candidates: [], lookupError: toErrorMessage(e) };
+    }
+  }
+
+  /**
+   * Builds the patches of `steps` one on top of the other in a scratch worktree of `headSha`, so
+   * that every diff applies on the state the previous remediation leaves (docs §20.2, ordered
+   * commits). A step that npm cannot carry out is reported and leaves no trace.
+   */
+  async buildChain(
+    head: Workspace,
+    scratchDir: string,
+    headSha: string,
+    steps: readonly ChainStep[],
+  ): Promise<ChainOutcome[]> {
+    const scratch = await head.addWorktree(scratchDir, headSha);
+    const outcomes: ChainOutcome[] = [];
+    let totalBytes = 0;
+    try {
+      for (const step of steps) {
+        const outcome = await this.applyStep(scratch, step);
+        if (outcome.ok) {
+          totalBytes += Buffer.byteLength(outcome.remediation.patch.unifiedDiff);
+          if (totalBytes > MAX_PATCH_BYTES) {
+            await scratch.dropLastCommit();
+            outcomes.push({
+              ok: false,
+              step,
+              code: 'ABSTAIN_PATCH_TOO_LARGE',
+              detail: `The combined dependency patches would exceed ${MAX_PATCH_BYTES / 1024} KiB.`,
+            });
+            continue;
+          }
+        }
+        outcomes.push(outcome);
+      }
+    } finally {
+      await head.removeWorktree(scratchDir).catch(() => undefined);
+    }
+    return outcomes;
+  }
+
+  private npmArgs(plan: DependencyPlan): string[] {
+    const before = `--before=${plan.publishedAt}`;
+    const common = ['--package-lock-only', ...npmFlags(this.registry), before];
+    if (plan.direct && plan.style !== 'in-range') {
+      const style =
+        plan.style === 'exact'
+          ? ['--save-exact']
+          : [`--save-prefix=${plan.style === 'tilde' ? '~' : '^'}`];
+      return ['install', `${plan.packageName}@${plan.to}`, ...style, ...common];
+    }
+    // Transitive and loosely-ranged dependencies move inside their declared ranges only.
+    return ['update', plan.packageName, ...common];
+  }
+
+  private async applyStep(scratch: Workspace, step: ChainStep): Promise<ChainOutcome> {
+    const plan = step.plan;
+    const cwd = join(scratch.dir, plan.projectDir);
+    const fail = (code: AbstentionCode, detail: string): ChainOutcome => ({
+      ok: false,
+      step,
+      code,
+      detail,
+    });
+    const notResolvable = plan.direct
+      ? 'ABSTAIN_NO_ELIGIBLE_VERSION'
+      : 'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE';
+    const res = await this.o.runner.run({
+      command: 'npm',
+      args: this.npmArgs(plan),
+      cwd,
+      timeoutMs: NPM_TIMEOUT_MS,
+      maxOutputBytes: 4 * 1024 * 1024,
+    });
+    if (res.exitCode !== 0 || res.timedOut) {
+      await scratch.reset();
+      const line = (
+        res.stderr
+          .trim()
+          .split('\n')
+          .find((l) => /^npm (error|ERR!)/.test(l)) ?? ''
+      )
+        .replace(/^npm (error|ERR!)\s*/, '')
+        .slice(0, 200);
+      const network = /ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|E401|E403|ECONNREFUSED/.test(
+        res.stderr,
+      );
+      return fail(
+        network ? 'ABSTAIN_REGISTRY_UNREACHABLE' : notResolvable,
+        `npm could not carry out the update${line ? `: ${line}` : res.timedOut ? ': timed out' : ''}.`,
+      );
+    }
+    const lock = join(cwd, 'package-lock.json');
+    const resolved = lockVersions(await readFile(lock, 'utf8'), plan.packageName);
+    if (!resolved.has(plan.to)) {
+      await scratch.reset();
+      return fail(
+        notResolvable,
+        `npm resolved ${plan.packageName} to ${[...resolved].join(', ') || 'nothing'}, not ${plan.to}; the target is outside the declared ranges.`,
+      );
+    }
+    const unifiedDiff = await scratch.diff();
+    if (unifiedDiff.trim() === '') {
+      return fail(notResolvable, `npm left the lockfile unchanged for ${plan.packageName}.`);
+    }
+    await scratch.commitAll(`remediation ${plan.packageName}@${plan.to}`);
+    const patch: Patch = {
+      unifiedDiff,
+      sha256: sha256Hex(unifiedDiff),
+      changedFiles: changedFiles(unifiedDiff),
+      changedLines: countChangedLines(unifiedDiff),
+    };
+    return {
+      ok: true,
+      step,
+      remediation: {
+        id: remediationId(plan),
+        findingIds: [...step.findingIds].sort(),
+        remediatorId: 'npm-dependency',
+        plan,
+        patch,
+        commitMessage: commitMessage(plan),
+        verification: [],
+        status: 'candidate',
+      },
+    };
+  }
+}
+
+/** Installed versions of `name` in a lockfile (every copy). */
+export function lockVersions(lockText: string, name: string): Set<string> {
+  const doc = JSON.parse(lockText) as { packages?: Record<string, { version?: string }> };
+  const out = new Set<string>();
+  for (const [key, entry] of Object.entries(doc.packages ?? {})) {
+    if (key === '') continue;
+    const idx = key.lastIndexOf('node_modules/');
+    if (idx !== -1 && key.slice(idx + 'node_modules/'.length) === name && entry.version) {
+      out.add(entry.version);
+    }
+  }
+  return out;
+}

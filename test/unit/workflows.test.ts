@@ -156,6 +156,28 @@ describe('remediation.yml (the product)', () => {
     }
   });
 
+  it('verify-static reads only and never sees a token or a secret', () => {
+    const job = wf.jobs['verify-static'];
+    expect(job?.permissions).toEqual({ contents: 'read' });
+    expect(JSON.stringify(job)).not.toMatch(/secrets\.|github\.token|GITHUB_TOKEN/);
+    const setup = (job?.steps ?? []).find((s) => s.uses?.startsWith('actions/setup-node@'));
+    expect(setup?.with?.['node-version']).toBe(24);
+  });
+
+  it('publish runs when verify-static is skipped but not when it failed or the run was cancelled', () => {
+    const cond = wf.jobs['publish']?.if ?? '';
+    expect(cond).toContain('!cancelled()');
+    expect(cond).toContain('!failure()');
+    expect(wf.jobs['publish']?.needs).toEqual(['analyze', 'verify-static']);
+  });
+
+  it('cleanup runs only on close, for same-repository pull requests, in its own concurrency group', () => {
+    const job = wf.jobs['cleanup'] as Job & { concurrency?: { group: string } };
+    expect(job.if).toContain("github.event.action == 'closed'");
+    expect(job.if).toContain('github.event.pull_request.head.repo.full_name == github.repository');
+    expect(job.concurrency?.group).toMatch(/^remediation-engine-cleanup-/);
+  });
+
   it('any job that executes pull request code (verify-dynamic) has no secrets and no write access', () => {
     const job = wf.jobs['verify-dynamic'];
     if (!job) return; // arrives in M3; the rule is enforced as soon as the job exists

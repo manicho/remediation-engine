@@ -3,9 +3,50 @@
   "$id": "https://github.com/manicho/remediation-engine/schemas/candidates.v1.schema.json",
   "title": "Artifact produced by the verify-static job",
   "type": "object",
-  "required": ["schemaVersion", "candidates"],
+  "additionalProperties": false,
+  "required": ["schemaVersion", "headSha", "remediations", "combinedVerification", "manifest"],
   "properties": {
-    "schemaVersion": { "const": "1.0.0" },
-    "candidates": { "type": "array", "items": { "type": "object" } }
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "headSha": {
+      "$ref": "common.v1.schema.json#/$defs/sha"
+    },
+    "remediations": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/remediation"
+      }
+    },
+    "combinedVerification": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/verificationResult"
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["patches", "combinedPatchSha256"],
+      "properties": {
+        "patches": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "combinedPatchSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/runError"
+      }
+    }
   }
 }

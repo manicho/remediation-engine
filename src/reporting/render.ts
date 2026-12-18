@@ -1,8 +1,47 @@
 import { isDependencyLocation } from '../domain/index.ts';
-import type { Decision, Finding, ModeReason, RunRecord } from '../domain/index.ts';
+import type {
+  Decision,
+  Finding,
+  ModeReason,
+  Remediation,
+  RunRecord,
+  VerificationResult,
+} from '../domain/index.ts';
 
 export const SUMMARY_MARKER = '<!-- remediation-engine:summary -->';
 const MAX_ROWS = 50;
+
+/** Plain-language meaning of the codes a reader can meet in a report (docs Annex A). */
+const CODE_TEXT: Record<string, string> = {
+  DETECT_ONLY_CATEGORY: 'detection only in this version',
+  DETECT_ONLY_FORK: 'pull request from a fork',
+  DETECT_ONLY_DEPENDENCY_BOT: 'pull request from a dependency bot',
+  DETECT_ONLY_CONFIG_INVALID: 'invalid configuration',
+  ABSTAIN_EXCLUDED_PATH: 'path excluded by the configuration',
+  ABSTAIN_BELOW_SEVERITY_THRESHOLD: 'below the configured severity threshold',
+  ABSTAIN_MAJOR_UPGRADE: 'the fix needs a major upgrade',
+  ABSTAIN_MINOR_DISABLED: 'the fix needs a minor upgrade, disabled by the configuration',
+  ABSTAIN_MINOR_REQUIRES_TESTS: 'the fix needs a minor upgrade, which requires passing tests',
+  ABSTAIN_NO_FIX_AVAILABLE: 'no fixed version is published',
+  ABSTAIN_NO_ELIGIBLE_VERSION: 'no eligible fixed version (prerelease, deprecated or vulnerable)',
+  ABSTAIN_RELEASE_TOO_RECENT: 'the fixed version is too recent',
+  ABSTAIN_TRANSITIVE_NOT_RESOLVABLE: 'the fix is outside the ranges the parents declare',
+  ABSTAIN_UNSUPPORTED_LOCKFILE: 'unsupported lockfile version',
+  ABSTAIN_NPM_WORKSPACES_UNSUPPORTED: 'npm workspaces are not supported',
+  ABSTAIN_REGISTRY_UNREACHABLE: 'the registry or OSV could not be reached',
+  ABSTAIN_REMEDIATION_DISABLED: 'dependency remediation is disabled',
+  ABSTAIN_DEV_DEPENDENCY_EXCLUDED: 'devDependencies are excluded by the configuration',
+  ABSTAIN_UNSUPPORTED_RANGE: 'the declared version range is not supported',
+  ABSTAIN_PATCH_TOO_LARGE: 'the patch is too large',
+  DISCARD_VERIFICATION_FAILED: 'a mandatory verification failed',
+  DISCARD_VERIFICATION_NOT_RUN: 'a mandatory verification did not run',
+  DISCARD_NEW_FINDING_INTRODUCED: 'the fix would introduce a new finding',
+  DISCARD_COMBINED_REGRESSION: 'the combined fixes cause a regression',
+  PUBLISH_SKIPPED_STALE_HEAD: 'the pull request changed during the run',
+  PUBLISH_SKIPPED_FOREIGN_COMMITS: 'the remediation branch has commits the engine did not make',
+  PUBLISH_BLOCKED_BY_RULES:
+    'repository rules or settings block the remediation branch or pull request',
+};
 
 /** Inline code that cannot break out of its span nor trigger @mentions or links. */
 function code(value: string): string {
@@ -60,9 +99,42 @@ function sourceText(f: Finding): string {
   return `${f.source.analyzerId} ${code(f.source.ruleId)}`;
 }
 
-function decisionText(d: Decision | undefined): string {
+/** A remediation counts as verified only when every mandatory check it carries passed (V11). */
+export function isVerified(r: Remediation): boolean {
+  return (
+    r.status === 'verified' &&
+    r.verification.some((v) => v.mandatory) &&
+    r.verification.filter((v) => v.mandatory).every((v) => v.status === 'Passed')
+  );
+}
+
+function remediationFor(run: RunRecord, findingId: string): Remediation | undefined {
+  return run.remediations.find((r) => r.findingIds.includes(findingId));
+}
+
+function isPublished(run: RunRecord): boolean {
+  const p = run.publication.remediation;
+  return p?.pullRequest !== undefined && ['created', 'updated', 'unchanged'].includes(p.status);
+}
+
+function decisionText(run: RunRecord, d: Decision | undefined): string {
   if (!d) return '—';
-  return `Detection only (${code(d.code)})`;
+  if (d.action === 'abstain') {
+    return d.code.startsWith('DETECT_ONLY')
+      ? `Detection only (${code(d.code)})`
+      : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? '')})`;
+  }
+  const r = remediationFor(run, d.findingId);
+  if (!r) return 'Fix proposed';
+  if (r.status === 'discarded') {
+    return `Fix discarded (${code(r.discardCode ?? '')}: ${cell(CODE_TEXT[r.discardCode ?? ''] ?? '')})`;
+  }
+  const pr = run.publication.remediation;
+  if (isVerified(r) && isPublished(run)) return `✅ Fixed in #${pr?.pullRequest}`;
+  if (isVerified(r)) {
+    return `Fix verified, not published (${code(pr?.code ?? '')}: ${cell(CODE_TEXT[pr?.code ?? ''] ?? '')})`;
+  }
+  return 'Fix not verified';
 }
 
 export function statusLine(run: RunRecord): string {
@@ -78,7 +150,14 @@ export function statusLine(run: RunRecord): string {
       ? '⚠️ **No new findings were reported, but some analyzers did not complete** (see limitations).'
       : '✅ **No new findings** introduced by this pull request.';
   }
-  return `⚠️ **${n} new finding${n === 1 ? '' : 's'}** introduced by this pull request (detection only in this version).`;
+  const fixed = isPublished(run)
+    ? new Set(run.remediations.filter(isVerified).flatMap((r) => r.findingIds)).size
+    : 0;
+  const pr = run.publication.remediation?.pullRequest;
+  const plural = `${n} new finding${n === 1 ? '' : 's'}`;
+  return fixed > 0 && pr !== undefined
+    ? `⚠️ **${plural}** introduced by this pull request · **${fixed} remediated in #${pr}**`
+    : `⚠️ **${plural}** introduced by this pull request; none could be remediated automatically.`;
 }
 
 function findingsTable(run: RunRecord): string[] {
@@ -92,7 +171,7 @@ function findingsTable(run: RunRecord): string[] {
   ];
   for (const f of sorted.slice(0, MAX_ROWS)) {
     lines.push(
-      `| ${cell(f.title)} | ${cell(CATEGORY_LABEL[f.category] ?? f.category)} | ${SEVERITY_ICON[f.severity] ?? ''} ${f.severity} | ${locationText(f)} | ${sourceText(f)} | ${decisionText(byId.get(f.id))} |`,
+      `| ${cell(f.title)} | ${cell(CATEGORY_LABEL[f.category] ?? f.category)} | ${SEVERITY_ICON[f.severity] ?? ''} ${f.severity} | ${locationText(f)} | ${sourceText(f)} | ${decisionText(run, byId.get(f.id))} |`,
     );
   }
   if (sorted.length > MAX_ROWS) {
@@ -126,6 +205,10 @@ function configSection(run: RunRecord): string[] {
   ];
 }
 
+function notRun(results: readonly VerificationResult[]): VerificationResult[] {
+  return results.filter((v) => v.status === 'Not Run');
+}
+
 function limitations(run: RunRecord): string[] {
   const items: string[] = [];
   for (const a of run.analyzers) {
@@ -133,6 +216,25 @@ function limitations(run: RunRecord): string[] {
       items.push(
         `- ${a.id} ${a.status === 'timed_out' ? 'timed out' : 'failed'}; its categories were not evaluated${a.note ? `: ${code(a.note.slice(0, 200))}` : ''}.`,
       );
+    }
+  }
+  const pub = run.publication.remediation;
+  if (pub && (pub.status === 'skipped' || pub.status === 'blocked') && pub.code) {
+    items.push(
+      `- Remediation not published (${code(pub.code)}: ${CODE_TEXT[pub.code] ?? ''})${pub.detail ? `: ${code(pub.detail.slice(0, 200))}` : ''}.`,
+    );
+  }
+  const checks = [...run.combinedVerification, ...run.remediations.flatMap((r) => r.verification)];
+  const missing = notRun(checks);
+  if (missing.length > 0) {
+    const byReason = new Map<string, Set<string>>();
+    for (const v of missing) {
+      const set = byReason.get(v.reasonCode) ?? new Set<string>();
+      set.add(v.checkId);
+      byReason.set(v.reasonCode, set);
+    }
+    for (const [reason, ids] of byReason) {
+      items.push(`- ${[...ids].join(', ')} did not run (${code(reason)}).`);
     }
   }
   for (const e of run.errors)
@@ -155,7 +257,7 @@ function preexisting(run: RunRecord): string[] {
   ];
 }
 
-function metadataBlock(run: RunRecord): string {
+export function metadataBlock(run: RunRecord): string {
   const meta = {
     schemaVersion: run.schemaVersion,
     runId: run.run.id,
@@ -163,9 +265,23 @@ function metadataBlock(run: RunRecord): string {
     ...(run.pullRequest.mergeBaseSha ? { mergeBaseSha: run.pullRequest.mergeBaseSha } : {}),
     mode: run.mode,
     findings: run.findings.new.map((f) => f.id),
-    remediations: [],
+    remediations: run.remediations.map((r) => ({
+      id: r.id,
+      findings: r.findingIds,
+      status: r.status,
+      checks: Object.fromEntries(r.verification.map((v) => [v.checkId, v.status])),
+    })),
   };
   return `<!-- remediation-engine:metadata\n${JSON.stringify(meta).replace(/--/g, '-\\u002d')}\n-->`;
+}
+
+function remediationLink(run: RunRecord): string[] {
+  const p = run.publication.remediation;
+  if (!p || p.pullRequest === undefined || !isPublished(run)) return [];
+  return [
+    '',
+    `🔧 Review the proposed fixes in #${p.pullRequest}. Merging is always your decision.`,
+  ];
 }
 
 function footer(run: RunRecord): string {
@@ -178,6 +294,7 @@ export function renderComment(run: RunRecord): string {
   const lines = [SUMMARY_MARKER, '## 🔒 Remediation Engine', '', statusLine(run)];
   if (run.findings.new.length > 0) lines.push('', ...findingsTable(run), ...secretAdvice(run));
   lines.push(
+    ...remediationLink(run),
     ...configSection(run),
     ...limitations(run),
     ...preexisting(run),
@@ -195,6 +312,7 @@ export function renderJobSummary(run: RunRecord): string {
     '',
     statusLine(run),
     ...(run.findings.new.length > 0 ? ['', ...findingsTable(run), ...secretAdvice(run)] : []),
+    ...remediationLink(run),
     ...configSection(run),
     ...limitations(run),
     ...preexisting(run),
@@ -219,6 +337,104 @@ export function renderJobSummary(run: RunRecord): string {
     `<sub>Cost: ${minutes.toFixed(1)} Actions minutes · ${run.cost.agentTokens.input + run.cost.agentTokens.output} model tokens (~$${run.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
     '',
     footer(run),
+  );
+  return lines.join('\n');
+}
+
+const RESULT_CHECKS = ['V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'V7', 'V8', 'V9', 'V10'] as const;
+const CHECK_NAME: Record<string, string> = {
+  V1: 'Patch integrity',
+  V2: 'Scope',
+  V3: 'Syntax',
+  V4: 'Parameterization equivalence',
+  V5: 'Lockfile resolution',
+  V6: 'Original finding gone',
+  V7: 'No new findings',
+  V8: 'Install and build',
+  V9: 'Typecheck',
+  V10: 'Tests',
+};
+
+function resultCell(v: VerificationResult | undefined): string {
+  if (!v) return '—';
+  return v.status === 'Passed' || v.status === 'Not Applicable'
+    ? v.status
+    : `${v.status} (${code(v.reasonCode)})`;
+}
+
+function verificationTable(run: RunRecord): string[] {
+  const columns = run.remediations.filter((r) => r.status !== 'discarded');
+  const header = [
+    'Check',
+    ...columns.map((r) => code(`${r.plan.packageName}@${r.plan.to}`)),
+    'Combined',
+  ];
+  const lines = [`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`];
+  for (const id of RESULT_CHECKS) {
+    const per = columns.map((r) => r.verification.find((v) => v.checkId === id));
+    const combined = run.combinedVerification.find((v) => v.checkId === id);
+    if (!combined && per.every((v) => v === undefined)) continue;
+    lines.push(
+      `| ${id} ${CHECK_NAME[id]} | ${per.map(resultCell).join(' | ')} | ${resultCell(combined)} |`,
+    );
+  }
+  return lines;
+}
+
+/** Body of the remediation pull request (docs §21.1), rendered only from the run record. */
+export function renderPullRequestBody(run: RunRecord, originalPr: number): string {
+  const fixes = run.remediations.filter(isVerified);
+  const findingIds = new Set(fixes.flatMap((r) => [...r.findingIds]));
+  const byId = new Map(run.findings.new.map((f) => [f.id, f]));
+  const link = run.run.url ? `[${run.run.id}](${run.run.url})` : run.run.id;
+  const lines = [
+    `## 🔒 Security remediation for #${originalPr}`,
+    '',
+    `**Analyzed revision:** ${code(run.pullRequest.headSha)}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha)})` : ''} · **Run:** ${link} · **Engine:** v${run.engine.version}`,
+    '',
+    '### Summary',
+    `Fixes ${findingIds.size} vulnerable ${findingIds.size === 1 ? 'dependency' : 'dependencies'} introduced by #${originalPr}, with one commit per dependency. Every fix passed the mandatory static verifications V1, V2, V5, V6 and V7 listed below; build and tests were not run by the engine (see limitations).`,
+    '',
+    '### Findings addressed',
+    '| Finding | Category | Severity | Location | Source | Status |',
+    '|---|---|---|---|---|---|',
+  ];
+  for (const id of [...findingIds].sort()) {
+    const f = byId.get(id);
+    if (!f) continue;
+    lines.push(
+      `| ${cell(f.title)} | ${cell(CATEGORY_LABEL[f.category] ?? f.category)} | ${SEVERITY_ICON[f.severity] ?? ''} ${f.severity} | ${locationText(f)} | ${sourceText(f)} | ✅ Verified |`,
+    );
+  }
+  lines.push('', '### Changes');
+  for (const r of fixes) {
+    lines.push(
+      `- \`fix(deps)\`: ${code(r.plan.packageName)} ${code(r.plan.from)} → ${code(r.plan.to)} (${r.plan.jump}, ${r.plan.direct ? 'direct' : 'transitive'}${r.plan.projectDir ? `, in ${code(r.plan.projectDir)}` : ''})`,
+    );
+  }
+  lines.push('', '### Verification', ...verificationTable({ ...run, remediations: fixes }));
+  const pending = run.findings.new.filter((f) => !findingIds.has(f.id));
+  if (pending.length > 0) {
+    const decisions = new Map(run.decisions.map((d) => [d.findingId, d]));
+    lines.push('', '### Pending findings (not remediated)', '| Finding | Reason |', '|---|---|');
+    for (const f of pending.slice(0, MAX_ROWS)) {
+      lines.push(
+        `| ${cell(f.title)} ${locationText(f)} | ${decisionText(run, decisions.get(f.id))} |`,
+      );
+    }
+  }
+  lines.push(
+    ...limitations(run),
+    '',
+    '### Traceability',
+    `Run record: \`remediation-run.json\` (artifact of run ${link}). Every commit carries \`Remediation-*\` trailers (run, finding, analyzed revision, engine version).`,
+    '',
+    `<sub>Cost of this run: ${Object.values(run.cost.actionsMinutesByJob)
+      .reduce((a, b) => a + b, 0)
+      .toFixed(
+        1,
+      )} Actions minutes · ${run.cost.agentTokens.input + run.cost.agentTokens.output} model tokens (~$${run.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
+    metadataBlock(run),
   );
   return lines.join('\n');
 }
