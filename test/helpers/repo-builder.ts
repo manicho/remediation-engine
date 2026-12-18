@@ -197,11 +197,12 @@ export function buildRepo(fixture: string, options: BuildOptions = {}): BuiltRep
 export function npmProject(
   dependencies: Record<string, string>,
   before: string,
+  extra: { scripts?: Record<string, string>; devDependencies?: Record<string, string> } = {},
 ): { 'package.json': string; 'package-lock.json': string } {
   const dir = mkdtempSync(join(tmpdir(), 're-npm-'));
   writeFileSync(
     join(dir, 'package.json'),
-    `${JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: Object.fromEntries(Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b))) }, null, 2)}\n`,
+    `${JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: Object.fromEntries(Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b))), ...extra }, null, 2)}\n`,
   );
   execFileSync(
     'npm',

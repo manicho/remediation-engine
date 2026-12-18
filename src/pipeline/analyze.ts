@@ -9,7 +9,7 @@ import {
   computeLockfileDelta,
 } from '../analyzers/index.ts';
 import type { AnalyzerInput, AnalyzerRunResult, LockfileDelta } from '../analyzers/index.ts';
-import { ARTIFACT_FILES, buildRunRecord, writeArtifact } from '../audit/index.ts';
+import { ARTIFACT_FILES, buildRunRecord, fileSha256, writeArtifact } from '../audit/index.ts';
 import type { AnalysisArtifact } from '../audit/index.ts';
 import { CONFIG_PATH, loadConfig } from '../config/index.ts';
 import { computeDelta, packageKey, summarizePreexisting } from '../delta/index.ts';
@@ -199,7 +199,8 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
     effectiveConfig: config,
     errors,
   };
-  await writeArtifact(outDir, ARTIFACT_FILES.analysis, 'analysis', analysis);
+  const analysisPath = await writeArtifact(outDir, ARTIFACT_FILES.analysis, 'analysis', analysis);
+  setOutput('analysis-sha256', await fileSha256(analysisPath), ctx.env);
   setOutput('mode', analysis.mode, ctx.env);
   setOutput('has-candidates', String(candidates.length > 0), ctx.env);
   setOutput('has-sqli-candidates', 'false', ctx.env);

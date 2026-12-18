@@ -23,6 +23,9 @@ jobs:
       has-candidates: ${{ steps.engine.outputs.has-candidates }}
       has-sqli-candidates: ${{ steps.engine.outputs.has-sqli-candidates }}
       retention-days: ${{ steps.engine.outputs.retention-days }}
+      analysis-sha256: ${{ steps.engine.outputs.analysis-sha256 }}
+    # No tool cache in this workflow: an entry written by code of the pull request (verify-dynamic)
+    # would be extracted by a later run of a trusted job.
     steps:
       # The engine is fetched at the exact commit of this workflow file (job.workflow_sha), so the
       # workflow and the action it runs can never drift apart (R-14).
@@ -40,11 +43,6 @@ jobs:
           fetch-depth: 0
           path: target
           persist-credentials: false
-      - name: Restore pinned analyzer binaries
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/remediation-engine/tools
-          key: remediation-engine-tools-${{ runner.os }}-${{ hashFiles('engine/tools/tools.lock.json') }}
       - name: Analyze
         id: engine
         uses: ./engine
@@ -74,6 +72,9 @@ jobs:
     # Runs npm on the pull request's manifests (always with --ignore-scripts). Read-only, no secrets.
     permissions:
       contents: read
+    outputs:
+      verified-count: ${{ steps.engine.outputs.verified-count }}
+      candidates-sha256: ${{ steps.engine.outputs.candidates-sha256 }}
     steps:
       - name: Check out the engine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,11 +94,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Restore pinned analyzer binaries
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/remediation-engine/tools
-          key: remediation-engine-tools-${{ runner.os }}-${{ hashFiles('engine/tools/tools.lock.json') }}
+          package-manager-cache: false
       - name: Download the analysis
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -112,6 +109,7 @@ jobs:
           artifact-dir: ${{ runner.temp }}/remediation-engine
         env:
           RE_ENGINE_COMMIT: ${{ job.workflow_sha }}
+          RE_ANALYSIS_SHA256: ${{ needs.analyze.outputs.analysis-sha256 }}
       - name: Upload the verified candidates
         if: ${{ always() && steps.engine.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -121,13 +119,83 @@ jobs:
           retention-days: ${{ needs.analyze.outputs.retention-days || 90 }}
           if-no-files-found: ignore
 
+  verify-dynamic:
+    name: Verify (dynamic)
+    needs: [analyze, verify-static]
+    # Skipped (by the implicit success()) unless verify-static ran and left something verified.
+    if: ${{ needs.verify-static.outputs.verified-count != '0' }}
+    runs-on: ubuntu-latest
+    # The engine stops at `verification.timeoutMinutes` (at most 30); the rest is set-up time.
+    timeout-minutes: 35
+    # THE ONLY JOB THAT EXECUTES CODE OF THE PULL REQUEST. No secrets, no token handed to the
+    # engine, read-only contents, nothing cached. Nothing it outputs is trusted (ADR-017).
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: engine
+          persist-credentials: false
+      - name: Check out the pull request head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: target
+          persist-credentials: false
+      - name: Find the project's Node.js version
+        id: node
+        working-directory: target
+        run: |
+          file=''
+          if [ -f .nvmrc ]; then file=target/.nvmrc
+          elif [ -f .node-version ]; then file=target/.node-version
+          elif jq -e '.engines.node | strings' package.json >/dev/null 2>&1; then file=target/package.json
+          fi
+          echo "file=${file}" >> "$GITHUB_OUTPUT"
+      - name: Set up the project's Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ steps.node.outputs.file }}
+          node-version: ${{ steps.node.outputs.file == '' && 'lts/*' || '' }}
+          package-manager-cache: false
+      - name: Download the analysis
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: remediation-engine-analysis-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine
+      - name: Download the verified candidates
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: remediation-engine-candidates-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine
+      - name: Build and test the patched code
+        id: engine
+        uses: ./engine
+        with:
+          mode: verify-dynamic
+          target-dir: ${{ github.workspace }}/target
+          artifact-dir: ${{ runner.temp }}/remediation-engine
+        env:
+          RE_ANALYSIS_SHA256: ${{ needs.analyze.outputs.analysis-sha256 }}
+          RE_CANDIDATES_SHA256: ${{ needs.verify-static.outputs.candidates-sha256 }}
+      - name: Upload the dynamic results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remediation-engine-dynamic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine/dynamic-results.json
+          retention-days: ${{ needs.analyze.outputs.retention-days || 90 }}
+          if-no-files-found: ignore
+
   publish:
     name: Publish
-    needs: [analyze, verify-static]
-    # `verify-static` is skipped when there is nothing to verify, and a skipped dependency would
-    # skip this job too; `!cancelled() && !failure()` keeps it running in that case. `SKIP` runs are
-    # fully reported by `analyze`.
-    if: ${{ !cancelled() && !failure() && needs.analyze.result == 'success' && needs.analyze.outputs.mode != 'SKIP' }}
+    needs: [analyze, verify-static, verify-dynamic]
+    # Skipped dependencies would skip this job, hence the status functions. A failed
+    # `verify-static` stops it; a failed `verify-dynamic` does not: V8–V10 are then reported as
+    # `Not Run` (Rule R). `SKIP` runs are fully reported by `analyze`.
+    if: ${{ !cancelled() && needs.analyze.result == 'success' && needs.analyze.outputs.mode != 'SKIP' && needs.verify-static.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The only job allowed to write to the repository. It executes no code of the pull request.
@@ -153,14 +221,24 @@ jobs:
         with:
           name: remediation-engine-candidates-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/remediation-engine
+      # Written by the job that ran the pull request's code: kept apart from the trusted files.
+      - name: Download the dynamic results
+        if: ${{ needs.verify-dynamic.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: remediation-engine-dynamic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine-dynamic
       - name: Publish
         id: engine
         uses: ./engine
         with:
           mode: publish
           artifact-dir: ${{ runner.temp }}/remediation-engine
+          dynamic-dir: ${{ runner.temp }}/remediation-engine-dynamic
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          RE_ANALYSIS_SHA256: ${{ needs.analyze.outputs.analysis-sha256 }}
+          RE_CANDIDATES_SHA256: ${{ needs.verify-static.outputs.candidates-sha256 }}
       - name: Upload the run record
         if: ${{ always() && steps.engine.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

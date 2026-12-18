@@ -7,7 +7,11 @@ import {
   readArtifact,
   writeArtifact,
 } from '../audit/index.ts';
-import type { AnalysisArtifact, CandidatesArtifact } from '../audit/index.ts';
+import type {
+  AnalysisArtifact,
+  CandidatesArtifact,
+  DynamicResultsArtifact,
+} from '../audit/index.ts';
 import type {
   PublicationRecord,
   Remediation,
@@ -23,9 +27,12 @@ import {
   renderJobSummary,
   renderPullRequestBody,
 } from '../reporting/index.ts';
+import { applyDynamicRules } from '../verification/index.ts';
 import { EngineError, registerSecretsFromEnv, toErrorMessage } from '../shared/index.ts';
 import { artifactDir } from './analyze.ts';
+import { getInput } from './context.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
+import { expectedDigest } from './inputs.ts';
 import { ENGINE_VERSION } from './version.ts';
 
 const exists = (path: string): Promise<boolean> =>
@@ -42,8 +49,13 @@ const exists = (path: string): Promise<boolean> =>
 export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
   registerSecretsFromEnv(ctx.env);
   const dir = artifactDir(ctx);
-  const analysis = await readArtifact<AnalysisArtifact>(dir, ARTIFACT_FILES.analysis, 'analysis');
-  const candidates = await loadCandidates(dir, analysis);
+  const analysis = await readArtifact<AnalysisArtifact>(
+    dir,
+    ARTIFACT_FILES.analysis,
+    'analysis',
+    expectedDigest(ctx.env, 'analysis'),
+  );
+  const candidates = await finalCandidates(ctx, analysis, await loadCandidates(ctx, dir, analysis));
   const run = readRunInfo(ctx.env);
 
   const client = clientFor(ctx, analysis, run.repository);
@@ -66,6 +78,7 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
 
 /** The `candidates` artifact, checked against its manifest (fail-closed on any mismatch). */
 async function loadCandidates(
+  ctx: PipelineContext,
   dir: string,
   analysis: AnalysisArtifact,
 ): Promise<CandidatesArtifact | undefined> {
@@ -83,6 +96,7 @@ async function loadCandidates(
     dir,
     ARTIFACT_FILES.candidates,
     'candidates',
+    expectedDigest(ctx.env, 'candidates'),
   );
   const mismatch = manifestMismatch(candidates);
   if (mismatch || candidates.headSha !== analysis.pullRequest.headSha) {
@@ -92,6 +106,41 @@ async function loadCandidates(
     );
   }
   return candidates;
+}
+
+/**
+ * Applies Rule R to the statically verified remediations. `dynamic-results` comes from the job
+ * that ran the pull request's code: it is read from its own directory, holds only codes, and can
+ * at worst withhold a fix or claim a pass a person still reviews (threat T4). Missing results
+ * (the job failed or did not run) leave V8–V10 `Not Run`.
+ */
+async function finalCandidates(
+  ctx: PipelineContext,
+  analysis: AnalysisArtifact,
+  candidates: CandidatesArtifact | undefined,
+): Promise<CandidatesArtifact | undefined> {
+  if (analysis.mode !== 'FULL' || !candidates?.remediations.some((r) => r.status === 'verified')) {
+    return candidates;
+  }
+  const dir = getInput(ctx.env, 'dynamic-dir');
+  let results: DynamicResultsArtifact | undefined;
+  if (dir && (await exists(join(dir, ARTIFACT_FILES['dynamic-results'])))) {
+    results = await readArtifact<DynamicResultsArtifact>(
+      dir,
+      ARTIFACT_FILES['dynamic-results'],
+      'dynamic-results',
+    );
+    if (
+      results.headSha !== candidates.headSha ||
+      results.combinedPatchSha256 !== candidates.manifest.combinedPatchSha256
+    ) {
+      throw new EngineError(
+        'ARTIFACT_SCHEMA_INVALID',
+        'The dynamic results belong to a different revision or set of patches.',
+      );
+    }
+  }
+  return { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) };
 }
 
 function clientFor(
@@ -141,7 +190,7 @@ async function publishBranch(
       title: `fix(security): remediate ${findingCount} finding${findingCount === 1 ? '' : 's'} from #${n}`,
       body: verified.length > 0 ? renderPullRequestBody(preview, n) : '',
       closingComment:
-        'Closing this pull request: the original pull request no longer has findings the engine can fix automatically.',
+        'Closing this pull request: there is no verified fix left to propose for the original pull request.',
     });
   } catch (e) {
     throw e instanceof EngineError ? e : new EngineError('GITHUB_API_ERROR', toErrorMessage(e));

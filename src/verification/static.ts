@@ -249,20 +249,3 @@ export function judge(checks: readonly VerificationResult[]): { discard?: Discar
     return { discard: 'DISCARD_VERIFICATION_NOT_RUN' };
   return {};
 }
-
-/** V8–V10 over the combined patch: not available until M3 (Regla R: declared, not blocking). */
-export function pendingDynamicChecks(): VerificationResult[] {
-  return (['V8', 'V9', 'V10'] as const).map((id) => ({
-    checkId: id,
-    remediationId: 'combined',
-    status: 'Not Run' as const,
-    reasonCode: 'DYNAMIC_VERIFICATION_NOT_AVAILABLE' as const,
-    mandatory: false,
-    evidence: {
-      summary:
-        'Dynamic verification (install, build, typecheck, tests) is not available in this version.',
-      durationMs: 0,
-    },
-    executedIn: 'untrusted-dynamic' as const,
-  }));
-}

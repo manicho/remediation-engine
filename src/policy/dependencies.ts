@@ -27,14 +27,14 @@ const abstain = (f: Finding, code: AbstentionCode, detail: string): AbstainDecis
 /**
  * P1 — dependency policy (docs §8.1). Pure: all registry and OSV knowledge arrives in `facts`.
  * Picks the minimal published version that clears every advisory and judges the step to it.
- * Minor steps abstain until verification can run tests (M3, ADR-016).
+ * A minor step is only attempted when `verify-dynamic` can run the project's tests (root project
+ * with a test command); it is published only if build and tests pass (ADR-017).
  */
 export function decideDependency(
   finding: Finding,
   facts: DependencyFacts,
   config: EffectiveConfig,
   nowMs: number,
-  dynamicVerification = false,
 ): Decision {
   const dep = config.dependencies;
   const label = `${facts.packageName}@${facts.from}`;
@@ -124,11 +124,16 @@ export function decideDependency(
         `Fixing ${label} needs the minor step to ${target.version}, which is disabled in the configuration.`,
       );
     }
-    if (!dynamicVerification) {
+    const hasTests = config.verification.testCommand !== undefined || facts.hasTestScript === true;
+    if (facts.projectDir !== '' || !hasTests) {
+      const why =
+        facts.projectDir !== ''
+          ? 'only the repository root is built and tested'
+          : 'the project defines no test command';
       return abstain(
         finding,
         'ABSTAIN_MINOR_REQUIRES_TESTS',
-        `Fixing ${label} needs the minor step to ${target.version}, which requires passing build and tests (not available yet).`,
+        `Fixing ${label} needs the minor step to ${target.version}, which requires passing build and tests; ${why}.`,
       );
     }
   }

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { isDependencyLocation } from '../domain/index.ts';
+import { isDependencyLocation, isRealTestScript } from '../domain/index.ts';
 import type {
   AbstentionCode,
   DependencyFacts,
@@ -43,6 +43,7 @@ interface PackageManifest {
   devDependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
   workspaces?: unknown;
+  scripts?: { test?: unknown };
 }
 
 /** One dependency to bump: the plan plus every finding it resolves. */
@@ -149,6 +150,7 @@ export class DependencyRemediator {
     const declaredSpec = group ? manifest[group]?.[loc.packageName] : undefined;
     const declared = {
       workspaces,
+      hasTestScript: isRealTestScript(manifest.scripts?.test),
       ...(group ? { group } : {}),
       ...(declaredSpec !== undefined ? { declaredSpec } : {}),
     };

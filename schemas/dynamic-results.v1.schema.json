@@ -3,9 +3,85 @@
   "$id": "https://github.com/manicho/remediation-engine/schemas/dynamic-results.v1.schema.json",
   "title": "Artifact produced by the verify-dynamic job (results only, never patches)",
   "type": "object",
-  "required": ["schemaVersion", "results"],
+  "additionalProperties": false,
+  "required": ["schemaVersion", "headSha", "combinedPatchSha256", "checks"],
   "properties": {
-    "schemaVersion": { "const": "1.0.0" },
-    "results": { "type": "array", "items": { "type": "object" } }
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "headSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "combinedPatchSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 3,
+      "prefixItems": [
+        {
+          "type": "object",
+          "$ref": "#/$defs/check",
+          "properties": {
+            "checkId": {
+              "const": "V8"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "$ref": "#/$defs/check",
+          "properties": {
+            "checkId": {
+              "const": "V9"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "$ref": "#/$defs/check",
+          "properties": {
+            "checkId": {
+              "const": "V10"
+            }
+          }
+        }
+      ],
+      "items": false
+    }
+  },
+  "$defs": {
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checkId", "status", "reasonCode", "durationMs"],
+      "properties": {
+        "checkId": {
+          "type": "string"
+        },
+        "status": {
+          "enum": ["Passed", "Failed", "Not Run", "Not Applicable"]
+        },
+        "reasonCode": {
+          "enum": [
+            "OK",
+            "NO_TEST_SCRIPT",
+            "NO_BUILD_SCRIPT",
+            "NO_TSCONFIG",
+            "NON_ROOT_PROJECT",
+            "BASELINE_ALREADY_FAILING",
+            "REGRESSION",
+            "TIMEOUT",
+            "INSTALL_FAILED"
+          ]
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
   }
 }

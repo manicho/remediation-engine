@@ -224,6 +224,15 @@ function limitations(run: RunRecord): string[] {
       `- Remediation not published (${code(pub.code)}: ${CODE_TEXT[pub.code] ?? ''})${pub.detail ? `: ${code(pub.detail.slice(0, 200))}` : ''}.`,
     );
   }
+  for (const v of run.combinedVerification) {
+    if (v.reasonCode !== 'BASELINE_ALREADY_FAILING') continue;
+    items.push(
+      `- ${v.checkId} ${CHECK_NAME[v.checkId]} fails with and without the fixes (${code(v.reasonCode)}); a regression there cannot be ruled out.`,
+    );
+  }
+  if (run.remediations.some((r) => r.plan.projectDir !== '')) {
+    items.push('- Fixes outside the repository root are not built or tested.');
+  }
   const checks = [...run.combinedVerification, ...run.remediations.flatMap((r) => r.verification)];
   const missing = notRun(checks);
   if (missing.length > 0) {
@@ -289,12 +298,22 @@ function footer(run: RunRecord): string {
   return `<sub>Analyzed revision ${code(run.pullRequest.headSha.slice(0, 7))}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha.slice(0, 7))})` : ''} · ${link} · Remediation Engine v${run.engine.version}</sub>`;
 }
 
+/** One line with the outcome of V8–V10, whether or not a second pull request exists. */
+function dynamicLine(run: RunRecord): string[] {
+  if (run.combinedVerification.length === 0 || run.remediations.length === 0) return [];
+  const parts = run.combinedVerification.map(
+    (v) => `${v.checkId} ${CHECK_NAME[v.checkId]}: ${resultCell(v)}`,
+  );
+  return ['', `**Dynamic verification** (all fixes together): ${parts.join(' · ')}`];
+}
+
 /** The single, sticky comment of the original pull request (docs §21.2). */
 export function renderComment(run: RunRecord): string {
   const lines = [SUMMARY_MARKER, '## 🔒 Remediation Engine', '', statusLine(run)];
   if (run.findings.new.length > 0) lines.push('', ...findingsTable(run), ...secretAdvice(run));
   lines.push(
     ...remediationLink(run),
+    ...dynamicLine(run),
     ...configSection(run),
     ...limitations(run),
     ...preexisting(run),
@@ -313,6 +332,7 @@ export function renderJobSummary(run: RunRecord): string {
     statusLine(run),
     ...(run.findings.new.length > 0 ? ['', ...findingsTable(run), ...secretAdvice(run)] : []),
     ...remediationLink(run),
+    ...dynamicLine(run),
     ...configSection(run),
     ...limitations(run),
     ...preexisting(run),
@@ -357,7 +377,7 @@ const CHECK_NAME: Record<string, string> = {
 
 function resultCell(v: VerificationResult | undefined): string {
   if (!v) return '—';
-  return v.status === 'Passed' || v.status === 'Not Applicable'
+  return (v.status === 'Passed' && v.reasonCode === 'OK') || v.status === 'Not Applicable'
     ? v.status
     : `${v.status} (${code(v.reasonCode)})`;
 }
@@ -381,6 +401,15 @@ function verificationTable(run: RunRecord): string[] {
   return lines;
 }
 
+function dynamicSentence(run: RunRecord): string {
+  const passed = run.combinedVerification
+    .filter((v) => v.status === 'Passed')
+    .map((v) => v.checkId);
+  return passed.length === 0
+    ? 'The engine could not confirm the build or the tests (see limitations).'
+    : `On the combined fixes, ${passed.map((id) => `${id} ${CHECK_NAME[id]}`).join(', ')} passed.`;
+}
+
 /** Body of the remediation pull request (docs §21.1), rendered only from the run record. */
 export function renderPullRequestBody(run: RunRecord, originalPr: number): string {
   const fixes = run.remediations.filter(isVerified);
@@ -393,7 +422,7 @@ export function renderPullRequestBody(run: RunRecord, originalPr: number): strin
     `**Analyzed revision:** ${code(run.pullRequest.headSha)}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha)})` : ''} · **Run:** ${link} · **Engine:** v${run.engine.version}`,
     '',
     '### Summary',
-    `Fixes ${findingIds.size} vulnerable ${findingIds.size === 1 ? 'dependency' : 'dependencies'} introduced by #${originalPr}, with one commit per dependency. Every fix passed the mandatory static verifications V1, V2, V5, V6 and V7 listed below; build and tests were not run by the engine (see limitations).`,
+    `Fixes ${findingIds.size} vulnerable ${findingIds.size === 1 ? 'dependency' : 'dependencies'} introduced by #${originalPr}, with one commit per dependency. Every fix passed the mandatory static verifications V1, V2, V5, V6 and V7 listed below. ${dynamicSentence(run)}`,
     '',
     '### Findings addressed',
     '| Finding | Category | Severity | Location | Source | Status |',

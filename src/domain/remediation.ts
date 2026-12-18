@@ -66,7 +66,7 @@ export type RemediationPlan = DependencyPlan;
 export type VerificationId = 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7' | 'V8' | 'V9' | 'V10';
 export type VerificationStatus = 'Passed' | 'Failed' | 'Not Run' | 'Not Applicable';
 
-/** Reason codes of verification results (docs Annex A.4; the last two were added in M2). */
+/** Reason codes of verification results (docs Annex A.4; extended in M2 and M3). */
 export type VerificationReasonCode =
   | 'OK'
   | 'NO_TEST_SCRIPT'
@@ -90,7 +90,21 @@ export type VerificationReasonCode =
   | 'LOCKFILE_UNRESOLVABLE'
   | 'NOT_APPLICABLE_CATEGORY'
   | 'DYNAMIC_VERIFICATION_NOT_AVAILABLE'
+  | 'VERIFIED_ON_DIFFERENT_SET'
   | 'ANALYZER_FAILED';
+
+export type DynamicCheckId = 'V8' | 'V9' | 'V10';
+
+/**
+ * What the untrusted job reports about one dynamic check. It carries no free text: the trusted
+ * side words every summary itself (ADR-017).
+ */
+export interface DynamicCheck {
+  readonly checkId: DynamicCheckId;
+  readonly status: VerificationStatus;
+  readonly reasonCode: VerificationReasonCode;
+  readonly durationMs: number;
+}
 
 export interface VerificationResult {
   readonly checkId: VerificationId;
@@ -125,6 +139,15 @@ export interface Remediation {
   readonly discardCode?: DiscardCode;
 }
 
+/** Whether a `scripts.test` entry is a real test command and not the `npm init` placeholder. */
+export function isRealTestScript(script: unknown): boolean {
+  return (
+    typeof script === 'string' &&
+    script.trim() !== '' &&
+    !/^echo "Error: no test specified" && exit 1$/.test(script.trim())
+  );
+}
+
 /** A published version newer than the installed one, with what the policy needs to judge it. */
 export interface CandidateVersion {
   readonly version: string;
@@ -151,6 +174,8 @@ export interface DependencyFacts {
   /** Specifier declared in `package.json` (direct dependencies only). */
   readonly declaredSpec?: string;
   readonly advisoryIds: readonly string[];
+  /** Whether `package.json` defines a test script other than npm's placeholder. */
+  readonly hasTestScript?: boolean;
   /** Whether any advisory names a fixed version. */
   readonly advisoriesWithFix: boolean;
   /** Published versions greater than `from`, ascending. */

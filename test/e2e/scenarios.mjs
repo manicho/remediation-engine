@@ -35,7 +35,7 @@ exports.render = (el, name) => {
  * `package.json` and `package-lock.json` for the acceptance repository with the given dependencies,
  * resolved by npm as of `before` so that old, vulnerable versions resolve the way they did then.
  */
-export function npmFiles(dependencies, before) {
+export function npmFiles(dependencies, before, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 're-e2e-npm-'));
   const seed = join(import.meta.dirname, 'seed');
   writeFileSync(
@@ -46,6 +46,7 @@ export function npmFiles(dependencies, before) {
         dependencies: Object.fromEntries(
           Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b)),
         ),
+        ...extra,
       },
       null,
       2,
@@ -77,6 +78,21 @@ const decisionFor = (record, pkg) =>
     const f = record.findings.new.find((x) => x.id === d.findingId);
     return f?.location?.packageName === pkg;
   });
+
+/** `V8 Passed OK, V9 …`: the outcome of the dynamic checks of a run. */
+const dynamic = (record) =>
+  record?.combinedVerification.map((v) => `${v.checkId} ${v.status} ${v.reasonCode}`).join(', ') ??
+  '';
+
+const outcomeOf = (record, pkg) => {
+  const r = record?.remediations.find((x) => x.plan.packageName === pkg);
+  return r?.discardCode ?? r?.status;
+};
+
+const PATCHABLE = { 'ansi-regex': '5.0.0', json5: '^2.2.1' };
+/** Has a single old advisory whose only fix is a minor step (4.0.0 -> 4.1.3). */
+const MINOR = { 'ansi-regex': '5.0.0', 'tough-cookie': '4.0.0' };
+const nodeScript = (code) => `node -e "${code}"`;
 
 /** The facts about the second pull request that the dependency scenarios assert on. */
 const secondPr = (c) => c.remediationPr;
@@ -209,8 +225,9 @@ export function buildScenarios() {
             'the comment links the second pull request',
           ),
           ...must(
-            c.record?.combinedVerification.every((v) => v.status === 'Not Run'),
-            'dynamic checks are reported as Not Run (M3)',
+            dynamic(c.record) ===
+              'V8 Passed NO_BUILD_SCRIPT, V9 Not Applicable NO_TSCONFIG, V10 Not Run NO_TEST_SCRIPT',
+            'dynamic checks: install passes, no tsconfig, no tests',
           ),
         ],
       },
@@ -278,6 +295,106 @@ export function buildScenarios() {
         flow: 'close',
         check: (c) => [
           ...must(secondPr(c)?.state === 'open', 'a second pull request was open before closing'),
+        ],
+      },
+      S9: {
+        title: 'Combined fixes cause a test regression',
+        // Passes on the original head, fails once ansi-regex is bumped.
+        files: () =>
+          npmFiles(PATCHABLE, '2022-11-01', {
+            scripts: {
+              test: nodeScript(
+                "process.exit(require('ansi-regex/package.json').version==='5.0.0'?0:1)",
+              ),
+            },
+          }),
+        check: (c) => [
+          ...must(
+            c.record?.combinedVerification.some((v) => v.reasonCode === 'REGRESSION'),
+            'a regression is recorded',
+          ),
+          ...must(
+            ['ansi-regex', 'json5'].every(
+              (p) => outcomeOf(c.record, p) === 'DISCARD_COMBINED_REGRESSION',
+            ),
+            'every fix is discarded with DISCARD_COMBINED_REGRESSION',
+          ),
+          ...must(!secondPr(c), 'no second pull request is opened'),
+          ...must(c.comment?.includes('DISCARD_COMBINED_REGRESSION'), 'the comment says why'),
+        ],
+      },
+      S13: {
+        title: 'Build, typecheck and tests pass without access to any token',
+        files: () => ({
+          ...npmFiles(PATCHABLE, '2022-11-01', {
+            scripts: {
+              build: nodeScript(''),
+              // Fails (and so would not be reported as Passed) if a token reaches the test process.
+              test: nodeScript(
+                'process.exit(Object.keys(process.env).some((k)=>/TOKEN|SECRET|ACTIONS_/.test(k))?1:0)',
+              ),
+            },
+            devDependencies: { typescript: '4.8.4' },
+          }),
+          'tsconfig.json': '{ "compilerOptions": { "strict": true }, "files": ["types.ts"] }\n',
+          'types.ts': 'export const answer: number = 42;\n',
+        }),
+        check: (c) => [
+          ...must(
+            dynamic(c.record) === 'V8 Passed OK, V9 Passed OK, V10 Passed OK',
+            `V8, V9 and V10 pass (got: ${dynamic(c.record)})`,
+          ),
+          ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+          ...must(secondPr(c)?.body?.includes('V10 Tests'), 'its body reports the tests'),
+          ...must(
+            c.record?.remediations.length === 2 &&
+              c.record.remediations.every((r) => r.status === 'verified'),
+            'two verified remediations',
+          ),
+        ],
+      },
+      S14: {
+        title: 'Minor upgrade published because build and tests pass',
+        files: () => npmFiles(MINOR, '2022-11-01', { scripts: { test: nodeScript('') } }),
+        check: (c) => [
+          ...must(outcomeOf(c.record, 'tough-cookie') === 'verified', 'the minor step is verified'),
+          ...must(
+            ['V8', 'V10'].every((id) =>
+              c.record?.remediations
+                .find((r) => r.plan.packageName === 'tough-cookie')
+                ?.verification.some(
+                  (v) => v.checkId === id && v.status === 'Passed' && v.mandatory,
+                ),
+            ),
+            'V8 and V10 are mandatory and Passed for it',
+          ),
+          ...must(
+            c.remediationCommits?.some((m) =>
+              m.startsWith('fix(deps): bump tough-cookie 4.0.0 ->'),
+            ),
+            'the second pull request has the minor commit',
+          ),
+        ],
+      },
+      S15: {
+        title: 'Tests already failing: patch kept, minor dropped',
+        files: () => npmFiles(MINOR, '2022-11-01', { scripts: { test: 'exit 1' } }),
+        check: (c) => [
+          ...must(
+            c.record?.combinedVerification.some(
+              (v) => v.checkId === 'V10' && v.reasonCode === 'BASELINE_ALREADY_FAILING',
+            ),
+            'V10 reports BASELINE_ALREADY_FAILING',
+          ),
+          ...must(outcomeOf(c.record, 'ansi-regex') === 'verified', 'the patch fix is kept'),
+          ...must(
+            outcomeOf(c.record, 'tough-cookie') === 'DISCARD_VERIFICATION_FAILED',
+            'the minor fix is discarded',
+          ),
+          ...must(
+            c.remediationCommits?.length === 1 && c.remediationCommits[0].includes('ansi-regex'),
+            'the second pull request only carries the patch fix',
+          ),
         ],
       },
       S6: {

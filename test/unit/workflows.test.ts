@@ -164,11 +164,12 @@ describe('remediation.yml (the product)', () => {
     expect(setup?.with?.['node-version']).toBe(24);
   });
 
-  it('publish runs when verify-static is skipped but not when it failed or the run was cancelled', () => {
+  it('publish runs when verify jobs are skipped or dynamic fails, never on a failed verify-static', () => {
     const cond = wf.jobs['publish']?.if ?? '';
     expect(cond).toContain('!cancelled()');
-    expect(cond).toContain('!failure()');
-    expect(wf.jobs['publish']?.needs).toEqual(['analyze', 'verify-static']);
+    expect(cond).toContain("needs.verify-static.result != 'failure'");
+    expect(cond).not.toContain('verify-dynamic');
+    expect(wf.jobs['publish']?.needs).toEqual(['analyze', 'verify-static', 'verify-dynamic']);
   });
 
   it('cleanup runs only on close, for same-repository pull requests, in its own concurrency group', () => {
@@ -178,11 +179,57 @@ describe('remediation.yml (the product)', () => {
     expect(job.concurrency?.group).toMatch(/^remediation-engine-cleanup-/);
   });
 
-  it('any job that executes pull request code (verify-dynamic) has no secrets and no write access', () => {
+  describe('verify-dynamic, the only job that executes pull request code', () => {
     const job = wf.jobs['verify-dynamic'];
-    if (!job) return; // arrives in M3; the rule is enforced as soon as the job exists
-    expect(job.permissions).toEqual({ contents: 'read' });
-    expect(JSON.stringify(job)).not.toMatch(/secrets\.|github\.token|GITHUB_TOKEN/);
+    const steps = job?.steps ?? [];
+
+    it('has no secrets, no token and no write access', () => {
+      expect(job?.permissions).toEqual({ contents: 'read' });
+      expect(JSON.stringify(job)).not.toMatch(/secrets\.|github\.token|GITHUB_TOKEN/);
+      expect(job?.env).toBeUndefined();
+      for (const step of steps) {
+        expect(Object.keys(step.env ?? {}).filter((k) => !k.startsWith('RE_'))).toEqual([]);
+        expect(step.with?.['token']).toBeUndefined();
+      }
+    });
+
+    it('caches nothing and never persists credentials', () => {
+      const uses = steps.map((s) => s.uses ?? '');
+      expect(uses.some((u) => u.startsWith('actions/cache'))).toBe(false);
+      const setup = steps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+      expect(setup?.with?.['package-manager-cache']).toBe(false);
+      expect(setup?.with?.['cache']).toBeUndefined();
+    });
+
+    it('uploads only the dynamic results and runs only with something verified', () => {
+      const uploads = steps.filter((s) => s.uses?.startsWith('actions/upload-artifact@'));
+      expect(uploads).toHaveLength(1);
+      expect(uploads[0]?.with?.['path']).toMatch(/\/dynamic-results\.json$/);
+      expect(job?.if).toContain("needs.verify-static.outputs.verified-count != '0'");
+    });
+  });
+
+  it('no job restores a cache that pull request code could have written', () => {
+    for (const job of Object.values(wf.jobs)) {
+      for (const step of job.steps ?? []) expect(step.uses ?? '').not.toMatch(/^actions\/cache/);
+    }
+  });
+
+  it('pins trusted artifacts by job outputs and keeps untrusted results apart', () => {
+    const engine = (name: string) =>
+      (wf.jobs[name]?.steps ?? []).find((s) => s.uses === './engine');
+    const analysis = '${{ needs.analyze.outputs.analysis-sha256 }}';
+    const candidates = '${{ needs.verify-static.outputs.candidates-sha256 }}';
+    expect(engine('verify-static')?.env?.['RE_ANALYSIS_SHA256']).toBe(analysis);
+    for (const name of ['verify-dynamic', 'publish']) {
+      expect(engine(name)?.env?.['RE_ANALYSIS_SHA256']).toBe(analysis);
+      expect(engine(name)?.env?.['RE_CANDIDATES_SHA256']).toBe(candidates);
+    }
+    const download = (wf.jobs['publish']?.steps ?? []).find((s) =>
+      String(s.with?.['name']).startsWith('remediation-engine-dynamic-'),
+    );
+    expect(download?.with?.['path']).toBe(engine('publish')?.with?.['dynamic-dir']);
+    expect(download?.with?.['path']).not.toBe(engine('publish')?.with?.['artifact-dir']);
   });
 
   it('fetches the engine at the workflow commit and runs it as a local action (R-14)', () => {
