@@ -81,6 +81,11 @@ function setup() {
       delete_branch_on_merge: true,
     }),
   });
+  // The second pull request is opened by the workflow token: allow Actions to create pull requests.
+  apiWithBody('PUT', `repos/${REPO}/actions/permissions/workflow`, {
+    default_workflow_permissions: 'read',
+    can_approve_pull_request_reviews: true,
+  });
   const branch = api(`repos/${REPO}`).default_branch;
   for (const [path, content] of Object.entries(seedFiles(engineRef))) {
     upsertFile(REPO, branch, path, content, `chore: seed ${path}`, identity);
@@ -136,8 +141,19 @@ function runFacts(run) {
 
 function downloadRecord(run) {
   const dir = mkdtempSync(join(tmpdir(), 're-e2e-'));
+  const attempt = run.run_attempt ?? 1;
   const res = gh(
-    ['run', 'download', String(run.id), '-R', REPO, '-p', 'remediation-engine-*', '-D', dir],
+    [
+      'run',
+      'download',
+      String(run.id),
+      '-R',
+      REPO,
+      '-p',
+      `remediation-engine-*-${run.id}-${attempt}`,
+      '-D',
+      dir,
+    ],
     { allowFailure: true },
   );
   if (res === null) return { record: undefined, analysis: undefined };
@@ -194,6 +210,171 @@ async function createFork(owner) {
   throw new Error('The fork did not become ready in time');
 }
 
+const remediationBranch = (n) => `remediation-engine/pr-${n}`;
+
+/** Facts the scenarios assert on: engine comment, run record, and the second pull request. */
+function collect(run, { prNumber, headBranch, headSha }) {
+  const { record } = downloadRecord(run);
+  const comments = api(`repos/${REPO}/issues/${prNumber}/comments?per_page=100`).filter((c) =>
+    c.body.includes(MARKER),
+  );
+  const logs =
+    gh(['run', 'view', String(run.id), '-R', REPO, '--log'], { allowFailure: true }) ?? '';
+  const owner = REPO.split('/')[0];
+  const rem = api(
+    `repos/${REPO}/pulls?state=all&head=${owner}:${encodeURIComponent(remediationBranch(prNumber))}`,
+  )[0];
+  const out = {
+    comment: comments[0]?.body,
+    comments,
+    record,
+    logs,
+    summaryText: record ? JSON.stringify(record) : '',
+    headBranch,
+    headSha,
+    remediationPr: undefined,
+  };
+  if (rem) {
+    const commits = api(`repos/${REPO}/pulls/${rem.number}/commits?per_page=100`);
+    out.remediationPr = {
+      number: rem.number,
+      state: rem.state,
+      base: rem.base.ref,
+      files: api(`repos/${REPO}/pulls/${rem.number}/files?per_page=100`).map((f) => f.filename),
+    };
+    out.remediationCommits = commits.map((c) => c.commit.message);
+    out.remediationRootParent = commits[0]?.parents[0]?.sha;
+    out.remediationTip = commits.at(-1)?.sha;
+  }
+  return out;
+}
+
+function baseFailures(run, ctx) {
+  const failures = [];
+  if (run.conclusion !== 'success')
+    failures.push(`FAILED: workflow conclusion is ${run.conclusion}`);
+  if (ctx.record) {
+    try {
+      assertSchema('remediation-run', ctx.record);
+    } catch (e) {
+      failures.push(`FAILED: remediation-run.json invalid: ${e.message}`);
+    }
+  } else failures.push('FAILED: remediation-run.json artifact missing');
+  return failures;
+}
+
+/** Waits for a specific attempt of a workflow run to complete. */
+async function waitForAttempt(runId, attempt, timeoutMs = 20 * 60_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const r = api(`repos/${REPO}/actions/runs/${runId}/attempts/${attempt}`);
+    if (r.status === 'completed') return r;
+    await sleep(10_000);
+  }
+  throw new Error(`Timed out waiting for attempt ${attempt} of run ${runId}`);
+}
+
+async function rerun(run, attempt) {
+  gh(['api', '--method', 'POST', `repos/${REPO}/actions/runs/${run.id}/rerun`]);
+  return waitForAttempt(run.id, attempt);
+}
+
+/** Re-running the same run must not duplicate the PR or the comment; a manual commit is kept. */
+async function idempotencyFlow(run, base0, first, identity) {
+  const failures = [];
+  const firstRun = await rerun(run, 2);
+  const second = collect(firstRun, base0);
+  failures.push(...baseFailures(firstRun, second));
+  const must = (ok, what) => ok || failures.push(`FAILED: ${what}`);
+  must(second.comments.length === 1, 're-run: still exactly one engine comment');
+  must(
+    second.remediationPr?.number === first.remediationPr?.number,
+    're-run: the same second pull request is reused',
+  );
+  must(
+    second.remediationTip === first.remediationTip,
+    're-run: the remediation branch is unchanged',
+  );
+
+  // A person pushes to the remediation branch: the engine must never overwrite it.
+  const branch = remediationBranch(base0.prNumber);
+  upsertFile(REPO, branch, 'MANUAL.md', 'manual change\n', 'docs: manual change', identity);
+  const manualTip = api(`repos/${REPO}/git/ref/heads/${branch}`).object.sha;
+  const thirdRun = await rerun(run, 3);
+  const third = collect(thirdRun, base0);
+  failures.push(...baseFailures(thirdRun, third));
+  const tipNow = api(`repos/${REPO}/git/ref/heads/${branch}`).object.sha;
+  must(tipNow === manualTip, 'a manual commit on the remediation branch is not overwritten');
+  must(third.comments.length === 1, 'manual commit: still exactly one engine comment');
+  must(
+    third.record?.publication?.remediation?.code === 'PUBLISH_SKIPPED_FOREIGN_COMMITS',
+    'manual commit: the run records PUBLISH_SKIPPED_FOREIGN_COMMITS',
+  );
+  return failures;
+}
+
+/** Closing the original pull request removes the second one and its branch. */
+async function closeFlow(base0, ctx) {
+  const failures = [];
+  const t0 = Date.now() - 5000;
+  gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${base0.prNumber}`, '-f', 'state=closed']);
+  const deadline = Date.now() + 10 * 60_000;
+  let done;
+  while (Date.now() < deadline && !done) {
+    await sleep(10_000);
+    done = api(
+      `repos/${REPO}/actions/runs?head_sha=${base0.headSha}&event=pull_request&per_page=20`,
+    )
+      .workflow_runs.filter((r) => new Date(r.created_at).getTime() >= t0)
+      .find((r) => r.status === 'completed');
+  }
+  if (!done) return ['FAILED: the cleanup run did not complete'];
+  if (done.conclusion !== 'success')
+    failures.push(`FAILED: cleanup conclusion is ${done.conclusion}`);
+  const rem = ctx.remediationPr && api(`repos/${REPO}/pulls/${ctx.remediationPr.number}`);
+  ctx.closed = {
+    secondPrState: rem?.state,
+    branchDeleted:
+      gh(['api', `repos/${REPO}/git/ref/heads/${remediationBranch(base0.prNumber)}`], {
+        allowFailure: true,
+      }) === null,
+  };
+  failures.push(...closeChecks(ctx));
+  return failures;
+}
+const closeChecks = (ctx) => {
+  const f = [];
+  if (ctx.closed.secondPrState !== 'closed') f.push('FAILED: the second pull request is closed');
+  if (!ctx.closed.branchDeleted) f.push('FAILED: the remediation branch is deleted');
+  return f;
+};
+
+/** S8: pushes a new commit to the pull request while the first run is in flight. */
+async function pushDuringRun(id, headRepo, head, oldSha, identity, stamp) {
+  const deadline = Date.now() + 8 * 60_000;
+  while (Date.now() < deadline) {
+    const run = api(`repos/${REPO}/actions/runs?head_sha=${oldSha}&event=pull_request&per_page=5`)
+      .workflow_runs[0];
+    if (run) {
+      const jobs = api(`repos/${REPO}/actions/runs/${run.id}/jobs?per_page=50`).jobs;
+      // Push once verification has started: publish would be the next job.
+      if (jobs.some((j) => /Verify/.test(j.name) && j.status !== 'queued')) break;
+    }
+    await sleep(3000);
+  }
+  upsertFile(
+    headRepo,
+    head,
+    'src/touch.txt',
+    `${stamp}\n`,
+    `test(e2e): ${id} push during the run`,
+    identity,
+  );
+  const sha = api(`repos/${headRepo}/git/ref/heads/${head}`).object.sha;
+  log(`${id}: pushed ${sha.slice(0, 7)} during the first run`);
+  return sha;
+}
+
 async function runScenario(id, def, identity, token) {
   const stamp = Date.now().toString(36);
   const main = api(`repos/${REPO}`).default_branch;
@@ -218,7 +399,7 @@ async function runScenario(id, def, identity, token) {
     head,
     api(`repos/${headRepo}/git/ref/heads/${def.fork ? main : base}`).object.sha,
   );
-  for (const [p, c] of Object.entries(def.files))
+  for (const [p, c] of Object.entries(typeof def.files === 'function' ? def.files() : def.files))
     upsertFile(headRepo, head, p, c, `test(e2e): ${id} ${def.title}`, identity);
 
   const pr = apiWithBody('POST', `repos/${REPO}/pulls`, {
@@ -243,40 +424,49 @@ async function runScenario(id, def, identity, token) {
       identity,
     );
   }
-  const headSha = api(`repos/${headRepo}/git/ref/heads/${head}`).object.sha;
+  let headSha = api(`repos/${headRepo}/git/ref/heads/${head}`).object.sha;
   log(`${id}: PR #${pr.number} head ${headSha.slice(0, 7)}; waiting for the workflow...`);
+  if (def.flow === 'stale-head') {
+    headSha = await pushDuringRun(id, headRepo, head, headSha, identity, stamp);
+  }
   const run = await waitForRun(headSha);
   const facts = runFacts(run);
-  const { record } = downloadRecord(run);
-  const comments = api(`repos/${REPO}/issues/${pr.number}/comments?per_page=100`).filter((c) =>
-    c.body.includes(MARKER),
-  );
-  const logs =
-    gh(['run', 'view', String(run.id), '-R', REPO, '--log'], { allowFailure: true }) ?? '';
+  const base0 = { prNumber: pr.number, headBranch: head, headSha };
   const failures = [];
-  if (run.conclusion !== 'success')
-    failures.push(`FAILED: workflow conclusion is ${run.conclusion}`);
-  if (record) {
-    try {
-      assertSchema('remediation-run', record);
-    } catch (e) {
-      failures.push(`FAILED: remediation-run.json invalid: ${e.message}`);
-    }
-  } else failures.push('FAILED: remediation-run.json artifact missing');
-  failures.push(
-    ...def.check({
-      comment: comments[0]?.body,
-      comments,
-      record,
-      logs,
-      summaryText: record ? JSON.stringify(record) : '',
-    }),
-  );
+  const ctx = collect(run, base0);
+  failures.push(...baseFailures(run, ctx), ...def.check(ctx));
+
+  if (def.flow === 'idempotency') {
+    failures.push(...(await idempotencyFlow(run, base0, ctx, identity)));
+  }
+  if (def.flow === 'close') {
+    failures.push(...(await closeFlow(base0, ctx)));
+  }
+  created.remediationPrNumber = ctx.remediationPr?.number;
 
   if (!rest.includes('--keep')) {
     gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${pr.number}`, '-f', 'state=closed'], {
       allowFailure: true,
     });
+    if (created.remediationPrNumber) {
+      gh(
+        [
+          'api',
+          '--method',
+          'PATCH',
+          `repos/${REPO}/pulls/${created.remediationPrNumber}`,
+          '-f',
+          'state=closed',
+        ],
+        { allowFailure: true },
+      );
+    }
+    gh(
+      ['api', '--method', 'DELETE', `repos/${REPO}/git/refs/heads/${remediationBranch(pr.number)}`],
+      {
+        allowFailure: true,
+      },
+    );
     for (const b of created.branches)
       gh(['api', '--method', 'DELETE', `repos/${REPO}/git/refs/heads/${b}`], {
         allowFailure: true,

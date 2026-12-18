@@ -1,0 +1,160 @@
+import type { DetectOnlyModeCode } from './modes.ts';
+import type { VersionJump } from './versions.ts';
+
+/** Abstention codes (docs Annex A.2). The last block was added in M2 (ADR-016). */
+export const ABSTENTION_CODES = [
+  'ABSTAIN_EXCLUDED_PATH',
+  'ABSTAIN_BELOW_SEVERITY_THRESHOLD',
+  'ABSTAIN_MAJOR_UPGRADE',
+  'ABSTAIN_MINOR_DISABLED',
+  'ABSTAIN_MINOR_REQUIRES_TESTS',
+  'ABSTAIN_NO_FIX_AVAILABLE',
+  'ABSTAIN_NO_ELIGIBLE_VERSION',
+  'ABSTAIN_RELEASE_TOO_RECENT',
+  'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE',
+  'ABSTAIN_UNSUPPORTED_LOCKFILE',
+  'ABSTAIN_NPM_WORKSPACES_UNSUPPORTED',
+  'ABSTAIN_REGISTRY_UNREACHABLE',
+  'ABSTAIN_REMEDIATION_DISABLED',
+  'ABSTAIN_DEV_DEPENDENCY_EXCLUDED',
+  'ABSTAIN_UNSUPPORTED_RANGE',
+  'ABSTAIN_PATCH_TOO_LARGE',
+] as const;
+export type AbstentionCode = (typeof ABSTENTION_CODES)[number];
+
+export const DISCARD_CODES = [
+  'DISCARD_VERIFICATION_FAILED',
+  'DISCARD_VERIFICATION_NOT_RUN',
+  'DISCARD_NEW_FINDING_INTRODUCED',
+  'DISCARD_COMBINED_REGRESSION',
+] as const;
+export type DiscardCode = (typeof DISCARD_CODES)[number];
+
+export const PUBLISH_CODES = [
+  'PUBLISH_SKIPPED_STALE_HEAD',
+  'PUBLISH_SKIPPED_FOREIGN_COMMITS',
+  'PUBLISH_BLOCKED_BY_RULES',
+] as const;
+export type PublishCode = (typeof PUBLISH_CODES)[number];
+
+export type DetectOnlyCode = DetectOnlyModeCode | 'DETECT_ONLY_CATEGORY';
+
+export type RemediatorId = 'npm-dependency';
+
+export type DependencyGroup = 'dependencies' | 'devDependencies' | 'optionalDependencies';
+
+/** What a dependency remediation does (docs §13.5). */
+export interface DependencyPlan {
+  readonly kind: 'dependency';
+  readonly packageName: string;
+  readonly lockfilePath: string;
+  /** Directory of `package.json` and the lockfile, relative to the repository root ('' = root). */
+  readonly projectDir: string;
+  readonly from: string;
+  readonly to: string;
+  readonly jump: Exclude<VersionJump, 'none' | 'major'>;
+  readonly direct: boolean;
+  readonly group?: DependencyGroup;
+  readonly style: 'caret' | 'tilde' | 'exact' | 'in-range';
+  readonly advisories: readonly string[];
+  /** Publication time of `to` (ISO 8601); also the `--before` cut-off that pins npm to it. */
+  readonly publishedAt: string;
+}
+
+export type RemediationPlan = DependencyPlan;
+
+export type VerificationId = 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7' | 'V8' | 'V9' | 'V10';
+export type VerificationStatus = 'Passed' | 'Failed' | 'Not Run' | 'Not Applicable';
+
+/** Reason codes of verification results (docs Annex A.4; the last two were added in M2). */
+export type VerificationReasonCode =
+  | 'OK'
+  | 'NO_TEST_SCRIPT'
+  | 'NO_BUILD_SCRIPT'
+  | 'NO_TSCONFIG'
+  | 'NON_ROOT_PROJECT'
+  | 'BASELINE_ALREADY_FAILING'
+  | 'REGRESSION'
+  | 'TIMEOUT'
+  | 'INSTALL_FAILED'
+  | 'PATCH_DOES_NOT_APPLY'
+  | 'OUT_OF_SCOPE_CHANGE'
+  | 'DISALLOWED_REGISTRY_HOST'
+  | 'SYNTAX_ERROR'
+  | 'UNSUPPORTED_QUERY_SHAPE'
+  | 'UNSUPPORTED_INTERPOLATION_CONTEXT'
+  | 'PLACEHOLDER_MISMATCH'
+  | 'PARAMETER_MISMATCH'
+  | 'FINDING_STILL_PRESENT'
+  | 'NEW_FINDING'
+  | 'LOCKFILE_UNRESOLVABLE'
+  | 'NOT_APPLICABLE_CATEGORY'
+  | 'DYNAMIC_VERIFICATION_NOT_AVAILABLE'
+  | 'ANALYZER_FAILED';
+
+export interface VerificationResult {
+  readonly checkId: VerificationId;
+  /** Remediation id, or `combined` for checks over the whole set. */
+  readonly remediationId: string;
+  readonly status: VerificationStatus;
+  readonly reasonCode: VerificationReasonCode;
+  readonly mandatory: boolean;
+  readonly evidence: { readonly summary: string; readonly durationMs: number };
+  readonly executedIn: 'trusted-static' | 'untrusted-dynamic';
+}
+
+export interface Patch {
+  readonly unifiedDiff: string;
+  readonly sha256: string;
+  readonly changedFiles: readonly string[];
+  readonly changedLines: number;
+  /** SHA-256 of every changed file after the patch; filled by `verify-static` (V1). */
+  readonly results?: Readonly<Record<string, string>>;
+}
+
+export interface Remediation {
+  readonly id: string;
+  readonly findingIds: readonly string[];
+  readonly remediatorId: RemediatorId;
+  readonly plan: RemediationPlan;
+  readonly patch: Patch;
+  /** Conventional Commit subject and body, without trailers (publication appends them). */
+  readonly commitMessage: string;
+  readonly verification: readonly VerificationResult[];
+  readonly status: 'candidate' | 'verified' | 'discarded';
+  readonly discardCode?: DiscardCode;
+}
+
+/** A published version newer than the installed one, with what the policy needs to judge it. */
+export interface CandidateVersion {
+  readonly version: string;
+  /** ISO 8601 publication time from the registry. */
+  readonly publishedAt?: string;
+  readonly deprecated: boolean;
+  /** Whether OSV lists known vulnerabilities for this exact version. */
+  readonly vulnerable: boolean;
+}
+
+/**
+ * Everything the dependency policy P1 needs about one finding, gathered beforehand by the
+ * remediator so that the policy itself stays pure (docs §8.1).
+ */
+export interface DependencyFacts {
+  readonly packageName: string;
+  readonly from: string;
+  readonly lockfilePath: string;
+  readonly projectDir: string;
+  readonly lockfileVersion: number;
+  readonly workspaces: boolean;
+  readonly direct: boolean;
+  readonly group?: DependencyGroup;
+  /** Specifier declared in `package.json` (direct dependencies only). */
+  readonly declaredSpec?: string;
+  readonly advisoryIds: readonly string[];
+  /** Whether any advisory names a fixed version. */
+  readonly advisoriesWithFix: boolean;
+  /** Published versions greater than `from`, ascending. */
+  readonly candidates: readonly CandidateVersion[];
+  /** Set when the registry or OSV could not be queried. */
+  readonly lookupError?: string;
+}

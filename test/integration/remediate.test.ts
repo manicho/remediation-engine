@@ -1,0 +1,157 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { AnalysisArtifact, CandidatesArtifact } from '../../src/audit/index.ts';
+import { sha256Hex } from '../../src/shared/index.ts';
+import { ProcessToolRunner } from '../../src/execution/index.ts';
+import { main } from '../../src/main.ts';
+import { createLogger, schemaErrors } from '../../src/shared/index.ts';
+import type { BuiltRepo } from '../helpers/repo-builder.ts';
+import { buildRepo, npmProject } from '../helpers/repo-builder.ts';
+
+const TOOLS_DIR =
+  process.env['RE_TOOLS_DIR'] ?? join(homedir(), '.cache', 'remediation-engine', 'tools');
+
+async function run(repo: BuiltRepo, mode: string, extra: Record<string, string> = {}) {
+  return main(repo.env({ INPUT_MODE: mode, RE_TOOLS_DIR: TOOLS_DIR, ...extra }), {
+    log: createLogger(() => undefined),
+    runner: new ProcessToolRunner(),
+  });
+}
+
+const read = <T>(repo: BuiltRepo, file: string): T =>
+  JSON.parse(readFileSync(join(repo.artifactDir, file), 'utf8')) as T;
+
+const abstentions = (a: AnalysisArtifact): Record<string, string> =>
+  Object.fromEntries(
+    a.decisions.flatMap((d) => {
+      const f = a.findings.new.find((x) => x.id === d.findingId);
+      const loc = f?.location as { packageName?: string } | undefined;
+      return d.action === 'abstain' && loc?.packageName ? [[loc.packageName, d.code]] : [];
+    }),
+  );
+
+describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
+  it('S2: patch steps become one verified commit each, keeping the declared range style', async () => {
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: npmProject({ json5: '^2.2.1', 'ansi-regex': '5.0.0' }, '2022-11-01'),
+    });
+    expect(await run(repo, 'analyze')).toBe(0);
+    const analysis = read<AnalysisArtifact>(repo, 'analysis.json');
+    expect(schemaErrors('analysis', analysis)).toEqual([]);
+    expect(analysis.hasCandidates).toBe(true);
+    const names = (analysis.candidates ?? []).map((r) => r.plan.packageName);
+    expect(names).toEqual(['ansi-regex', 'json5']);
+
+    expect(await run(repo, 'verify-static')).toBe(0);
+    const out = read<CandidatesArtifact>(repo, 'candidates.json');
+    expect(schemaErrors('candidates', out)).toEqual([]);
+    expect(out.remediations.map((r) => r.status)).toEqual(['verified', 'verified']);
+    for (const r of out.remediations) {
+      expect(r.plan.jump).toBe('patch');
+      expect(r.plan.direct).toBe(true);
+      expect([...r.patch.changedFiles].sort()).toEqual(['package-lock.json', 'package.json']);
+      expect(r.verification.map((v) => `${v.checkId}:${v.status}`)).toEqual([
+        'V1:Passed',
+        'V2:Passed',
+        'V5:Passed',
+        'V6:Passed',
+        'V7:Passed',
+      ]);
+      expect(r.patch.results?.['package.json']).toMatch(/^[0-9a-f]{64}$/);
+      expect(r.commitMessage).toMatch(/^fix\(deps\): bump (ansi-regex|json5) \S+ -> \S+ \(GHSA-/);
+    }
+    expect(out.combinedVerification.map((v) => `${v.checkId}:${v.status}`)).toEqual([
+      'V8:Not Run',
+      'V9:Not Run',
+      'V10:Not Run',
+    ]);
+    // The second patch applies on top of the first (ordered chain), and styles are preserved.
+    const diffs = out.remediations.map((r) => r.patch.unifiedDiff).join('\n');
+    expect(diffs).toMatch(/\+\s+"json5": "\^2\.2\.\d+"/);
+    expect(diffs).toMatch(/\+\s+"ansi-regex": "5\.0\.\d+"/);
+
+    // Publish without a token still writes a valid record that lists the verified fixes.
+    expect(await run(repo, 'publish')).toBe(0);
+    const record = read<{ remediations: { status: string }[] }>(repo, 'remediation-run.json');
+    expect(schemaErrors('remediation-run', record)).toEqual([]);
+    expect(record.remediations.map((r) => r.status)).toEqual(['verified', 'verified']);
+  });
+
+  it('abstains on major and minor steps with their codes and builds no patch', async () => {
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: npmProject({ minimist: '0.0.8', lodash: '4.17.20' }, '2023-01-01'),
+    });
+    expect(await run(repo, 'analyze')).toBe(0);
+    const analysis = read<AnalysisArtifact>(repo, 'analysis.json');
+    expect(abstentions(analysis)).toMatchObject({
+      minimist: 'ABSTAIN_MAJOR_UPGRADE',
+      lodash: 'ABSTAIN_MINOR_REQUIRES_TESTS',
+    });
+    expect(analysis.hasCandidates).toBe(false);
+    expect(analysis.candidates).toEqual([]);
+  });
+
+  it('a transitive dependency is fixed inside its declared range, touching only the lockfile', async () => {
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: npmProject({ mkdirp: '0.5.5' }, '2022-03-01'),
+    });
+    expect(await run(repo, 'analyze')).toBe(0);
+    expect(await run(repo, 'verify-static')).toBe(0);
+    const out = read<CandidatesArtifact>(repo, 'candidates.json');
+    const minimist = out.remediations.find((r) => r.plan.packageName === 'minimist');
+    expect(minimist).toMatchObject({ status: 'verified' });
+    expect(minimist?.plan.direct).toBe(false);
+    expect(minimist?.patch.changedFiles).toEqual(['package-lock.json']);
+    expect(minimist?.verification.every((v) => v.status === 'Passed')).toBe(true);
+  });
+
+  it('a transitive fix outside the ranges its parents declare abstains', async () => {
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: npmProject({ express: '4.17.1' }, '2020-06-01'),
+    });
+    expect(await run(repo, 'analyze')).toBe(0);
+    const analysis = read<AnalysisArtifact>(repo, 'analysis.json');
+    expect(abstentions(analysis)['path-to-regexp']).toBe('ABSTAIN_TRANSITIVE_NOT_RESOLVABLE');
+  });
+
+  it('a patch that resolves from a foreign registry is discarded and the survivors are rebuilt', async () => {
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: npmProject({ json5: '^2.2.1', 'ansi-regex': '5.0.0' }, '2022-11-01'),
+    });
+    expect(await run(repo, 'analyze')).toBe(0);
+    const path = join(repo.artifactDir, 'analysis.json');
+    const analysis = JSON.parse(readFileSync(path, 'utf8')) as AnalysisArtifact;
+    const victim = (analysis.candidates ?? [])[0];
+    expect(victim?.plan.packageName).toBe('ansi-regex');
+    // Tamper with the first patch: point one resolved URL at another host.
+    const evil = (victim?.patch.unifiedDiff ?? '').replace(
+      /^\+(\s*)"resolved": "https:\/\/registry\.npmjs\.org\//m,
+      '+$1"resolved": "https://evil.example.com/',
+    );
+    expect(evil).not.toBe(victim?.patch.unifiedDiff);
+    const tampered = {
+      ...analysis,
+      candidates: (analysis.candidates ?? []).map((r, i) =>
+        i === 0 ? { ...r, patch: { ...r.patch, unifiedDiff: evil, sha256: sha256Hex(evil) } } : r,
+      ),
+    };
+    writeFileSync(path, JSON.stringify(tampered));
+
+    expect(await run(repo, 'verify-static')).toBe(0);
+    const out = read<CandidatesArtifact>(repo, 'candidates.json');
+    const byName = Object.fromEntries(out.remediations.map((r) => [r.plan.packageName, r]));
+    expect(byName['ansi-regex']).toMatchObject({
+      status: 'discarded',
+      discardCode: 'DISCARD_VERIFICATION_FAILED',
+    });
+    expect(byName['ansi-regex']?.verification.find((v) => v.checkId === 'V2')?.reasonCode).toBe(
+      'DISALLOWED_REGISTRY_HOST',
+    );
+    // json5 was built on top of the discarded patch: it was rebuilt on a clean head and verified.
+    expect(byName['json5']?.status).toBe('verified');
+    expect(byName['json5']?.verification.every((v) => v.status === 'Passed')).toBe(true);
+    expect(byName['json5']?.patch.unifiedDiff).not.toMatch(/^[+-].*ansi-regex/m);
+  });
+});

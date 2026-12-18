@@ -2,7 +2,7 @@
  * Evaluates remediation policies P1/P2/P3 and produces a decision for each finding.
  *
  * Public API of the `policy` module. Other modules must import from this file only.
- * M1 scope: execution modes and detection-only decisions. Remediation policies arrive in M2 / M4.
+ * Scope: execution modes, detection-only decisions and P1 (dependencies). P2 (SQL injection) is M4.
  */
 import {
   DETECT_ONLY_MODE_CODES,
@@ -12,12 +12,17 @@ import {
 } from '../domain/index.ts';
 import type {
   Decision,
+  DependencyFacts,
   DetectOnlyModeCode,
+  EffectiveConfig,
   ExecutionMode,
   Finding,
   ModeReason,
   PullRequestContext,
 } from '../domain/index.ts';
+import { decideDependency } from './dependencies.ts';
+
+export { decideDependency } from './dependencies.ts';
 
 export const MODULE_NAME = 'policy' as const;
 
@@ -59,11 +64,23 @@ const MODE_DETAIL: Record<DetectOnlyModeCode, string> = {
     'The configuration on the base branch is invalid; the engine fails closed to detection only.',
 };
 
+export interface FindingPolicyInput {
+  readonly config: EffectiveConfig;
+  /** Registry knowledge per dependency finding id (see `DependencyRemediator.assess`). */
+  readonly dependencyFacts: ReadonlyMap<string, DependencyFacts>;
+  readonly nowMs: number;
+}
+
 /**
- * Decisions for the findings introduced by the pull request (docs §8.4, M1 subset). In M1 no
- * category is remediated yet, so every finding is reported as detection-only.
+ * Decisions for the findings introduced by the pull request (docs §8.4). Outside `FULL` mode
+ * every finding is detection-only; in `FULL` mode dependencies follow P1 and every other category
+ * stays detection-only.
  */
-export function decideFindings(findings: readonly Finding[], mode: ModeDecision): Decision[] {
+export function decideFindings(
+  findings: readonly Finding[],
+  mode: ModeDecision,
+  input?: FindingPolicyInput,
+): Decision[] {
   return findings.map((f): Decision => {
     if (
       mode.mode !== 'FULL' &&
@@ -72,6 +89,10 @@ export function decideFindings(findings: readonly Finding[], mode: ModeDecision)
     ) {
       const code = mode.reason as DetectOnlyModeCode;
       return { findingId: f.id, action: 'abstain', code, detail: MODE_DETAIL[code] };
+    }
+    if (mode.mode === 'FULL' && input && f.category === 'security.dependency.vulnerable') {
+      const facts = input.dependencyFacts.get(f.id);
+      if (facts) return decideDependency(f, facts, input.config, input.nowMs);
     }
     return {
       findingId: f.id,

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       scenarios:
-        description: Space-separated scenario ids (default S1 S5 S10 S11)
+        description: Space-separated scenario ids (default all but S6)
         required: false
-        default: 'S1 S5 S10 S11'
+        default: 'S1 S5 S10 S11 S2 S2b S2c S8 S12'
 
 permissions:
   contents: read

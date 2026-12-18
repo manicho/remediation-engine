@@ -14,4 +14,11 @@ export {
 } from './actions.ts';
 export type { RunInfo } from './actions.ts';
 export { GitHubApiError, GitHubClient } from './client.ts';
-export type { CommentInfo, GitHubClientOptions } from './client.ts';
+export type {
+  CommentInfo,
+  CommitDetails,
+  ComparedCommit,
+  GitHubClientOptions,
+  PullRequestState,
+  RemediationPullRequest,
+} from './client.ts';

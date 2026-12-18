@@ -188,3 +188,36 @@ export function buildRepo(fixture: string, options: BuildOptions = {}): BuiltRep
     }),
   };
 }
+
+/**
+ * A real `package.json` and `package-lock.json` for the given dependencies, resolved by npm without
+ * installing anything. `before` pins the registry view to a date so that old, vulnerable versions
+ * resolve the way they did then.
+ */
+export function npmProject(
+  dependencies: Record<string, string>,
+  before: string,
+): { 'package.json': string; 'package-lock.json': string } {
+  const dir = mkdtempSync(join(tmpdir(), 're-npm-'));
+  writeFileSync(
+    join(dir, 'package.json'),
+    `${JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, dependencies: Object.fromEntries(Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b))) }, null, 2)}\n`,
+  );
+  execFileSync(
+    'npm',
+    [
+      'install',
+      '--package-lock-only',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      `--before=${before}`,
+      '--registry=https://registry.npmjs.org/',
+    ],
+    { cwd: dir, stdio: 'pipe' },
+  );
+  return {
+    'package.json': readFileSync(join(dir, 'package.json'), 'utf8'),
+    'package-lock.json': readFileSync(join(dir, 'package-lock.json'), 'utf8'),
+  };
+}

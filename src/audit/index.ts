@@ -5,8 +5,15 @@
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { PublicationRecord, RunRecord } from '../domain/index.ts';
-import { assertSchema, maskText } from '../shared/index.ts';
+import type {
+  EffectiveConfig,
+  PublicationRecord,
+  Remediation,
+  RunError,
+  RunRecord,
+  VerificationResult,
+} from '../domain/index.ts';
+import { assertSchema, maskText, sha256Hex } from '../shared/index.ts';
 import type { SchemaId } from '../shared/index.ts';
 
 export const MODULE_NAME = 'audit' as const;
@@ -16,6 +23,7 @@ export const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024;
 
 export const ARTIFACT_FILES = {
   analysis: 'analysis.json',
+  candidates: 'candidates.json',
   'remediation-run': 'remediation-run.json',
 } as const;
 
@@ -23,7 +31,59 @@ export const ARTIFACT_FILES = {
 export type AnalysisArtifact = Omit<
   RunRecord,
   'remediations' | 'combinedVerification' | 'publication' | 'cost'
-> & { readonly hasCandidates?: boolean; readonly hasSqliCandidates?: boolean };
+> & {
+  readonly hasCandidates?: boolean;
+  readonly hasSqliCandidates?: boolean;
+  /** Patches built by `analyze`, to be verified by `verify-static`. */
+  readonly candidates?: readonly Remediation[];
+  /** Configuration the run applies; later jobs re-check it against `config.effectiveHash`. */
+  readonly effectiveConfig?: EffectiveConfig;
+};
+
+/** Output of `verify-static`: verified and discarded remediations plus the integrity manifest. */
+export interface CandidatesArtifact {
+  readonly schemaVersion: '1.0.0';
+  readonly headSha: string;
+  readonly remediations: readonly Remediation[];
+  readonly combinedVerification: readonly VerificationResult[];
+  readonly manifest: {
+    /** Remediation id → SHA-256 of its patch. */
+    readonly patches: Readonly<Record<string, string>>;
+    /** SHA-256 of the verified patches concatenated in publication order. */
+    readonly combinedPatchSha256: string;
+  };
+  readonly errors?: readonly RunError[];
+}
+
+/** Integrity manifest of a chain of remediations (docs §9.2, `verify-static` step 5). */
+export function buildManifest(
+  remediations: readonly Remediation[],
+): CandidatesArtifact['manifest'] {
+  const verified = remediations.filter((r) => r.status === 'verified');
+  return {
+    patches: Object.fromEntries(remediations.map((r) => [r.id, r.patch.sha256])),
+    combinedPatchSha256: sha256Hex(verified.map((r) => r.patch.unifiedDiff).join('\n')),
+  };
+}
+
+/**
+ * Checks that every patch matches its manifest hash (and so was not altered between jobs) and that
+ * the verified patches combine into the recorded hash.
+ */
+export function manifestMismatch(candidates: CandidatesArtifact): string | null {
+  for (const r of candidates.remediations) {
+    if (sha256Hex(r.patch.unifiedDiff) !== r.patch.sha256) {
+      return `The patch of ${r.id} does not match its recorded hash.`;
+    }
+    if (candidates.manifest.patches[r.id] !== r.patch.sha256) {
+      return `The patch of ${r.id} does not match the manifest.`;
+    }
+  }
+  return buildManifest(candidates.remediations).combinedPatchSha256 ===
+    candidates.manifest.combinedPatchSha256
+    ? null
+    : 'The combined patch does not match the manifest.';
+}
 
 /** Serializes, masks and writes a validated JSON artifact. Fail-closed on schema or size errors. */
 export async function writeArtifact(
@@ -55,6 +115,7 @@ export async function readArtifact<T>(
 
 export interface FinalizeInput {
   readonly analysis: AnalysisArtifact;
+  readonly candidates?: CandidatesArtifact;
   readonly publication: PublicationRecord;
   readonly finishedAt: string;
   readonly actionsMinutesByJob?: Record<string, number>;
@@ -75,14 +136,14 @@ export function buildRunRecord(input: FinalizeInput): RunRecord {
     analyzers: analysis.analyzers,
     findings: analysis.findings,
     decisions: analysis.decisions,
-    remediations: [],
-    combinedVerification: [],
+    remediations: input.candidates?.remediations ?? [],
+    combinedVerification: input.candidates?.combinedVerification ?? [],
     publication: input.publication,
     cost: {
       actionsMinutesByJob: input.actionsMinutesByJob ?? {},
       agentTokens: { input: 0, output: 0 },
       estimatedAgentCostUsd: 0,
     },
-    errors: analysis.errors,
+    errors: [...analysis.errors, ...(input.candidates?.errors ?? [])],
   };
 }

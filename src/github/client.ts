@@ -8,6 +8,33 @@ export interface GitHubClientOptions {
   readonly retryDelayMs?: number;
 }
 
+export interface PullRequestState {
+  readonly state: 'open' | 'closed' | 'merged';
+  readonly headSha: string;
+  readonly headRef: string;
+  readonly baseRef: string;
+}
+
+export interface CommitDetails {
+  readonly sha: string;
+  readonly message: string;
+  readonly treeSha: string;
+  readonly parents: readonly string[];
+}
+
+export interface ComparedCommit {
+  readonly sha: string;
+  readonly message: string;
+  readonly authorLogin: string;
+  readonly authorType: string;
+}
+
+export interface RemediationPullRequest {
+  readonly number: number;
+  readonly url: string;
+  readonly baseRef: string;
+}
+
 export interface CommentInfo {
   readonly id: number;
   readonly body: string;
@@ -28,6 +55,7 @@ export class GitHubClient {
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const doFetch = this.o.fetchImpl ?? fetch;
     let lastStatus = 0;
+    let lastMessage = '';
     for (let attempt = 0; attempt < 4; attempt++) {
       let res: Response;
       try {
@@ -54,11 +82,12 @@ export class GitHubClient {
       }
       if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
       lastStatus = res.status;
+      lastMessage = await errorMessage(res);
       const retriable = res.status === 429 || res.status >= 500 || this.isRateLimited(res);
       if (!retriable || attempt === 3) break;
       await this.sleep(attempt, res.headers.get('retry-after') ?? undefined);
     }
-    throw new GitHubApiError(method, path, lastStatus);
+    throw new GitHubApiError(method, path, lastStatus, lastMessage);
   }
 
   private isRateLimited(res: Response): boolean {
@@ -72,6 +101,168 @@ export class GitHubClient {
         ? Math.min(seconds * 1000, 60_000)
         : (this.o.retryDelayMs ?? 1000) * 2 ** attempt;
     await new Promise((r) => setTimeout(r, ms));
+  }
+
+  private get repoPath(): string {
+    return `/repos/${this.o.repository}`;
+  }
+
+  async getPullRequest(prNumber: number): Promise<PullRequestState> {
+    const pr = await this.request<{
+      state: string;
+      merged?: boolean;
+      head: { sha: string; ref: string };
+      base: { ref: string };
+    }>('GET', `${this.repoPath}/pulls/${prNumber}`);
+    return {
+      state: pr.merged ? 'merged' : pr.state === 'closed' ? 'closed' : 'open',
+      headSha: pr.head.sha,
+      headRef: pr.head.ref,
+      baseRef: pr.base.ref,
+    };
+  }
+
+  /** SHA a branch points at, or `null` when it does not exist. */
+  async getBranchSha(branch: string): Promise<string | null> {
+    try {
+      const ref = await this.request<{ object: { sha: string } }>(
+        'GET',
+        `${this.repoPath}/git/ref/heads/${branch}`,
+      );
+      return ref.object.sha;
+    } catch (e) {
+      if (e instanceof GitHubApiError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  async getCommit(sha: string): Promise<CommitDetails> {
+    const c = await this.request<{
+      sha: string;
+      message: string;
+      tree: { sha: string };
+      parents: { sha: string }[];
+    }>('GET', `${this.repoPath}/git/commits/${sha}`);
+    return {
+      sha: c.sha,
+      message: c.message,
+      treeSha: c.tree.sha,
+      parents: c.parents.map((p) => p.sha),
+    };
+  }
+
+  /** Commits reachable from `head` but not from `base` (oldest first), with their GitHub author. */
+  async compareCommits(base: string, head: string): Promise<ComparedCommit[]> {
+    const r = await this.request<{
+      commits: {
+        sha: string;
+        commit: { message: string };
+        author?: { login?: string; type?: string } | null;
+      }[];
+    }>('GET', `${this.repoPath}/compare/${base}...${head}?per_page=100`);
+    return r.commits.map((c) => ({
+      sha: c.sha,
+      message: c.commit.message,
+      authorLogin: c.author?.login ?? '',
+      authorType: c.author?.type ?? '',
+    }));
+  }
+
+  /** UTF-8 content of a file at a revision (blob API, so files over 1 MB work). */
+  async getFileText(path: string, ref: string): Promise<string> {
+    const entry = await this.request<{ sha: string }>(
+      'GET',
+      `${this.repoPath}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${ref}`,
+    );
+    const blob = await this.request<{ content: string; encoding: string }>(
+      'GET',
+      `${this.repoPath}/git/blobs/${entry.sha}`,
+    );
+    if (blob.encoding !== 'base64')
+      throw new EngineError('GITHUB_API_ERROR', `Unexpected blob encoding for ${path}.`);
+    return Buffer.from(blob.content, 'base64').toString('utf8');
+  }
+
+  async createBlob(content: string): Promise<string> {
+    const r = await this.request<{ sha: string }>('POST', `${this.repoPath}/git/blobs`, {
+      content,
+      encoding: 'utf-8',
+    });
+    return r.sha;
+  }
+
+  async createTree(
+    baseTree: string,
+    files: readonly { path: string; blobSha: string }[],
+  ): Promise<string> {
+    const r = await this.request<{ sha: string }>('POST', `${this.repoPath}/git/trees`, {
+      base_tree: baseTree,
+      tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', sha: f.blobSha })),
+    });
+    return r.sha;
+  }
+
+  /** Creates a commit without author fields, so GitHub attributes it to the authenticated identity. */
+  async createCommit(message: string, treeSha: string, parentSha: string): Promise<string> {
+    const r = await this.request<{ sha: string }>('POST', `${this.repoPath}/git/commits`, {
+      message,
+      tree: treeSha,
+      parents: [parentSha],
+    });
+    return r.sha;
+  }
+
+  async createBranch(branch: string, sha: string): Promise<void> {
+    await this.request('POST', `${this.repoPath}/git/refs`, { ref: `refs/heads/${branch}`, sha });
+  }
+
+  async forceUpdateBranch(branch: string, sha: string): Promise<void> {
+    await this.request('PATCH', `${this.repoPath}/git/refs/heads/${branch}`, { sha, force: true });
+  }
+
+  async deleteBranch(branch: string): Promise<void> {
+    try {
+      await this.request('DELETE', `${this.repoPath}/git/refs/heads/${branch}`);
+    } catch (e) {
+      if (e instanceof GitHubApiError && (e.status === 404 || e.status === 422)) return;
+      throw e;
+    }
+  }
+
+  /** The open pull request whose head is `branch` in this repository, if any. */
+  async findOpenPullRequest(branch: string): Promise<RemediationPullRequest | null> {
+    const owner = this.o.repository.split('/')[0] ?? '';
+    const list = await this.request<{ number: number; html_url: string; base: { ref: string } }[]>(
+      'GET',
+      `${this.repoPath}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=10`,
+    );
+    const first = list[0];
+    return first ? { number: first.number, url: first.html_url, baseRef: first.base.ref } : null;
+  }
+
+  async createPullRequest(spec: {
+    title: string;
+    head: string;
+    base: string;
+    body: string;
+  }): Promise<RemediationPullRequest> {
+    const r = await this.request<{ number: number; html_url: string; base: { ref: string } }>(
+      'POST',
+      `${this.repoPath}/pulls`,
+      spec,
+    );
+    return { number: r.number, url: r.html_url, baseRef: r.base.ref };
+  }
+
+  async updatePullRequest(
+    prNumber: number,
+    patch: { title?: string; body?: string; state?: 'open' | 'closed' },
+  ): Promise<void> {
+    await this.request('PATCH', `${this.repoPath}/pulls/${prNumber}`, patch);
+  }
+
+  async createComment(prNumber: number, body: string): Promise<void> {
+    await this.request('POST', `${this.repoPath}/issues/${prNumber}/comments`, { body });
   }
 
   async getCurrentHeadSha(prNumber: number): Promise<string> {
@@ -126,12 +317,24 @@ export class GitHubClient {
 
 export class GitHubApiError extends EngineError {
   readonly status: number;
+  /** The `message` GitHub returned (e.g. "Repository rule violations found"); never a token. */
+  readonly apiMessage: string;
 
-  constructor(method: string, path: string, status: number) {
+  constructor(method: string, path: string, status: number, apiMessage = '') {
     super(
       'GITHUB_API_ERROR',
-      `${method} ${path.split('?')[0] ?? path} failed with HTTP ${status}.`,
+      `${method} ${path.split('?')[0] ?? path} failed with HTTP ${status}${apiMessage ? `: ${apiMessage}` : ''}.`,
     );
     this.status = status;
+    this.apiMessage = apiMessage;
+  }
+}
+
+async function errorMessage(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { message?: unknown };
+    return typeof body.message === 'string' ? body.message.slice(0, 300) : '';
+  } catch {
+    return '';
   }
 }

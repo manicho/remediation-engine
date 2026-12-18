@@ -10,4 +10,6 @@ export * from './decisions.ts';
 export * from './findings.ts';
 export * from './modes.ts';
 export * from './pull-request.ts';
+export * from './remediation.ts';
 export * from './run-record.ts';
+export * from './versions.ts';

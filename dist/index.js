@@ -1928,10 +1928,10 @@ var require_keyword = __commonJS({
       if (def.async && !schemaEnv.$async)
         throw new Error("async keyword in sync schema");
     }
-    function useKeyword(gen, keyword, result2) {
-      if (result2 === void 0)
+    function useKeyword(gen, keyword, result3) {
+      if (result3 === void 0)
         throw new Error(`keyword "${keyword}" failed to compile`);
-      return gen.scopeValue("keyword", typeof result2 == "function" ? { ref: result2 } : { ref: result2, code: (0, codegen_1.stringify)(result2) });
+      return gen.scopeValue("keyword", typeof result3 == "function" ? { ref: result3 } : { ref: result3, code: (0, codegen_1.stringify)(result3) });
     }
     function validSchemaType(schema, schemaType, allowUndefined = false) {
       return !schemaType.length || schemaType.some((st) => st === "array" ? Array.isArray(schema) : st === "object" ? schema && typeof schema == "object" && !Array.isArray(schema) : typeof schema == st || allowUndefined && typeof schema == "undefined");
@@ -11932,7 +11932,7 @@ var require_resolve_block_scalar = __commonJS({
       if (!header)
         return { value: "", type: null, comment: "", range: [start, start, start] };
       const type = header.mode === ">" ? Scalar.Scalar.BLOCK_FOLDED : Scalar.Scalar.BLOCK_LITERAL;
-      const lines = scalar.source ? splitLines(scalar.source) : [];
+      const lines = scalar.source ? splitLines2(scalar.source) : [];
       let chompStart = lines.length;
       for (let i = lines.length - 1; i >= 0; --i) {
         const content = lines[i][1];
@@ -12090,7 +12090,7 @@ var require_resolve_block_scalar = __commonJS({
       }
       return { mode, indent, chomp, comment, length };
     }
-    function splitLines(source) {
+    function splitLines2(source) {
       const split = source.split(/\n( *)/);
       const first = split[0];
       const m = first.match(/^( *)/);
@@ -14860,6 +14860,16 @@ var CATEGORIES = [
   "security.secret"
 ];
 var SEVERITIES = ["critical", "high", "medium", "low", "info"];
+var SEVERITY_RANK = {
+  critical: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+  info: 0
+};
+function compareSeverity(a, b) {
+  return SEVERITY_RANK[a] - SEVERITY_RANK[b];
+}
 function isSeverity(value) {
   return typeof value === "string" && SEVERITIES.includes(value);
 }
@@ -14920,6 +14930,66 @@ var REMEDIATION_BRANCH_PREFIX = "remediation-engine/";
 // src/domain/pull-request.ts
 function pullRequestOrigin(pr) {
   return pr.headRepository.toLowerCase() === pr.repository.toLowerCase() ? "same-repo" : "fork";
+}
+
+// src/domain/versions.ts
+var VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+function parseVersion(version) {
+  const m = VERSION_RE.exec(version.trim());
+  if (!m) return null;
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    prerelease: m[4] === void 0 ? [] : m[4].split(".")
+  };
+}
+function isPrerelease(version) {
+  const p = parseVersion(version);
+  return p === null || p.prerelease.length > 0;
+}
+function comparePrerelease(a, b) {
+  if (a.length === 0 || b.length === 0) return b.length - a.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x === void 0) return -1;
+    if (y === void 0) return 1;
+    const xn = /^\d+$/.test(x);
+    const yn = /^\d+$/.test(y);
+    if (xn && yn) {
+      if (Number(x) !== Number(y)) return Number(x) < Number(y) ? -1 : 1;
+    } else if (xn !== yn) {
+      return xn ? -1 : 1;
+    } else if (x !== y) {
+      return x < y ? -1 : 1;
+    }
+  }
+  return 0;
+}
+function compareVersions(a, b) {
+  const x = parseVersion(a);
+  const y = parseVersion(b);
+  if (!x || !y) throw new Error(`Not a semantic version: ${x ? b : a}`);
+  return Math.sign(x.major - y.major) || Math.sign(x.minor - y.minor) || Math.sign(x.patch - y.patch) || comparePrerelease(x.prerelease, y.prerelease);
+}
+function classifyJump(from, to) {
+  const a = parseVersion(from);
+  const b = parseVersion(to);
+  if (!a || !b) return "major";
+  if (b.major !== a.major) return "major";
+  if (b.minor !== a.minor) return a.major === 0 ? "major" : "minor";
+  return b.patch !== a.patch ? "patch" : "none";
+}
+var EXACT_RE = /^(\d+\.\d+\.\d+)$/;
+var PREFIXED_RE = /^([\^~])(\d+\.\d+\.\d+)$/;
+var RANGE_RE = /^[\dxX*<>=^~.|\s-]*$/;
+function specStyle(spec) {
+  const s = spec.trim();
+  if (EXACT_RE.test(s)) return "exact";
+  const m = PREFIXED_RE.exec(s);
+  if (m) return m[1] === "^" ? "caret" : "tilde";
+  return s !== "" && RANGE_RE.test(s) ? "in-range" : null;
 }
 
 // src/execution/tool-installer.ts
@@ -15016,8 +15086,13 @@ var common_v1_schema_default = {
   $id: "https://github.com/manicho/remediation-engine/schemas/common.v1.schema.json",
   title: "Definitions shared by the artifact schemas",
   $defs: {
-    sha: { type: "string", pattern: "^[0-9a-f]{40}$" },
-    mode: { enum: ["SKIP", "DETECT_ONLY", "FULL"] },
+    sha: {
+      type: "string",
+      pattern: "^[0-9a-f]{40}$"
+    },
+    mode: {
+      enum: ["SKIP", "DETECT_ONLY", "FULL"]
+    },
     modeReason: {
       enum: [
         "SKIP_DRAFT",
@@ -15038,15 +15113,23 @@ var common_v1_schema_default = {
         "security.secret"
       ]
     },
-    severity: { enum: ["critical", "high", "medium", "low", "info"] },
-    analyzerId: { enum: ["opengrep", "osv-scanner", "gitleaks", "lockfile-delta"] },
+    severity: {
+      enum: ["critical", "high", "medium", "low", "info"]
+    },
+    analyzerId: {
+      enum: ["opengrep", "osv-scanner", "gitleaks", "lockfile-delta"]
+    },
     revision: {
       type: "object",
       additionalProperties: false,
       required: ["sha", "role"],
       properties: {
-        sha: { $ref: "#/$defs/sha" },
-        role: { enum: ["merge-base", "head", "patched"] }
+        sha: {
+          $ref: "#/$defs/sha"
+        },
+        role: {
+          enum: ["merge-base", "head", "patched"]
+        }
       }
     },
     advisory: {
@@ -15054,11 +15137,27 @@ var common_v1_schema_default = {
       additionalProperties: false,
       required: ["id", "aliases", "fixedVersions"],
       properties: {
-        id: { type: "string" },
-        aliases: { type: "array", items: { type: "string" } },
-        url: { type: "string" },
-        fixedVersions: { type: "array", items: { type: "string" } },
-        severity: { $ref: "#/$defs/severity" }
+        id: {
+          type: "string"
+        },
+        aliases: {
+          type: "array",
+          items: {
+            type: "string"
+          }
+        },
+        url: {
+          type: "string"
+        },
+        fixedVersions: {
+          type: "array",
+          items: {
+            type: "string"
+          }
+        },
+        severity: {
+          $ref: "#/$defs/severity"
+        }
       }
     },
     codeLocation: {
@@ -15066,11 +15165,26 @@ var common_v1_schema_default = {
       additionalProperties: false,
       required: ["filePath", "startLine", "endLine"],
       properties: {
-        filePath: { type: "string", minLength: 1 },
-        startLine: { type: "integer", minimum: 1 },
-        endLine: { type: "integer", minimum: 1 },
-        startColumn: { type: "integer", minimum: 0 },
-        endColumn: { type: "integer", minimum: 0 }
+        filePath: {
+          type: "string",
+          minLength: 1
+        },
+        startLine: {
+          type: "integer",
+          minimum: 1
+        },
+        endLine: {
+          type: "integer",
+          minimum: 1
+        },
+        startColumn: {
+          type: "integer",
+          minimum: 0
+        },
+        endColumn: {
+          type: "integer",
+          minimum: 0
+        }
       }
     },
     dependencyLocation: {
@@ -15078,11 +15192,27 @@ var common_v1_schema_default = {
       additionalProperties: false,
       required: ["lockfilePath", "packageName", "version", "direct"],
       properties: {
-        lockfilePath: { type: "string", minLength: 1 },
-        packageName: { type: "string", minLength: 1 },
-        version: { type: "string", minLength: 1 },
-        direct: { type: "boolean" },
-        dependencyPath: { type: "array", items: { type: "string" } }
+        lockfilePath: {
+          type: "string",
+          minLength: 1
+        },
+        packageName: {
+          type: "string",
+          minLength: 1
+        },
+        version: {
+          type: "string",
+          minLength: 1
+        },
+        direct: {
+          type: "boolean"
+        },
+        dependencyPath: {
+          type: "array",
+          items: {
+            type: "string"
+          }
+        }
       }
     },
     finding: {
@@ -15102,38 +15232,76 @@ var common_v1_schema_default = {
         "revision"
       ],
       properties: {
-        id: { type: "string", pattern: "^[0-9a-f]{64}$" },
-        category: { $ref: "#/$defs/category" },
-        severity: { $ref: "#/$defs/severity" },
+        id: {
+          type: "string",
+          pattern: "^[0-9a-f]{64}$"
+        },
+        category: {
+          $ref: "#/$defs/category"
+        },
+        severity: {
+          $ref: "#/$defs/severity"
+        },
         source: {
           type: "object",
           additionalProperties: false,
           required: ["analyzerId", "ruleId", "toolVersion"],
           properties: {
-            analyzerId: { $ref: "#/$defs/analyzerId" },
-            ruleId: { type: "string" },
-            toolVersion: { type: "string" }
+            analyzerId: {
+              $ref: "#/$defs/analyzerId"
+            },
+            ruleId: {
+              type: "string"
+            },
+            toolVersion: {
+              type: "string"
+            }
           }
         },
         location: {
-          oneOf: [{ $ref: "#/$defs/codeLocation" }, { $ref: "#/$defs/dependencyLocation" }]
+          oneOf: [
+            {
+              $ref: "#/$defs/codeLocation"
+            },
+            {
+              $ref: "#/$defs/dependencyLocation"
+            }
+          ]
         },
-        title: { type: "string" },
-        message: { type: "string" },
+        title: {
+          type: "string"
+        },
+        message: {
+          type: "string"
+        },
         evidence: {
           type: "object",
           additionalProperties: false,
           required: ["redacted"],
           properties: {
-            snippet: { type: "string", maxLength: 2e3 },
-            advisories: { type: "array", items: { $ref: "#/$defs/advisory" } },
-            sarifRef: { type: "string" },
-            redacted: { type: "boolean" }
+            snippet: {
+              type: "string",
+              maxLength: 2e3
+            },
+            advisories: {
+              type: "array",
+              items: {
+                $ref: "#/$defs/advisory"
+              }
+            },
+            sarifRef: {
+              type: "string"
+            },
+            redacted: {
+              type: "boolean"
+            }
           }
         },
         remediable: {
           oneOf: [
-            { type: "null" },
+            {
+              type: "null"
+            },
             {
               type: "object",
               additionalProperties: false,
@@ -15150,38 +15318,98 @@ var common_v1_schema_default = {
             }
           ]
         },
-        deltaStatus: { enum: ["new", "preexisting"] },
-        revision: { $ref: "#/$defs/revision" }
+        deltaStatus: {
+          enum: ["new", "preexisting"]
+        },
+        revision: {
+          $ref: "#/$defs/revision"
+        }
       }
     },
     decision: {
-      type: "object",
-      additionalProperties: false,
-      required: ["findingId", "action", "code", "detail"],
-      properties: {
-        findingId: { type: "string" },
-        action: { const: "abstain" },
-        code: {
-          enum: [
-            "DETECT_ONLY_FORK",
-            "DETECT_ONLY_DEPENDENCY_BOT",
-            "DETECT_ONLY_CONFIG_INVALID",
-            "DETECT_ONLY_CATEGORY"
-          ]
+      oneOf: [
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["findingId", "action", "code", "detail"],
+          properties: {
+            findingId: {
+              type: "string"
+            },
+            action: {
+              const: "abstain"
+            },
+            code: {
+              enum: [
+                "DETECT_ONLY_FORK",
+                "DETECT_ONLY_DEPENDENCY_BOT",
+                "DETECT_ONLY_CONFIG_INVALID",
+                "DETECT_ONLY_CATEGORY",
+                "ABSTAIN_EXCLUDED_PATH",
+                "ABSTAIN_BELOW_SEVERITY_THRESHOLD",
+                "ABSTAIN_MAJOR_UPGRADE",
+                "ABSTAIN_MINOR_DISABLED",
+                "ABSTAIN_MINOR_REQUIRES_TESTS",
+                "ABSTAIN_NO_FIX_AVAILABLE",
+                "ABSTAIN_NO_ELIGIBLE_VERSION",
+                "ABSTAIN_RELEASE_TOO_RECENT",
+                "ABSTAIN_TRANSITIVE_NOT_RESOLVABLE",
+                "ABSTAIN_UNSUPPORTED_LOCKFILE",
+                "ABSTAIN_NPM_WORKSPACES_UNSUPPORTED",
+                "ABSTAIN_REGISTRY_UNREACHABLE",
+                "ABSTAIN_REMEDIATION_DISABLED",
+                "ABSTAIN_DEV_DEPENDENCY_EXCLUDED",
+                "ABSTAIN_UNSUPPORTED_RANGE",
+                "ABSTAIN_PATCH_TOO_LARGE"
+              ]
+            },
+            detail: {
+              type: "string"
+            }
+          }
         },
-        detail: { type: "string" }
-      }
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["findingId", "action", "remediatorId", "plan"],
+          properties: {
+            findingId: {
+              type: "string"
+            },
+            action: {
+              const: "remediate"
+            },
+            remediatorId: {
+              const: "npm-dependency"
+            },
+            plan: {
+              $ref: "#/$defs/dependencyPlan"
+            }
+          }
+        }
+      ]
     },
     analyzerRun: {
       type: "object",
       additionalProperties: false,
       required: ["id", "version", "status", "durationMs"],
       properties: {
-        id: { $ref: "#/$defs/analyzerId" },
-        version: { type: "string" },
-        status: { enum: ["completed", "failed", "timed_out", "skipped"] },
-        durationMs: { type: "integer", minimum: 0 },
-        note: { type: "string" }
+        id: {
+          $ref: "#/$defs/analyzerId"
+        },
+        version: {
+          type: "string"
+        },
+        status: {
+          enum: ["completed", "failed", "timed_out", "skipped"]
+        },
+        durationMs: {
+          type: "integer",
+          minimum: 0
+        },
+        note: {
+          type: "string"
+        }
       }
     },
     preexistingSummary: {
@@ -15189,10 +15417,16 @@ var common_v1_schema_default = {
       additionalProperties: false,
       required: ["count", "byCategory"],
       properties: {
-        count: { type: "integer", minimum: 0 },
+        count: {
+          type: "integer",
+          minimum: 0
+        },
         byCategory: {
           type: "object",
-          additionalProperties: { type: "integer", minimum: 0 }
+          additionalProperties: {
+            type: "integer",
+            minimum: 0
+          }
         }
       }
     },
@@ -15201,9 +15435,15 @@ var common_v1_schema_default = {
       additionalProperties: false,
       required: ["code", "stage", "message"],
       properties: {
-        code: { type: "string" },
-        stage: { type: "string" },
-        message: { type: "string" }
+        code: {
+          type: "string"
+        },
+        stage: {
+          type: "string"
+        },
+        message: {
+          type: "string"
+        }
       }
     },
     pullRequest: {
@@ -15211,14 +15451,31 @@ var common_v1_schema_default = {
       additionalProperties: false,
       required: ["number", "headRef", "headSha", "baseRef", "baseSha", "author", "origin"],
       properties: {
-        number: { type: "integer", minimum: 1 },
-        headRef: { type: "string" },
-        headSha: { $ref: "#/$defs/sha" },
-        baseRef: { type: "string" },
-        baseSha: { $ref: "#/$defs/sha" },
-        mergeBaseSha: { $ref: "#/$defs/sha" },
-        author: { type: "string" },
-        origin: { enum: ["same-repo", "fork"] }
+        number: {
+          type: "integer",
+          minimum: 1
+        },
+        headRef: {
+          type: "string"
+        },
+        headSha: {
+          $ref: "#/$defs/sha"
+        },
+        baseRef: {
+          type: "string"
+        },
+        baseSha: {
+          $ref: "#/$defs/sha"
+        },
+        mergeBaseSha: {
+          $ref: "#/$defs/sha"
+        },
+        author: {
+          type: "string"
+        },
+        origin: {
+          enum: ["same-repo", "fork"]
+        }
       }
     },
     configRecord: {
@@ -15226,10 +15483,22 @@ var common_v1_schema_default = {
       additionalProperties: false,
       required: ["status", "sourceSha", "effectiveHash"],
       properties: {
-        status: { enum: ["default", "valid", "invalid"] },
-        sourceSha: { $ref: "#/$defs/sha" },
-        effectiveHash: { type: "string", pattern: "^sha256:[0-9a-f]{64}$" },
-        errors: { type: "array", items: { type: "string" } }
+        status: {
+          enum: ["default", "valid", "invalid"]
+        },
+        sourceSha: {
+          $ref: "#/$defs/sha"
+        },
+        effectiveHash: {
+          type: "string",
+          pattern: "^sha256:[0-9a-f]{64}$"
+        },
+        errors: {
+          type: "array",
+          items: {
+            type: "string"
+          }
+        }
       }
     },
     runInfo: {
@@ -15237,35 +15506,311 @@ var common_v1_schema_default = {
       additionalProperties: false,
       required: ["id", "attempt", "startedAt", "finishedAt"],
       properties: {
-        id: { type: "string" },
-        attempt: { type: "integer", minimum: 1 },
-        url: { type: "string" },
-        startedAt: { type: "string" },
-        finishedAt: { type: "string" }
+        id: {
+          type: "string"
+        },
+        attempt: {
+          type: "integer",
+          minimum: 1
+        },
+        url: {
+          type: "string"
+        },
+        startedAt: {
+          type: "string"
+        },
+        finishedAt: {
+          type: "string"
+        }
       }
     },
     engineInfo: {
       type: "object",
       additionalProperties: false,
       required: ["version"],
-      properties: { version: { type: "string" }, commit: { type: "string" } }
+      properties: {
+        version: {
+          type: "string"
+        },
+        commit: {
+          type: "string"
+        }
+      }
     },
     cost: {
       type: "object",
       additionalProperties: false,
       required: ["actionsMinutesByJob", "agentTokens", "estimatedAgentCostUsd"],
       properties: {
-        actionsMinutesByJob: { type: "object", additionalProperties: { type: "number" } },
+        actionsMinutesByJob: {
+          type: "object",
+          additionalProperties: {
+            type: "number"
+          }
+        },
         agentTokens: {
           type: "object",
           additionalProperties: false,
           required: ["input", "output"],
           properties: {
-            input: { type: "integer", minimum: 0 },
-            output: { type: "integer", minimum: 0 }
+            input: {
+              type: "integer",
+              minimum: 0
+            },
+            output: {
+              type: "integer",
+              minimum: 0
+            }
           }
         },
-        estimatedAgentCostUsd: { type: "number", minimum: 0 }
+        estimatedAgentCostUsd: {
+          type: "number",
+          minimum: 0
+        }
+      }
+    },
+    dependencyPlan: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "kind",
+        "packageName",
+        "lockfilePath",
+        "projectDir",
+        "from",
+        "to",
+        "jump",
+        "direct",
+        "style",
+        "advisories",
+        "publishedAt"
+      ],
+      properties: {
+        kind: {
+          const: "dependency"
+        },
+        packageName: {
+          type: "string",
+          minLength: 1
+        },
+        lockfilePath: {
+          type: "string",
+          minLength: 1
+        },
+        projectDir: {
+          type: "string"
+        },
+        from: {
+          type: "string"
+        },
+        to: {
+          type: "string"
+        },
+        jump: {
+          enum: ["patch", "minor"]
+        },
+        direct: {
+          type: "boolean"
+        },
+        group: {
+          enum: ["dependencies", "devDependencies", "optionalDependencies"]
+        },
+        style: {
+          enum: ["caret", "tilde", "exact", "in-range"]
+        },
+        advisories: {
+          type: "array",
+          items: {
+            type: "string"
+          }
+        },
+        publishedAt: {
+          type: "string"
+        }
+      }
+    },
+    verificationResult: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "checkId",
+        "remediationId",
+        "status",
+        "reasonCode",
+        "mandatory",
+        "evidence",
+        "executedIn"
+      ],
+      properties: {
+        checkId: {
+          enum: ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10"]
+        },
+        remediationId: {
+          type: "string"
+        },
+        status: {
+          enum: ["Passed", "Failed", "Not Run", "Not Applicable"]
+        },
+        reasonCode: {
+          type: "string"
+        },
+        mandatory: {
+          type: "boolean"
+        },
+        evidence: {
+          type: "object",
+          additionalProperties: false,
+          required: ["summary", "durationMs"],
+          properties: {
+            summary: {
+              type: "string"
+            },
+            durationMs: {
+              type: "integer",
+              minimum: 0
+            }
+          }
+        },
+        executedIn: {
+          enum: ["trusted-static", "untrusted-dynamic"]
+        }
+      }
+    },
+    patch: {
+      type: "object",
+      additionalProperties: false,
+      required: ["unifiedDiff", "sha256", "changedFiles", "changedLines"],
+      properties: {
+        unifiedDiff: {
+          type: "string"
+        },
+        sha256: {
+          type: "string",
+          pattern: "^[0-9a-f]{64}$"
+        },
+        changedFiles: {
+          type: "array",
+          items: {
+            type: "string"
+          }
+        },
+        changedLines: {
+          type: "integer",
+          minimum: 0
+        },
+        results: {
+          type: "object",
+          additionalProperties: {
+            type: "string",
+            pattern: "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    remediation: {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "id",
+        "findingIds",
+        "remediatorId",
+        "plan",
+        "patch",
+        "commitMessage",
+        "verification",
+        "status"
+      ],
+      properties: {
+        id: {
+          type: "string"
+        },
+        findingIds: {
+          type: "array",
+          items: {
+            type: "string"
+          },
+          minItems: 1
+        },
+        remediatorId: {
+          const: "npm-dependency"
+        },
+        plan: {
+          $ref: "#/$defs/dependencyPlan"
+        },
+        patch: {
+          $ref: "#/$defs/patch"
+        },
+        commitMessage: {
+          type: "string"
+        },
+        verification: {
+          type: "array",
+          items: {
+            $ref: "#/$defs/verificationResult"
+          }
+        },
+        status: {
+          enum: ["candidate", "verified", "discarded"]
+        },
+        discardCode: {
+          enum: [
+            "DISCARD_VERIFICATION_FAILED",
+            "DISCARD_VERIFICATION_NOT_RUN",
+            "DISCARD_NEW_FINDING_INTRODUCED",
+            "DISCARD_COMBINED_REGRESSION"
+          ]
+        }
+      }
+    },
+    remediationPublication: {
+      type: "object",
+      additionalProperties: false,
+      required: ["status"],
+      properties: {
+        status: {
+          enum: ["created", "updated", "unchanged", "closed", "none", "skipped", "blocked"]
+        },
+        code: {
+          enum: [
+            "PUBLISH_SKIPPED_STALE_HEAD",
+            "PUBLISH_SKIPPED_FOREIGN_COMMITS",
+            "PUBLISH_BLOCKED_BY_RULES"
+          ]
+        },
+        detail: {
+          type: "string"
+        },
+        pullRequest: {
+          type: "integer"
+        },
+        pullRequestUrl: {
+          type: "string"
+        },
+        branch: {
+          type: "string"
+        },
+        tipSha: {
+          type: "string"
+        }
+      }
+    },
+    publication: {
+      type: "object",
+      additionalProperties: false,
+      required: ["status"],
+      properties: {
+        status: {
+          enum: ["comment-created", "comment-updated", "summary-only", "skipped"]
+        },
+        commentId: {
+          type: "integer"
+        },
+        reason: {
+          type: "string"
+        },
+        remediation: {
+          $ref: "#/$defs/remediationPublication"
+        }
       }
     }
   }
@@ -15292,31 +15837,80 @@ var analysis_v1_schema_default = {
     "errors"
   ],
   properties: {
-    schemaVersion: { const: "1.0.0" },
-    engine: { $ref: "common.v1.schema.json#/$defs/engineInfo" },
-    run: { $ref: "common.v1.schema.json#/$defs/runInfo" },
-    repository: { type: "string", pattern: "^[^/]+/[^/]+$" },
-    pullRequest: { $ref: "common.v1.schema.json#/$defs/pullRequest" },
-    mode: { $ref: "common.v1.schema.json#/$defs/mode" },
-    modeReason: { $ref: "common.v1.schema.json#/$defs/modeReason" },
-    config: { $ref: "common.v1.schema.json#/$defs/configRecord" },
+    schemaVersion: {
+      const: "1.0.0"
+    },
+    engine: {
+      $ref: "common.v1.schema.json#/$defs/engineInfo"
+    },
+    run: {
+      $ref: "common.v1.schema.json#/$defs/runInfo"
+    },
+    repository: {
+      type: "string",
+      pattern: "^[^/]+/[^/]+$"
+    },
+    pullRequest: {
+      $ref: "common.v1.schema.json#/$defs/pullRequest"
+    },
+    mode: {
+      $ref: "common.v1.schema.json#/$defs/mode"
+    },
+    modeReason: {
+      $ref: "common.v1.schema.json#/$defs/modeReason"
+    },
+    config: {
+      $ref: "common.v1.schema.json#/$defs/configRecord"
+    },
     analyzers: {
       type: "array",
-      items: { $ref: "common.v1.schema.json#/$defs/analyzerRun" }
+      items: {
+        $ref: "common.v1.schema.json#/$defs/analyzerRun"
+      }
     },
     findings: {
       type: "object",
       additionalProperties: false,
       required: ["new", "preexistingSummary"],
       properties: {
-        new: { type: "array", items: { $ref: "common.v1.schema.json#/$defs/finding" } },
-        preexistingSummary: { $ref: "common.v1.schema.json#/$defs/preexistingSummary" }
+        new: {
+          type: "array",
+          items: {
+            $ref: "common.v1.schema.json#/$defs/finding"
+          }
+        },
+        preexistingSummary: {
+          $ref: "common.v1.schema.json#/$defs/preexistingSummary"
+        }
       }
     },
-    decisions: { type: "array", items: { $ref: "common.v1.schema.json#/$defs/decision" } },
-    hasCandidates: { type: "boolean" },
-    hasSqliCandidates: { type: "boolean" },
-    errors: { type: "array", items: { $ref: "common.v1.schema.json#/$defs/runError" } }
+    decisions: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/decision"
+      }
+    },
+    hasCandidates: {
+      type: "boolean"
+    },
+    hasSqliCandidates: {
+      type: "boolean"
+    },
+    errors: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/runError"
+      }
+    },
+    candidates: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/remediation"
+      }
+    },
+    effectiveConfig: {
+      type: "object"
+    }
   }
 };
 
@@ -15326,10 +15920,51 @@ var candidates_v1_schema_default = {
   $id: "https://github.com/manicho/remediation-engine/schemas/candidates.v1.schema.json",
   title: "Artifact produced by the verify-static job",
   type: "object",
-  required: ["schemaVersion", "candidates"],
+  additionalProperties: false,
+  required: ["schemaVersion", "headSha", "remediations", "combinedVerification", "manifest"],
   properties: {
-    schemaVersion: { const: "1.0.0" },
-    candidates: { type: "array", items: { type: "object" } }
+    schemaVersion: {
+      const: "1.0.0"
+    },
+    headSha: {
+      $ref: "common.v1.schema.json#/$defs/sha"
+    },
+    remediations: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/remediation"
+      }
+    },
+    combinedVerification: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/verificationResult"
+      }
+    },
+    manifest: {
+      type: "object",
+      additionalProperties: false,
+      required: ["patches", "combinedPatchSha256"],
+      properties: {
+        patches: {
+          type: "object",
+          additionalProperties: {
+            type: "string",
+            pattern: "^[0-9a-f]{64}$"
+          }
+        },
+        combinedPatchSha256: {
+          type: "string",
+          pattern: "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    errors: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/runError"
+      }
+    }
   }
 };
 
@@ -15495,42 +16130,83 @@ var remediation_run_v1_schema_default = {
     "errors"
   ],
   properties: {
-    schemaVersion: { const: "1.0.0" },
-    engine: { $ref: "common.v1.schema.json#/$defs/engineInfo" },
-    run: { $ref: "common.v1.schema.json#/$defs/runInfo" },
-    repository: { type: "string", pattern: "^[^/]+/[^/]+$" },
-    pullRequest: { $ref: "common.v1.schema.json#/$defs/pullRequest" },
-    mode: { $ref: "common.v1.schema.json#/$defs/mode" },
-    modeReason: { $ref: "common.v1.schema.json#/$defs/modeReason" },
-    config: { $ref: "common.v1.schema.json#/$defs/configRecord" },
+    schemaVersion: {
+      const: "1.0.0"
+    },
+    engine: {
+      $ref: "common.v1.schema.json#/$defs/engineInfo"
+    },
+    run: {
+      $ref: "common.v1.schema.json#/$defs/runInfo"
+    },
+    repository: {
+      type: "string",
+      pattern: "^[^/]+/[^/]+$"
+    },
+    pullRequest: {
+      $ref: "common.v1.schema.json#/$defs/pullRequest"
+    },
+    mode: {
+      $ref: "common.v1.schema.json#/$defs/mode"
+    },
+    modeReason: {
+      $ref: "common.v1.schema.json#/$defs/modeReason"
+    },
+    config: {
+      $ref: "common.v1.schema.json#/$defs/configRecord"
+    },
     analyzers: {
       type: "array",
-      items: { $ref: "common.v1.schema.json#/$defs/analyzerRun" }
+      items: {
+        $ref: "common.v1.schema.json#/$defs/analyzerRun"
+      }
     },
     findings: {
       type: "object",
       additionalProperties: false,
       required: ["new", "preexistingSummary"],
       properties: {
-        new: { type: "array", items: { $ref: "common.v1.schema.json#/$defs/finding" } },
-        preexistingSummary: { $ref: "common.v1.schema.json#/$defs/preexistingSummary" }
+        new: {
+          type: "array",
+          items: {
+            $ref: "common.v1.schema.json#/$defs/finding"
+          }
+        },
+        preexistingSummary: {
+          $ref: "common.v1.schema.json#/$defs/preexistingSummary"
+        }
       }
     },
-    decisions: { type: "array", items: { $ref: "common.v1.schema.json#/$defs/decision" } },
-    remediations: { type: "array", maxItems: 0 },
-    combinedVerification: { type: "array", maxItems: 0 },
+    decisions: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/decision"
+      }
+    },
+    remediations: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/remediation"
+      }
+    },
+    combinedVerification: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/verificationResult"
+      }
+    },
     publication: {
-      type: "object",
-      additionalProperties: false,
-      required: ["status"],
-      properties: {
-        status: { enum: ["comment-created", "comment-updated", "summary-only", "skipped"] },
-        commentId: { type: "integer" },
-        reason: { type: "string" }
-      }
+      $ref: "common.v1.schema.json#/$defs/publication"
     },
-    cost: { $ref: "common.v1.schema.json#/$defs/cost" },
-    errors: { type: "array", items: { $ref: "common.v1.schema.json#/$defs/runError" } }
+    cost: {
+      $ref: "common.v1.schema.json#/$defs/cost"
+    },
+    errors: {
+      type: "array",
+      items: {
+        $ref: "common.v1.schema.json#/$defs/runError"
+      }
+    }
   }
 };
 
@@ -15839,12 +16515,79 @@ var Workspace = class _Workspace {
     const out = await this.git(["ls-files", "-z", "--", ...pathspecs]);
     return out.split("\0").filter((p) => p.length > 0);
   }
+  /** Same as `git` but returns the raw result so that callers can interpret exit codes. */
+  async gitRaw(args, stdin, cwd = this.dir) {
+    return this.runner.run({
+      command: "git",
+      args,
+      cwd,
+      timeoutMs: GIT_TIMEOUT_MS,
+      maxOutputBytes: 16 * 1024 * 1024,
+      ...stdin === void 0 ? {} : { stdin }
+    });
+  }
+  /**
+   * Applies a unified diff to the working tree. With `check` only verifies that it applies cleanly.
+   * Returns `null` on success or git's first error line.
+   */
+  async applyPatch(unifiedDiff, check = false) {
+    const res = await this.gitRaw(
+      ["apply", "--whitespace=nowarn", ...check ? ["--check"] : [], "-"],
+      unifiedDiff
+    );
+    return res.exitCode === 0 ? null : res.stderr.trim().split("\n")[0] ?? "git apply failed";
+  }
+  /** Stages everything and commits with a fixed local identity (scratch worktrees only). */
+  async commitAll(message) {
+    await this.git(["add", "-A"]);
+    await this.git([
+      "-c",
+      "user.name=remediation-engine",
+      "-c",
+      "user.email=remediation-engine@users.noreply.github.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--no-verify",
+      "--allow-empty-message",
+      "-q",
+      "-m",
+      message
+    ]);
+    return (await this.git(["rev-parse", "HEAD"])).trim();
+  }
+  /** Unified diff of the working tree against `HEAD`, or between two revisions when given. */
+  async diff(from, to) {
+    return this.git([
+      "-c",
+      "core.quotepath=off",
+      "diff",
+      "--no-color",
+      "--no-ext-diff",
+      "--no-renames",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      ...from && to ? [from, to] : from ? [from] : []
+    ]);
+  }
+  /** Discards uncommitted changes (scratch worktrees only). */
+  async reset() {
+    await this.git(["reset", "--hard", "-q"]);
+    await this.git(["clean", "-fdq"]);
+  }
+  /** Removes the last commit and its changes (scratch worktrees only). */
+  async dropLastCommit() {
+    await this.git(["reset", "--hard", "-q", "HEAD~1"]);
+  }
+  async hasChanges() {
+    return (await this.git(["status", "--porcelain"])).trim() !== "";
+  }
 };
 
 // src/pipeline/analyze.ts
-import { mkdir as mkdir3, readFile as readFile6, rm as rm4, writeFile as writeFile3 } from "node:fs/promises";
+import { mkdir as mkdir3, readFile as readFile7, rm as rm4, writeFile as writeFile3 } from "node:fs/promises";
 import { homedir, tmpdir as tmpdir3 } from "node:os";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 
 // src/analyzers/gitleaks.ts
 import { mkdtemp, readFile as readFile2, rm as rm2 } from "node:fs/promises";
@@ -16432,11 +17175,11 @@ function mapOsvJson(jsonText, input, delta, toolVersion) {
     throw new EngineError("ANALYZER_FAILED", "OSV-Scanner produced invalid JSON.");
   }
   const findings = [];
-  for (const result2 of doc.results ?? []) {
-    const lockfilePath = normalizeSarifPath(result2.source?.path ?? "", input.workspaceDir);
+  for (const result3 of doc.results ?? []) {
+    const lockfilePath = normalizeSarifPath(result3.source?.path ?? "", input.workspaceDir);
     if (lockfilePath === void 0) continue;
     const info = delta.get(lockfilePath);
-    for (const pkg of result2.packages ?? []) {
+    for (const pkg of result3.packages ?? []) {
       if (pkg.package.ecosystem !== "npm") continue;
       const vulns = new Map((pkg.vulnerabilities ?? []).map((v) => [v.id, v]));
       const groups = pkg.groups?.length ? pkg.groups : [...vulns.keys()].map((id2) => ({
@@ -16508,8 +17251,27 @@ import { join as join5 } from "node:path";
 var MAX_ARTIFACT_BYTES = 2 * 1024 * 1024;
 var ARTIFACT_FILES = {
   analysis: "analysis.json",
+  candidates: "candidates.json",
   "remediation-run": "remediation-run.json"
 };
+function buildManifest(remediations) {
+  const verified = remediations.filter((r) => r.status === "verified");
+  return {
+    patches: Object.fromEntries(remediations.map((r) => [r.id, r.patch.sha256])),
+    combinedPatchSha256: sha256Hex(verified.map((r) => r.patch.unifiedDiff).join("\n"))
+  };
+}
+function manifestMismatch(candidates) {
+  for (const r of candidates.remediations) {
+    if (sha256Hex(r.patch.unifiedDiff) !== r.patch.sha256) {
+      return `The patch of ${r.id} does not match its recorded hash.`;
+    }
+    if (candidates.manifest.patches[r.id] !== r.patch.sha256) {
+      return `The patch of ${r.id} does not match the manifest.`;
+    }
+  }
+  return buildManifest(candidates.remediations).combinedPatchSha256 === candidates.manifest.combinedPatchSha256 ? null : "The combined patch does not match the manifest.";
+}
 async function writeArtifact(dir, fileName, schemaId, value) {
   assertSchema(schemaId, value);
   const text = maskText(JSON.stringify(value, null, 2));
@@ -16540,15 +17302,15 @@ function buildRunRecord(input) {
     analyzers: analysis.analyzers,
     findings: analysis.findings,
     decisions: analysis.decisions,
-    remediations: [],
-    combinedVerification: [],
+    remediations: input.candidates?.remediations ?? [],
+    combinedVerification: input.candidates?.combinedVerification ?? [],
     publication: input.publication,
     cost: {
       actionsMinutesByJob: input.actionsMinutesByJob ?? {},
       agentTokens: { input: 0, output: 0 },
       estimatedAgentCostUsd: 0
     },
-    errors: analysis.errors
+    errors: [...analysis.errors, ...input.candidates?.errors ?? []]
   };
 }
 
@@ -16747,6 +17509,7 @@ var GitHubClient = class {
   async request(method, path, body) {
     const doFetch = this.o.fetchImpl ?? fetch;
     let lastStatus = 0;
+    let lastMessage = "";
     for (let attempt = 0; attempt < 4; attempt++) {
       let res;
       try {
@@ -16773,11 +17536,12 @@ var GitHubClient = class {
       }
       if (res.ok) return res.status === 204 ? void 0 : await res.json();
       lastStatus = res.status;
+      lastMessage = await errorMessage(res);
       const retriable = res.status === 429 || res.status >= 500 || this.isRateLimited(res);
       if (!retriable || attempt === 3) break;
       await this.sleep(attempt, res.headers.get("retry-after") ?? void 0);
     }
-    throw new GitHubApiError(method, path, lastStatus);
+    throw new GitHubApiError(method, path, lastStatus, lastMessage);
   }
   isRateLimited(res) {
     return res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0";
@@ -16786,6 +17550,125 @@ var GitHubClient = class {
     const seconds = Number(retryAfter);
     const ms = Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1e3, 6e4) : (this.o.retryDelayMs ?? 1e3) * 2 ** attempt;
     await new Promise((r) => setTimeout(r, ms));
+  }
+  get repoPath() {
+    return `/repos/${this.o.repository}`;
+  }
+  async getPullRequest(prNumber) {
+    const pr = await this.request("GET", `${this.repoPath}/pulls/${prNumber}`);
+    return {
+      state: pr.merged ? "merged" : pr.state === "closed" ? "closed" : "open",
+      headSha: pr.head.sha,
+      headRef: pr.head.ref,
+      baseRef: pr.base.ref
+    };
+  }
+  /** SHA a branch points at, or `null` when it does not exist. */
+  async getBranchSha(branch) {
+    try {
+      const ref = await this.request(
+        "GET",
+        `${this.repoPath}/git/ref/heads/${branch}`
+      );
+      return ref.object.sha;
+    } catch (e) {
+      if (e instanceof GitHubApiError && e.status === 404) return null;
+      throw e;
+    }
+  }
+  async getCommit(sha) {
+    const c = await this.request("GET", `${this.repoPath}/git/commits/${sha}`);
+    return {
+      sha: c.sha,
+      message: c.message,
+      treeSha: c.tree.sha,
+      parents: c.parents.map((p) => p.sha)
+    };
+  }
+  /** Commits reachable from `head` but not from `base` (oldest first), with their GitHub author. */
+  async compareCommits(base, head) {
+    const r = await this.request("GET", `${this.repoPath}/compare/${base}...${head}?per_page=100`);
+    return r.commits.map((c) => ({
+      sha: c.sha,
+      message: c.commit.message,
+      authorLogin: c.author?.login ?? "",
+      authorType: c.author?.type ?? ""
+    }));
+  }
+  /** UTF-8 content of a file at a revision (blob API, so files over 1 MB work). */
+  async getFileText(path, ref) {
+    const entry = await this.request(
+      "GET",
+      `${this.repoPath}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`
+    );
+    const blob = await this.request(
+      "GET",
+      `${this.repoPath}/git/blobs/${entry.sha}`
+    );
+    if (blob.encoding !== "base64")
+      throw new EngineError("GITHUB_API_ERROR", `Unexpected blob encoding for ${path}.`);
+    return Buffer.from(blob.content, "base64").toString("utf8");
+  }
+  async createBlob(content) {
+    const r = await this.request("POST", `${this.repoPath}/git/blobs`, {
+      content,
+      encoding: "utf-8"
+    });
+    return r.sha;
+  }
+  async createTree(baseTree, files) {
+    const r = await this.request("POST", `${this.repoPath}/git/trees`, {
+      base_tree: baseTree,
+      tree: files.map((f) => ({ path: f.path, mode: "100644", type: "blob", sha: f.blobSha }))
+    });
+    return r.sha;
+  }
+  /** Creates a commit without author fields, so GitHub attributes it to the authenticated identity. */
+  async createCommit(message, treeSha, parentSha) {
+    const r = await this.request("POST", `${this.repoPath}/git/commits`, {
+      message,
+      tree: treeSha,
+      parents: [parentSha]
+    });
+    return r.sha;
+  }
+  async createBranch(branch, sha) {
+    await this.request("POST", `${this.repoPath}/git/refs`, { ref: `refs/heads/${branch}`, sha });
+  }
+  async forceUpdateBranch(branch, sha) {
+    await this.request("PATCH", `${this.repoPath}/git/refs/heads/${branch}`, { sha, force: true });
+  }
+  async deleteBranch(branch) {
+    try {
+      await this.request("DELETE", `${this.repoPath}/git/refs/heads/${branch}`);
+    } catch (e) {
+      if (e instanceof GitHubApiError && (e.status === 404 || e.status === 422)) return;
+      throw e;
+    }
+  }
+  /** The open pull request whose head is `branch` in this repository, if any. */
+  async findOpenPullRequest(branch) {
+    const owner = this.o.repository.split("/")[0] ?? "";
+    const list = await this.request(
+      "GET",
+      `${this.repoPath}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=10`
+    );
+    const first = list[0];
+    return first ? { number: first.number, url: first.html_url, baseRef: first.base.ref } : null;
+  }
+  async createPullRequest(spec) {
+    const r = await this.request(
+      "POST",
+      `${this.repoPath}/pulls`,
+      spec
+    );
+    return { number: r.number, url: r.html_url, baseRef: r.base.ref };
+  }
+  async updatePullRequest(prNumber, patch) {
+    await this.request("PATCH", `${this.repoPath}/pulls/${prNumber}`, patch);
+  }
+  async createComment(prNumber, body) {
+    await this.request("POST", `${this.repoPath}/issues/${prNumber}/comments`, { body });
   }
   async getCurrentHeadSha(prNumber) {
     const pr = await this.request(
@@ -16832,14 +17715,162 @@ var GitHubClient = class {
 };
 var GitHubApiError = class extends EngineError {
   status;
-  constructor(method, path, status) {
+  /** The `message` GitHub returned (e.g. "Repository rule violations found"); never a token. */
+  apiMessage;
+  constructor(method, path, status, apiMessage = "") {
     super(
       "GITHUB_API_ERROR",
-      `${method} ${path.split("?")[0] ?? path} failed with HTTP ${status}.`
+      `${method} ${path.split("?")[0] ?? path} failed with HTTP ${status}${apiMessage ? `: ${apiMessage}` : ""}.`
     );
     this.status = status;
+    this.apiMessage = apiMessage;
   }
 };
+async function errorMessage(res) {
+  try {
+    const body = await res.json();
+    return typeof body.message === "string" ? body.message.slice(0, 300) : "";
+  } catch {
+    return "";
+  }
+}
+
+// src/policy/dependencies.ts
+var DAY_MS = 864e5;
+var abstain = (f, code2, detail) => ({
+  findingId: f.id,
+  action: "abstain",
+  code: code2,
+  detail
+});
+function decideDependency(finding, facts, config, nowMs, dynamicVerification = false) {
+  const dep = config.dependencies;
+  const label = `${facts.packageName}@${facts.from}`;
+  if (!dep.remediate) {
+    return abstain(
+      finding,
+      "ABSTAIN_REMEDIATION_DISABLED",
+      "Dependency remediation is disabled in the configuration."
+    );
+  }
+  if (compareSeverity(finding.severity, dep.minSeverity) < 0) {
+    return abstain(
+      finding,
+      "ABSTAIN_BELOW_SEVERITY_THRESHOLD",
+      `Severity ${finding.severity} is below the configured threshold (${dep.minSeverity}).`
+    );
+  }
+  if (facts.lockfileVersion < 2) {
+    return abstain(
+      finding,
+      "ABSTAIN_UNSUPPORTED_LOCKFILE",
+      `${facts.lockfilePath} uses lockfileVersion ${facts.lockfileVersion}; only 2 and 3 are supported.`
+    );
+  }
+  if (facts.workspaces) {
+    return abstain(
+      finding,
+      "ABSTAIN_NPM_WORKSPACES_UNSUPPORTED",
+      "The project uses npm workspaces, which are detection-only in this version."
+    );
+  }
+  if (facts.direct && facts.group === "devDependencies" && !dep.includeDevDependencies) {
+    return abstain(
+      finding,
+      "ABSTAIN_DEV_DEPENDENCY_EXCLUDED",
+      `${label} is a devDependency and devDependencies are excluded by the configuration.`
+    );
+  }
+  if (facts.lookupError !== void 0) {
+    return abstain(
+      finding,
+      "ABSTAIN_REGISTRY_UNREACHABLE",
+      `Could not query the registry or OSV: ${facts.lookupError}`
+    );
+  }
+  let style = "in-range";
+  if (facts.direct) {
+    const parsed = facts.declaredSpec === void 0 ? null : specStyle(facts.declaredSpec);
+    if (parsed === null) {
+      return abstain(
+        finding,
+        "ABSTAIN_UNSUPPORTED_RANGE",
+        `The declared specifier ${facts.declaredSpec === void 0 ? "(none)" : `"${facts.declaredSpec}"`} is not a plain version range.`
+      );
+    }
+    style = parsed;
+  }
+  const newer = facts.candidates.filter((c) => compareVersions(c.version, facts.from) > 0);
+  const usable = newer.filter((c) => !isPrerelease(c.version) && !c.deprecated);
+  const clean = usable.filter((c) => !c.vulnerable);
+  const target = [...clean].sort((a, b) => compareVersions(a.version, b.version))[0];
+  if (target === void 0) {
+    const anyClean = newer.some((c) => !c.vulnerable);
+    return facts.advisoriesWithFix || anyClean ? abstain(
+      finding,
+      "ABSTAIN_NO_ELIGIBLE_VERSION",
+      `No release of ${facts.packageName} above ${facts.from} is stable, not deprecated and free of known vulnerabilities.`
+    ) : abstain(finding, "ABSTAIN_NO_FIX_AVAILABLE", `No fixed release of ${label} is published.`);
+  }
+  const jump = classifyJump(facts.from, target.version);
+  if (jump === "major" || jump === "none") {
+    return abstain(
+      finding,
+      "ABSTAIN_MAJOR_UPGRADE",
+      `The minimal fixing version ${target.version} is a major step from ${facts.from} (0.x minor steps count as major).`
+    );
+  }
+  if (jump === "minor") {
+    if (!dep.allowMinor) {
+      return abstain(
+        finding,
+        "ABSTAIN_MINOR_DISABLED",
+        `Fixing ${label} needs the minor step to ${target.version}, which is disabled in the configuration.`
+      );
+    }
+    if (!dynamicVerification) {
+      return abstain(
+        finding,
+        "ABSTAIN_MINOR_REQUIRES_TESTS",
+        `Fixing ${label} needs the minor step to ${target.version}, which requires passing build and tests (not available yet).`
+      );
+    }
+  }
+  const publishedMs = target.publishedAt === void 0 ? Number.NaN : Date.parse(target.publishedAt);
+  if (Number.isNaN(publishedMs)) {
+    return abstain(
+      finding,
+      "ABSTAIN_REGISTRY_UNREACHABLE",
+      `The registry did not report when ${facts.packageName}@${target.version} was published.`
+    );
+  }
+  if (nowMs - publishedMs < dep.minReleaseAgeDays * DAY_MS) {
+    return abstain(
+      finding,
+      "ABSTAIN_RELEASE_TOO_RECENT",
+      `${facts.packageName}@${target.version} was published ${target.publishedAt}, less than ${dep.minReleaseAgeDays} day(s) ago.`
+    );
+  }
+  return {
+    findingId: finding.id,
+    action: "remediate",
+    remediatorId: "npm-dependency",
+    plan: {
+      kind: "dependency",
+      packageName: facts.packageName,
+      lockfilePath: facts.lockfilePath,
+      projectDir: facts.projectDir,
+      from: facts.from,
+      to: target.version,
+      jump,
+      direct: facts.direct,
+      ...facts.group ? { group: facts.group } : {},
+      style,
+      advisories: [...facts.advisoryIds],
+      publishedAt: target.publishedAt
+    }
+  };
+}
 
 // src/policy/index.ts
 function decideExecutionMode(input) {
@@ -16862,11 +17893,15 @@ var MODE_DETAIL = {
   DETECT_ONLY_DEPENDENCY_BOT: "Pull requests from dependency-update bots only receive detection.",
   DETECT_ONLY_CONFIG_INVALID: "The configuration on the base branch is invalid; the engine fails closed to detection only."
 };
-function decideFindings(findings, mode) {
+function decideFindings(findings, mode, input) {
   return findings.map((f) => {
     if (mode.mode !== "FULL" && mode.reason !== void 0 && DETECT_ONLY_MODE_CODES.includes(mode.reason)) {
       const code2 = mode.reason;
       return { findingId: f.id, action: "abstain", code: code2, detail: MODE_DETAIL[code2] };
+    }
+    if (mode.mode === "FULL" && input && f.category === "security.dependency.vulnerable") {
+      const facts = input.dependencyFacts.get(f.id);
+      if (facts) return decideDependency(f, facts, input.config, input.nowMs);
     }
     return {
       findingId: f.id,
@@ -16877,9 +17912,359 @@ function decideFindings(findings, mode) {
   });
 }
 
+// src/remediation/dependency.ts
+import { readFile as readFile6 } from "node:fs/promises";
+import { join as join6, posix } from "node:path";
+
+// src/remediation/registry.ts
+var DEFAULT_REGISTRY = "https://registry.npmjs.org/";
+var OSV_QUERY_BATCH_URL = "https://api.osv.dev/v1/querybatch";
+var MAX_CANDIDATES = 200;
+var NPM_TIMEOUT_MS = 12e4;
+function npmFlags(registry) {
+  return [
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "--no-update-notifier",
+    "--loglevel=error",
+    `--registry=${registry}`
+  ];
+}
+function asList(value) {
+  return Array.isArray(value) ? value : value === void 0 || value === null ? [] : [value];
+}
+var VersionCatalog = class {
+  o;
+  cache = /* @__PURE__ */ new Map();
+  constructor(options) {
+    this.o = options;
+  }
+  async npmJson(args) {
+    const res = await this.o.runner.run({
+      command: "npm",
+      args: [...args, "--json", ...npmFlags(this.o.registry ?? DEFAULT_REGISTRY)],
+      cwd: this.o.neutralDir,
+      timeoutMs: NPM_TIMEOUT_MS,
+      maxOutputBytes: 16 * 1024 * 1024
+    });
+    if (res.exitCode !== 0 || res.timedOut) {
+      const detail = res.timedOut ? "timed out" : res.stderr.trim().split("\n")[0] ?? "";
+      throw new Error(`npm ${args[0] ?? ""} failed: ${detail || `exit ${String(res.exitCode)}`}`);
+    }
+    return res.stdout.trim() === "" ? void 0 : JSON.parse(res.stdout);
+  }
+  /** Versions of `name` newer than `from` with their publication time and vulnerability status. */
+  candidates(name, from) {
+    const key = `${name}@${from}`;
+    let hit = this.cache.get(key);
+    if (!hit) {
+      hit = this.load(name, from);
+      this.cache.set(key, hit);
+    }
+    return hit;
+  }
+  async load(name, from) {
+    const times = asList(await this.npmJson(["view", name, "time"]))[0];
+    const listed = asList(
+      await this.npmJson(["view", `${name}@>${from}`, "version", "deprecated"])
+    );
+    const published = [];
+    for (const item of listed) {
+      if (typeof item === "string") published.push({ version: item, deprecated: false });
+      else if (item && typeof item === "object") {
+        const o = item;
+        if (typeof o.version === "string") {
+          published.push({
+            version: o.version,
+            deprecated: typeof o.deprecated === "string" && o.deprecated !== ""
+          });
+        }
+      }
+    }
+    const newer = published.filter((p) => parseVersion(p.version) !== null && compareVersions(p.version, from) > 0).sort((a, b) => compareVersions(a.version, b.version));
+    const askable = newer.filter((p) => !isPrerelease(p.version) && !p.deprecated);
+    const probed = askable.slice(0, MAX_CANDIDATES);
+    const vulnerable = await this.vulnerableVersions(
+      name,
+      probed.map((p) => p.version)
+    );
+    return newer.map((p) => ({
+      version: p.version,
+      ...times?.[p.version] ? { publishedAt: times[p.version] } : {},
+      deprecated: p.deprecated,
+      // Versions past the probe window are treated as vulnerable: never pick what was not checked.
+      vulnerable: vulnerable.has(p.version) ? vulnerable.get(p.version) : true
+    }));
+  }
+  async vulnerableVersions(name, versions) {
+    const out = /* @__PURE__ */ new Map();
+    if (versions.length === 0) return out;
+    const doFetch = this.o.fetchImpl ?? fetch;
+    let res;
+    try {
+      res = await doFetch(OSV_QUERY_BATCH_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json", "user-agent": "remediation-engine" },
+        body: JSON.stringify({
+          queries: versions.map((version) => ({ package: { name, ecosystem: "npm" }, version }))
+        })
+      });
+    } catch (e) {
+      throw new Error(`OSV query failed: ${toErrorMessage(e)}`, { cause: e });
+    }
+    if (!res.ok) throw new Error(`OSV query failed with HTTP ${res.status}`);
+    const body = await res.json();
+    const results = body.results ?? [];
+    if (results.length !== versions.length) throw new Error("OSV returned an unexpected result.");
+    versions.forEach((v, i) => {
+      const r = results[i];
+      out.set(v, (r?.vulns?.length ?? 0) > 0 || r?.next_page_token !== void 0);
+    });
+    return out;
+  }
+};
+
+// src/remediation/dependency.ts
+var NPM_TIMEOUT_MS2 = 18e4;
+var MAX_PATCH_BYTES = 600 * 1024;
+var GROUPS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies"
+];
+var shortAdvisories = (ids) => ids.length <= 3 ? ids.join(", ") : `${ids.slice(0, 3).join(", ")} +${ids.length - 3} more`;
+function remediationId(plan) {
+  return `dep-${sha256Hex(["dep", plan.lockfilePath, plan.packageName, plan.from, plan.to].join("|")).slice(0, 16)}`;
+}
+function commitMessage(plan) {
+  const where = plan.projectDir === "" ? "" : ` in ${plan.projectDir}`;
+  const kind = plan.direct ? "direct" : "transitive";
+  return [
+    `fix(deps): bump ${plan.packageName} ${plan.from} -> ${plan.to}${where} (${shortAdvisories(plan.advisories) || "known vulnerabilities"})`,
+    "",
+    `Updates the ${kind} dependency ${plan.packageName} from ${plan.from} to ${plan.to} (${plan.jump} update)`,
+    `to fix ${plan.advisories.join(", ") || "known vulnerabilities"}. Only ${plan.direct && plan.style !== "in-range" ? "package.json and package-lock.json change" : "package-lock.json changes"}.`
+  ].join("\n");
+}
+function countChangedLines(diff) {
+  return diff.split("\n").filter((l) => (l.startsWith("+") || l.startsWith("-")) && !/^(\+\+\+|---) /.test(l)).length;
+}
+function changedFiles(diff) {
+  return [...diff.matchAll(/^diff --git a\/(.+) b\/\1$/gm)].map((m) => m[1]);
+}
+var DependencyRemediator = class {
+  o;
+  catalog;
+  constructor(options) {
+    this.o = options;
+    this.catalog = new VersionCatalog({
+      runner: options.runner,
+      neutralDir: options.neutralDir,
+      ...options.registry ? { registry: options.registry } : {},
+      ...options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}
+    });
+  }
+  get registry() {
+    return this.o.registry ?? DEFAULT_REGISTRY;
+  }
+  /** Collects what policy P1 needs about a dependency finding. */
+  async assess(finding, input) {
+    if (!isDependencyLocation(finding.location)) throw new Error("Not a dependency finding.");
+    const loc = finding.location;
+    const projectDir = posix.dirname(loc.lockfilePath) === "." ? "" : posix.dirname(loc.lockfilePath);
+    const advisories = finding.evidence.advisories ?? [];
+    const base = {
+      packageName: loc.packageName,
+      from: loc.version,
+      lockfilePath: loc.lockfilePath,
+      projectDir,
+      lockfileVersion: input.lockfileVersion,
+      direct: loc.direct,
+      advisoryIds: advisories.map((a) => a.id),
+      advisoriesWithFix: advisories.some((a) => a.fixedVersions.length > 0)
+    };
+    let manifest = {};
+    try {
+      manifest = JSON.parse(
+        await readFile6(join6(input.checkoutDir, projectDir, "package.json"), "utf8")
+      );
+    } catch {
+      return {
+        ...base,
+        workspaces: false,
+        candidates: [],
+        lookupError: "package.json next to the lockfile is missing or unreadable"
+      };
+    }
+    const workspaces = manifest.workspaces !== void 0 && manifest.workspaces !== null;
+    const group = loc.direct ? GROUPS.find((g) => manifest[g]?.[loc.packageName] !== void 0) : void 0;
+    const declaredSpec = group ? manifest[group]?.[loc.packageName] : void 0;
+    const declared = {
+      workspaces,
+      ...group ? { group } : {},
+      ...declaredSpec !== void 0 ? { declaredSpec } : {}
+    };
+    if (workspaces || input.lockfileVersion < 2) {
+      return { ...base, ...declared, candidates: [] };
+    }
+    try {
+      const candidates = await this.catalog.candidates(loc.packageName, loc.version);
+      return { ...base, ...declared, candidates };
+    } catch (e) {
+      return { ...base, ...declared, candidates: [], lookupError: toErrorMessage(e) };
+    }
+  }
+  /**
+   * Builds the patches of `steps` one on top of the other in a scratch worktree of `headSha`, so
+   * that every diff applies on the state the previous remediation leaves (docs §20.2, ordered
+   * commits). A step that npm cannot carry out is reported and leaves no trace.
+   */
+  async buildChain(head, scratchDir, headSha, steps) {
+    const scratch = await head.addWorktree(scratchDir, headSha);
+    const outcomes = [];
+    let totalBytes = 0;
+    try {
+      for (const step of steps) {
+        const outcome = await this.applyStep(scratch, step);
+        if (outcome.ok) {
+          totalBytes += Buffer.byteLength(outcome.remediation.patch.unifiedDiff);
+          if (totalBytes > MAX_PATCH_BYTES) {
+            await scratch.dropLastCommit();
+            outcomes.push({
+              ok: false,
+              step,
+              code: "ABSTAIN_PATCH_TOO_LARGE",
+              detail: `The combined dependency patches would exceed ${MAX_PATCH_BYTES / 1024} KiB.`
+            });
+            continue;
+          }
+        }
+        outcomes.push(outcome);
+      }
+    } finally {
+      await head.removeWorktree(scratchDir).catch(() => void 0);
+    }
+    return outcomes;
+  }
+  npmArgs(plan) {
+    const before = `--before=${plan.publishedAt}`;
+    const common = ["--package-lock-only", ...npmFlags(this.registry), before];
+    if (plan.direct && plan.style !== "in-range") {
+      const style = plan.style === "exact" ? ["--save-exact"] : [`--save-prefix=${plan.style === "tilde" ? "~" : "^"}`];
+      return ["install", `${plan.packageName}@${plan.to}`, ...style, ...common];
+    }
+    return ["update", plan.packageName, ...common];
+  }
+  async applyStep(scratch, step) {
+    const plan = step.plan;
+    const cwd = join6(scratch.dir, plan.projectDir);
+    const fail = (code2, detail) => ({
+      ok: false,
+      step,
+      code: code2,
+      detail
+    });
+    const notResolvable = plan.direct ? "ABSTAIN_NO_ELIGIBLE_VERSION" : "ABSTAIN_TRANSITIVE_NOT_RESOLVABLE";
+    const res = await this.o.runner.run({
+      command: "npm",
+      args: this.npmArgs(plan),
+      cwd,
+      timeoutMs: NPM_TIMEOUT_MS2,
+      maxOutputBytes: 4 * 1024 * 1024
+    });
+    if (res.exitCode !== 0 || res.timedOut) {
+      await scratch.reset();
+      const line = (res.stderr.trim().split("\n").find((l) => /^npm (error|ERR!)/.test(l)) ?? "").replace(/^npm (error|ERR!)\s*/, "").slice(0, 200);
+      const network = /ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|E401|E403|ECONNREFUSED/.test(
+        res.stderr
+      );
+      return fail(
+        network ? "ABSTAIN_REGISTRY_UNREACHABLE" : notResolvable,
+        `npm could not carry out the update${line ? `: ${line}` : res.timedOut ? ": timed out" : ""}.`
+      );
+    }
+    const lock = join6(cwd, "package-lock.json");
+    const resolved = lockVersions(await readFile6(lock, "utf8"), plan.packageName);
+    if (!resolved.has(plan.to)) {
+      await scratch.reset();
+      return fail(
+        notResolvable,
+        `npm resolved ${plan.packageName} to ${[...resolved].join(", ") || "nothing"}, not ${plan.to}; the target is outside the declared ranges.`
+      );
+    }
+    const unifiedDiff = await scratch.diff();
+    if (unifiedDiff.trim() === "") {
+      return fail(notResolvable, `npm left the lockfile unchanged for ${plan.packageName}.`);
+    }
+    await scratch.commitAll(`remediation ${plan.packageName}@${plan.to}`);
+    const patch = {
+      unifiedDiff,
+      sha256: sha256Hex(unifiedDiff),
+      changedFiles: changedFiles(unifiedDiff),
+      changedLines: countChangedLines(unifiedDiff)
+    };
+    return {
+      ok: true,
+      step,
+      remediation: {
+        id: remediationId(plan),
+        findingIds: [...step.findingIds].sort(),
+        remediatorId: "npm-dependency",
+        plan,
+        patch,
+        commitMessage: commitMessage(plan),
+        verification: [],
+        status: "candidate"
+      }
+    };
+  }
+};
+function lockVersions(lockText, name) {
+  const doc = JSON.parse(lockText);
+  const out = /* @__PURE__ */ new Set();
+  for (const [key, entry] of Object.entries(doc.packages ?? {})) {
+    if (key === "") continue;
+    const idx = key.lastIndexOf("node_modules/");
+    if (idx !== -1 && key.slice(idx + "node_modules/".length) === name && entry.version) {
+      out.add(entry.version);
+    }
+  }
+  return out;
+}
+
 // src/reporting/render.ts
 var SUMMARY_MARKER = "<!-- remediation-engine:summary -->";
 var MAX_ROWS = 50;
+var CODE_TEXT = {
+  DETECT_ONLY_CATEGORY: "detection only in this version",
+  DETECT_ONLY_FORK: "pull request from a fork",
+  DETECT_ONLY_DEPENDENCY_BOT: "pull request from a dependency bot",
+  DETECT_ONLY_CONFIG_INVALID: "invalid configuration",
+  ABSTAIN_EXCLUDED_PATH: "path excluded by the configuration",
+  ABSTAIN_BELOW_SEVERITY_THRESHOLD: "below the configured severity threshold",
+  ABSTAIN_MAJOR_UPGRADE: "the fix needs a major upgrade",
+  ABSTAIN_MINOR_DISABLED: "the fix needs a minor upgrade, disabled by the configuration",
+  ABSTAIN_MINOR_REQUIRES_TESTS: "the fix needs a minor upgrade, which requires passing tests",
+  ABSTAIN_NO_FIX_AVAILABLE: "no fixed version is published",
+  ABSTAIN_NO_ELIGIBLE_VERSION: "no eligible fixed version (prerelease, deprecated or vulnerable)",
+  ABSTAIN_RELEASE_TOO_RECENT: "the fixed version is too recent",
+  ABSTAIN_TRANSITIVE_NOT_RESOLVABLE: "the fix is outside the ranges the parents declare",
+  ABSTAIN_UNSUPPORTED_LOCKFILE: "unsupported lockfile version",
+  ABSTAIN_NPM_WORKSPACES_UNSUPPORTED: "npm workspaces are not supported",
+  ABSTAIN_REGISTRY_UNREACHABLE: "the registry or OSV could not be reached",
+  ABSTAIN_REMEDIATION_DISABLED: "dependency remediation is disabled",
+  ABSTAIN_DEV_DEPENDENCY_EXCLUDED: "devDependencies are excluded by the configuration",
+  ABSTAIN_UNSUPPORTED_RANGE: "the declared version range is not supported",
+  ABSTAIN_PATCH_TOO_LARGE: "the patch is too large",
+  DISCARD_VERIFICATION_FAILED: "a mandatory verification failed",
+  DISCARD_VERIFICATION_NOT_RUN: "a mandatory verification did not run",
+  DISCARD_NEW_FINDING_INTRODUCED: "the fix would introduce a new finding",
+  DISCARD_COMBINED_REGRESSION: "the combined fixes cause a regression",
+  PUBLISH_SKIPPED_STALE_HEAD: "the pull request changed during the run",
+  PUBLISH_SKIPPED_FOREIGN_COMMITS: "the remediation branch has commits the engine did not make",
+  PUBLISH_BLOCKED_BY_RULES: "repository rules or settings block the remediation branch or pull request"
+};
 function code(value) {
   const clean = value.replace(/[`\r\n]+/g, " ").replace(/\|/g, "\\|").trim();
   return clean === "" ? "" : `\`${clean}\``;
@@ -16923,9 +18308,32 @@ function sourceText(f) {
   }
   return `${f.source.analyzerId} ${code(f.source.ruleId)}`;
 }
-function decisionText(d) {
+function isVerified(r) {
+  return r.status === "verified" && r.verification.some((v) => v.mandatory) && r.verification.filter((v) => v.mandatory).every((v) => v.status === "Passed");
+}
+function remediationFor(run, findingId) {
+  return run.remediations.find((r) => r.findingIds.includes(findingId));
+}
+function isPublished(run) {
+  const p = run.publication.remediation;
+  return p?.pullRequest !== void 0 && ["created", "updated", "unchanged"].includes(p.status);
+}
+function decisionText(run, d) {
   if (!d) return "\u2014";
-  return `Detection only (${code(d.code)})`;
+  if (d.action === "abstain") {
+    return d.code.startsWith("DETECT_ONLY") ? `Detection only (${code(d.code)})` : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? "")})`;
+  }
+  const r = remediationFor(run, d.findingId);
+  if (!r) return "Fix proposed";
+  if (r.status === "discarded") {
+    return `Fix discarded (${code(r.discardCode ?? "")}: ${cell(CODE_TEXT[r.discardCode ?? ""] ?? "")})`;
+  }
+  const pr = run.publication.remediation;
+  if (isVerified(r) && isPublished(run)) return `\u2705 Fixed in #${pr?.pullRequest}`;
+  if (isVerified(r)) {
+    return `Fix verified, not published (${code(pr?.code ?? "")}: ${cell(CODE_TEXT[pr?.code ?? ""] ?? "")})`;
+  }
+  return "Fix not verified";
 }
 function statusLine(run) {
   if (run.mode === "SKIP") return `\u2139\uFE0F **Skipped** \u2014 ${MODE_TEXT[run.modeReason]}`;
@@ -16938,7 +18346,10 @@ function statusLine(run) {
   if (n === 0) {
     return failed ? "\u26A0\uFE0F **No new findings were reported, but some analyzers did not complete** (see limitations)." : "\u2705 **No new findings** introduced by this pull request.";
   }
-  return `\u26A0\uFE0F **${n} new finding${n === 1 ? "" : "s"}** introduced by this pull request (detection only in this version).`;
+  const fixed = isPublished(run) ? new Set(run.remediations.filter(isVerified).flatMap((r) => r.findingIds)).size : 0;
+  const pr = run.publication.remediation?.pullRequest;
+  const plural = `${n} new finding${n === 1 ? "" : "s"}`;
+  return fixed > 0 && pr !== void 0 ? `\u26A0\uFE0F **${plural}** introduced by this pull request \xB7 **${fixed} remediated in #${pr}**` : `\u26A0\uFE0F **${plural}** introduced by this pull request; none could be remediated automatically.`;
 }
 function findingsTable(run) {
   const byId = new Map(run.decisions.map((d) => [d.findingId, d]));
@@ -16951,7 +18362,7 @@ function findingsTable(run) {
   ];
   for (const f of sorted.slice(0, MAX_ROWS)) {
     lines.push(
-      `| ${cell(f.title)} | ${cell(CATEGORY_LABEL[f.category] ?? f.category)} | ${SEVERITY_ICON[f.severity] ?? ""} ${f.severity} | ${locationText(f)} | ${sourceText(f)} | ${decisionText(byId.get(f.id))} |`
+      `| ${cell(f.title)} | ${cell(CATEGORY_LABEL[f.category] ?? f.category)} | ${SEVERITY_ICON[f.severity] ?? ""} ${f.severity} | ${locationText(f)} | ${sourceText(f)} | ${decisionText(run, byId.get(f.id))} |`
     );
   }
   if (sorted.length > MAX_ROWS) {
@@ -16979,6 +18390,9 @@ function configSection(run) {
     ...(run.config.errors ?? []).slice(0, 10).map((e) => `- ${code(e)}`)
   ];
 }
+function notRun(results) {
+  return results.filter((v) => v.status === "Not Run");
+}
 function limitations(run) {
   const items = [];
   for (const a of run.analyzers) {
@@ -16986,6 +18400,25 @@ function limitations(run) {
       items.push(
         `- ${a.id} ${a.status === "timed_out" ? "timed out" : "failed"}; its categories were not evaluated${a.note ? `: ${code(a.note.slice(0, 200))}` : ""}.`
       );
+    }
+  }
+  const pub = run.publication.remediation;
+  if (pub && (pub.status === "skipped" || pub.status === "blocked") && pub.code) {
+    items.push(
+      `- Remediation not published (${code(pub.code)}: ${CODE_TEXT[pub.code] ?? ""})${pub.detail ? `: ${code(pub.detail.slice(0, 200))}` : ""}.`
+    );
+  }
+  const checks = [...run.combinedVerification, ...run.remediations.flatMap((r) => r.verification)];
+  const missing = notRun(checks);
+  if (missing.length > 0) {
+    const byReason = /* @__PURE__ */ new Map();
+    for (const v of missing) {
+      const set = byReason.get(v.reasonCode) ?? /* @__PURE__ */ new Set();
+      set.add(v.checkId);
+      byReason.set(v.reasonCode, set);
+    }
+    for (const [reason, ids] of byReason) {
+      items.push(`- ${[...ids].join(", ")} did not run (${code(reason)}).`);
     }
   }
   for (const e of run.errors)
@@ -17014,11 +18447,24 @@ function metadataBlock(run) {
     ...run.pullRequest.mergeBaseSha ? { mergeBaseSha: run.pullRequest.mergeBaseSha } : {},
     mode: run.mode,
     findings: run.findings.new.map((f) => f.id),
-    remediations: []
+    remediations: run.remediations.map((r) => ({
+      id: r.id,
+      findings: r.findingIds,
+      status: r.status,
+      checks: Object.fromEntries(r.verification.map((v) => [v.checkId, v.status]))
+    }))
   };
   return `<!-- remediation-engine:metadata
 ${JSON.stringify(meta).replace(/--/g, "-\\u002d")}
 -->`;
+}
+function remediationLink(run) {
+  const p = run.publication.remediation;
+  if (!p || p.pullRequest === void 0 || !isPublished(run)) return [];
+  return [
+    "",
+    `\u{1F527} Review the proposed fixes in #${p.pullRequest}. Merging is always your decision.`
+  ];
 }
 function footer(run) {
   const link = run.run.url ? `[run ${run.run.id}](${run.run.url})` : `run ${run.run.id}`;
@@ -17028,6 +18474,7 @@ function renderComment(run) {
   const lines = [SUMMARY_MARKER, "## \u{1F512} Remediation Engine", "", statusLine(run)];
   if (run.findings.new.length > 0) lines.push("", ...findingsTable(run), ...secretAdvice(run));
   lines.push(
+    ...remediationLink(run),
     ...configSection(run),
     ...limitations(run),
     ...preexisting(run),
@@ -17043,6 +18490,7 @@ function renderJobSummary(run) {
     "",
     statusLine(run),
     ...run.findings.new.length > 0 ? ["", ...findingsTable(run), ...secretAdvice(run)] : [],
+    ...remediationLink(run),
     ...configSection(run),
     ...limitations(run),
     ...preexisting(run)
@@ -17070,11 +18518,130 @@ function renderJobSummary(run) {
   );
   return lines.join("\n");
 }
+var RESULT_CHECKS = ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10"];
+var CHECK_NAME = {
+  V1: "Patch integrity",
+  V2: "Scope",
+  V3: "Syntax",
+  V4: "Parameterization equivalence",
+  V5: "Lockfile resolution",
+  V6: "Original finding gone",
+  V7: "No new findings",
+  V8: "Install and build",
+  V9: "Typecheck",
+  V10: "Tests"
+};
+function resultCell(v) {
+  if (!v) return "\u2014";
+  return v.status === "Passed" || v.status === "Not Applicable" ? v.status : `${v.status} (${code(v.reasonCode)})`;
+}
+function verificationTable(run) {
+  const columns = run.remediations.filter((r) => r.status !== "discarded");
+  const header = [
+    "Check",
+    ...columns.map((r) => code(`${r.plan.packageName}@${r.plan.to}`)),
+    "Combined"
+  ];
+  const lines = [`| ${header.join(" | ")} |`, `|${header.map(() => "---").join("|")}|`];
+  for (const id of RESULT_CHECKS) {
+    const per = columns.map((r) => r.verification.find((v) => v.checkId === id));
+    const combined = run.combinedVerification.find((v) => v.checkId === id);
+    if (!combined && per.every((v) => v === void 0)) continue;
+    lines.push(
+      `| ${id} ${CHECK_NAME[id]} | ${per.map(resultCell).join(" | ")} | ${resultCell(combined)} |`
+    );
+  }
+  return lines;
+}
+function renderPullRequestBody(run, originalPr) {
+  const fixes = run.remediations.filter(isVerified);
+  const findingIds = new Set(fixes.flatMap((r) => [...r.findingIds]));
+  const byId = new Map(run.findings.new.map((f) => [f.id, f]));
+  const link = run.run.url ? `[${run.run.id}](${run.run.url})` : run.run.id;
+  const lines = [
+    `## \u{1F512} Security remediation for #${originalPr}`,
+    "",
+    `**Analyzed revision:** ${code(run.pullRequest.headSha)}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha)})` : ""} \xB7 **Run:** ${link} \xB7 **Engine:** v${run.engine.version}`,
+    "",
+    "### Summary",
+    `Fixes ${findingIds.size} vulnerable ${findingIds.size === 1 ? "dependency" : "dependencies"} introduced by #${originalPr}, with one commit per dependency. Every fix passed the mandatory static verifications V1, V2, V5, V6 and V7 listed below; build and tests were not run by the engine (see limitations).`,
+    "",
+    "### Findings addressed",
+    "| Finding | Category | Severity | Location | Source | Status |",
+    "|---|---|---|---|---|---|"
+  ];
+  for (const id of [...findingIds].sort()) {
+    const f = byId.get(id);
+    if (!f) continue;
+    lines.push(
+      `| ${cell(f.title)} | ${cell(CATEGORY_LABEL[f.category] ?? f.category)} | ${SEVERITY_ICON[f.severity] ?? ""} ${f.severity} | ${locationText(f)} | ${sourceText(f)} | \u2705 Verified |`
+    );
+  }
+  lines.push("", "### Changes");
+  for (const r of fixes) {
+    lines.push(
+      `- \`fix(deps)\`: ${code(r.plan.packageName)} ${code(r.plan.from)} \u2192 ${code(r.plan.to)} (${r.plan.jump}, ${r.plan.direct ? "direct" : "transitive"}${r.plan.projectDir ? `, in ${code(r.plan.projectDir)}` : ""})`
+    );
+  }
+  lines.push("", "### Verification", ...verificationTable({ ...run, remediations: fixes }));
+  const pending = run.findings.new.filter((f) => !findingIds.has(f.id));
+  if (pending.length > 0) {
+    const decisions = new Map(run.decisions.map((d) => [d.findingId, d]));
+    lines.push("", "### Pending findings (not remediated)", "| Finding | Reason |", "|---|---|");
+    for (const f of pending.slice(0, MAX_ROWS)) {
+      lines.push(
+        `| ${cell(f.title)} ${locationText(f)} | ${decisionText(run, decisions.get(f.id))} |`
+      );
+    }
+  }
+  lines.push(
+    ...limitations(run),
+    "",
+    "### Traceability",
+    `Run record: \`remediation-run.json\` (artifact of run ${link}). Every commit carries \`Remediation-*\` trailers (run, finding, analyzed revision, engine version).`,
+    "",
+    `<sub>Cost of this run: ${Object.values(run.cost.actionsMinutesByJob).reduce((a, b) => a + b, 0).toFixed(
+      1
+    )} Actions minutes \xB7 ${run.cost.agentTokens.input + run.cost.agentTokens.output} model tokens (~$${run.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
+    metadataBlock(run)
+  );
+  return lines.join("\n");
+}
 
 // src/pipeline/context.ts
 function getInput(env, name) {
   const value = env[`INPUT_${name.replace(/ /g, "_").toUpperCase()}`]?.trim();
   return value === void 0 || value === "" ? void 0 : value;
+}
+
+// src/pipeline/dependencies.ts
+function groupSteps(decisions) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const d of decisions) {
+    if (d.action !== "remediate") continue;
+    const key = `${d.plan.lockfilePath}|${d.plan.packageName}`;
+    const g = groups.get(key);
+    if (!g) groups.set(key, { plan: d.plan, findingIds: [d.findingId] });
+    else {
+      g.findingIds.push(d.findingId);
+      if (compareVersions(d.plan.to, g.plan.to) > 0) g.plan = d.plan;
+    }
+  }
+  return [...groups.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, g]) => ({ plan: g.plan, findingIds: g.findingIds.sort() }));
+}
+function applyChainOutcomes(decisions, outcomes) {
+  const failed = /* @__PURE__ */ new Map();
+  const candidates = [];
+  for (const o of outcomes) {
+    if (o.ok) {
+      candidates.push(o.remediation);
+      continue;
+    }
+    for (const id of o.step.findingIds) {
+      failed.set(id, { findingId: id, action: "abstain", code: o.code, detail: o.detail });
+    }
+  }
+  return { decisions: decisions.map((d) => failed.get(d.findingId) ?? d), candidates };
 }
 
 // src/pipeline/paths.ts
@@ -17156,7 +18723,7 @@ var summarize = (r, side) => ({
   note: r.note ? `${side}: ${r.note}` : side
 });
 function artifactDir(ctx) {
-  return getInput(ctx.env, "artifact-dir") ?? join6(ctx.env["RUNNER_TEMP"] ?? tmpdir3(), "remediation-engine");
+  return getInput(ctx.env, "artifact-dir") ?? join7(ctx.env["RUNNER_TEMP"] ?? tmpdir3(), "remediation-engine");
 }
 function targetDir(ctx) {
   return getInput(ctx.env, "target-dir") ?? ctx.env["GITHUB_WORKSPACE"] ?? process.cwd();
@@ -17202,6 +18769,7 @@ async function runAnalyze(ctx) {
   const newFindings = [];
   const preexistingFindings = [];
   let mergeBaseSha;
+  let lockfileVersions = /* @__PURE__ */ new Map();
   if (modeDecision.mode !== "SKIP") {
     try {
       mergeBaseSha = await ws.mergeBase(pr.baseSha, pr.headSha);
@@ -17211,15 +18779,36 @@ async function runAnalyze(ctx) {
         `Cannot compute the merge-base (is the checkout shallow? use fetch-depth: 0): ${toErrorMessage(e)}`
       );
     }
-    const result2 = await ctx.log.group(
+    const result3 = await ctx.log.group(
       "Analyze",
       () => analyzeRevisions(ctx, ws, config, pr.headSha, mergeBaseSha)
     );
-    analyzers.push(...result2.analyzers);
-    errors.push(...result2.errors);
-    newFindings.push(...result2.new);
-    preexistingFindings.push(...result2.preexisting);
-    await writeEvidence(outDir, result2.raw);
+    analyzers.push(...result3.analyzers);
+    errors.push(...result3.errors);
+    newFindings.push(...result3.new);
+    preexistingFindings.push(...result3.preexisting);
+    lockfileVersions = result3.lockfileVersions;
+    await writeEvidence(outDir, result3.raw);
+  }
+  let decisions = [];
+  let candidates = [];
+  if (modeDecision.mode !== "SKIP") {
+    const planned = await ctx.log.group(
+      "Plan dependency remediations",
+      () => planRemediations(
+        ctx,
+        ws,
+        config,
+        pr.headSha,
+        modeDecision,
+        newFindings,
+        lockfileVersions,
+        dir
+      )
+    );
+    decisions = planned.decisions;
+    candidates = planned.candidates;
+    errors.push(...planned.errors);
   }
   const analysis = {
     schemaVersion: "1.0.0",
@@ -17255,14 +18844,16 @@ async function runAnalyze(ctx) {
     },
     analyzers,
     findings: { new: newFindings, preexistingSummary: summarizePreexisting(preexistingFindings) },
-    decisions: modeDecision.mode === "SKIP" ? [] : decideFindings(newFindings, modeDecision),
-    hasCandidates: false,
+    decisions,
+    hasCandidates: candidates.length > 0,
     hasSqliCandidates: false,
+    candidates,
+    effectiveConfig: config,
     errors
   };
   await writeArtifact(outDir, ARTIFACT_FILES.analysis, "analysis", analysis);
   setOutput("mode", analysis.mode, ctx.env);
-  setOutput("has-candidates", "false", ctx.env);
+  setOutput("has-candidates", String(candidates.length > 0), ctx.env);
   setOutput("has-sqli-candidates", "false", ctx.env);
   setOutput("artifact-dir", outDir, ctx.env);
   setOutput("retention-days", String(config.evidence.artifactRetentionDays), ctx.env);
@@ -17282,11 +18873,11 @@ async function runAnalyze(ctx) {
 }
 async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
   const lock = parseToolsLock(
-    await readFile6(join6(ctx.engineRoot, "tools", "tools.lock.json"), "utf8")
+    await readFile7(join7(ctx.engineRoot, "tools", "tools.lock.json"), "utf8")
   );
   const installer = new ToolInstaller({
     lock,
-    cacheDir: ctx.env["RE_TOOLS_DIR"] ?? join6(homedir(), ".cache", "remediation-engine", "tools"),
+    cacheDir: ctx.env["RE_TOOLS_DIR"] ?? join7(homedir(), ".cache", "remediation-engine", "tools"),
     platform: currentPlatform(),
     runner: ctx.runner,
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
@@ -17296,7 +18887,7 @@ async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
     installer.install("osv-scanner"),
     installer.install("gitleaks")
   ]);
-  const baseDir = join6(ctx.env["RUNNER_TEMP"] ?? tmpdir3(), `re-merge-base-${process.pid}`);
+  const baseDir = join7(ctx.env["RUNNER_TEMP"] ?? tmpdir3(), `re-merge-base-${process.pid}`);
   await rm4(baseDir, { recursive: true, force: true });
   const baseWs = await ws.addWorktree(baseDir, mergeBaseSha);
   const headRev = { sha: headSha, role: "head" };
@@ -17306,7 +18897,7 @@ async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
   const opengrep = new OpengrepAnalyzer({
     binaryPath: opengrepBin.path,
     toolVersion: opengrepBin.version,
-    rulesDir: join6(ctx.engineRoot, "rules", "javascript-typescript"),
+    rulesDir: join7(ctx.engineRoot, "rules", "javascript-typescript"),
     runner: ctx.runner
   });
   const osv = new OsvScannerAnalyzer({
@@ -17326,8 +18917,8 @@ async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
   const deltas = /* @__PURE__ */ new Map();
   const changed = /* @__PURE__ */ new Set();
   for (const path of headLocks) {
-    const headContent = await readFile6(join6(ws.dir, path), "utf8");
-    const baseContent = baseLocks.includes(path) ? await readFile6(join6(baseWs.dir, path), "utf8") : null;
+    const headContent = await readFile7(join7(ws.dir, path), "utf8");
+    const baseContent = baseLocks.includes(path) ? await readFile7(join7(baseWs.dir, path), "utf8") : null;
     try {
       const d = computeLockfileDelta(path, baseContent, headContent);
       deltas.set(path, d);
@@ -17408,71 +18999,933 @@ async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
   }
   await ws.removeWorktree(baseWs.dir).catch(() => void 0);
   newFindings.sort((a, b) => a.id.localeCompare(b.id));
-  return { analyzers, errors, new: newFindings, preexisting: preexisting2, raw };
+  const lockfileVersions = new Map([...deltas].map(([p, d]) => [p, d.lockfileVersion]));
+  return { lockfileVersions, analyzers, errors, new: newFindings, preexisting: preexisting2, raw };
 }
 async function writeEvidence(dir, raw) {
   if (raw.size === 0) return;
-  const evidence = join6(dir, "evidence");
+  const evidence = join7(dir, "evidence");
   await mkdir3(evidence, { recursive: true });
-  for (const [name, content] of raw) await writeFile3(join6(evidence, name), content, "utf8");
+  for (const [name, content] of raw) await writeFile3(join7(evidence, name), content, "utf8");
+}
+async function planRemediations(ctx, ws, config, headSha, mode, findings, lockfileVersions, checkoutDir) {
+  const policyInput = (facts2) => ({
+    config,
+    dependencyFacts: facts2,
+    nowMs: ctx.now().getTime()
+  });
+  const deps = findings.filter((f) => f.category === "security.dependency.vulnerable");
+  if (mode.mode !== "FULL" || deps.length === 0) {
+    return { decisions: decideFindings(findings, mode), candidates: [], errors: [] };
+  }
+  const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir3();
+  const neutralDir = join7(tmp, `re-neutral-${process.pid}`);
+  await mkdir3(neutralDir, { recursive: true });
+  const remediator = new DependencyRemediator({
+    runner: ctx.runner,
+    neutralDir,
+    ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
+  });
+  const facts = /* @__PURE__ */ new Map();
+  for (const f of deps) {
+    if (!isDependencyLocation(f.location)) continue;
+    facts.set(
+      f.id,
+      await remediator.assess(f, {
+        checkoutDir,
+        lockfileVersion: lockfileVersions.get(f.location.lockfilePath) ?? 3
+      })
+    );
+  }
+  const decided = decideFindings(findings, mode, policyInput(facts));
+  const steps = groupSteps(decided);
+  if (steps.length === 0) return { decisions: decided, candidates: [], errors: [] };
+  const scratch = join7(tmp, `re-chain-${process.pid}`);
+  await rm4(scratch, { recursive: true, force: true });
+  const outcomes = await remediator.buildChain(ws, scratch, headSha, steps);
+  const applied = applyChainOutcomes(decided, outcomes);
+  ctx.log.info(
+    `Dependency remediations: ${applied.candidates.length} patch(es) built, ${outcomes.length - applied.candidates.length} abstained.`
+  );
+  return { ...applied, errors: [] };
+}
+
+// src/publication/patch.ts
+function parseHunks(sectionLines) {
+  const hunks = [];
+  let current;
+  for (const line of sectionLines) {
+    const h = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/.exec(line);
+    if (h) {
+      current = {
+        oldStart: Number(h[1]),
+        oldCount: h[2] === void 0 ? 1 : Number(h[2]),
+        lines: []
+      };
+      hunks.push(current);
+    } else if (current) current.lines.push(line);
+  }
+  return hunks;
+}
+function splitLines(text) {
+  if (text === "") return { lines: [], eol: false };
+  const eol = text.endsWith("\n");
+  const lines = text.split("\n");
+  if (eol) lines.pop();
+  return { lines, eol };
+}
+function applyToText(path, original, hunks) {
+  const old = splitLines(original);
+  const out = [];
+  let pos = 0;
+  let touchedEnd = false;
+  let markerOnNewSide = false;
+  const bad = (why) => {
+    throw new EngineError("INTERNAL_ERROR", `The patch does not apply to ${path}: ${why}.`);
+  };
+  for (const hunk of hunks) {
+    const start = hunk.oldCount === 0 ? hunk.oldStart : hunk.oldStart - 1;
+    if (start < pos || start > old.lines.length) bad("hunks are out of order or out of range");
+    while (pos < start) out.push(old.lines[pos++]);
+    let previous = "";
+    for (const raw of hunk.lines) {
+      const kind = raw[0] ?? "";
+      const text = raw.slice(1);
+      if (kind === " " || kind === "-") {
+        if (old.lines[pos] !== text) bad(`line ${pos + 1} does not match`);
+        if (kind === " ") out.push(text);
+        pos++;
+      } else if (kind === "+") {
+        out.push(text);
+      } else if (kind === "\\") {
+        if (previous === "+" || previous === " ") markerOnNewSide = true;
+      } else if (raw !== "") {
+        bad(`unexpected diff line "${raw.slice(0, 20)}"`);
+      }
+      if (kind !== "\\") previous = kind;
+    }
+    if (pos >= old.lines.length) touchedEnd = true;
+  }
+  while (pos < old.lines.length) out.push(old.lines[pos++]);
+  const eol = touchedEnd ? !markerOnNewSide : old.eol;
+  return out.length === 0 ? "" : `${out.join("\n")}${eol ? "\n" : ""}`;
+}
+function applyUnifiedDiff(contents, diff) {
+  const result3 = {};
+  const sections = diff.split(/^(?=diff --git )/m).filter((s) => s.startsWith("diff --git "));
+  if (sections.length === 0) throw new EngineError("INTERNAL_ERROR", "The patch contains no file.");
+  for (const section of sections) {
+    const lines = section.split("\n");
+    const header = /^diff --git a\/(.+) b\/(.+)$/.exec(lines[0] ?? "");
+    if (!header || header[1] !== header[2]) {
+      throw new EngineError(
+        "INTERNAL_ERROR",
+        "The patch contains a rename or an unreadable header."
+      );
+    }
+    const path = header[2];
+    if (lines.some(
+      (l) => /^(new|deleted) file mode |^(old|new) mode |^Binary files |^GIT binary patch/.test(l)
+    )) {
+      throw new EngineError("INTERNAL_ERROR", `The patch changes the type of ${path}.`);
+    }
+    const original = contents[path];
+    if (original === void 0) throw new EngineError("INTERNAL_ERROR", `No content for ${path}.`);
+    result3[path] = applyToText(path, original, parseHunks(lines));
+  }
+  return result3;
+}
+
+// src/publication/trailers.ts
+var TRAILER_RUN_ID = "Remediation-Run-Id";
+var TRAILER_FINDING_ID = "Remediation-Finding-Id";
+var TRAILER_BASE_SHA = "Remediation-Base-Sha";
+var TRAILER_ENGINE_VERSION = "Remediation-Engine-Version";
+function commitMessageWithTrailers(remediation, meta) {
+  return [
+    remediation.commitMessage.trimEnd(),
+    "",
+    `${TRAILER_RUN_ID}: ${meta.runId}`,
+    ...[...remediation.findingIds].sort().map((id) => `${TRAILER_FINDING_ID}: ${id}`),
+    `${TRAILER_BASE_SHA}: ${meta.baseSha}`,
+    `${TRAILER_ENGINE_VERSION}: ${meta.engineVersion}`,
+    ""
+  ].join("\n");
+}
+function parseTrailers(message) {
+  const paragraphs = message.trimEnd().split(/\n\s*\n/);
+  const last = paragraphs[paragraphs.length - 1] ?? "";
+  const out = {};
+  for (const line of last.split("\n")) {
+    const m = /^([A-Za-z][A-Za-z0-9-]*):\s*(.+)$/.exec(line.trim());
+    if (m && out[m[1]] === void 0) out[m[1]] = m[2].trim();
+  }
+  return out;
+}
+
+// src/publication/publisher.ts
+var remediationBranch = (prNumber) => `remediation-engine/pr-${prNumber}`;
+function isEngineCommit(c) {
+  return c.authorType === "Bot" && parseTrailers(c.message)[TRAILER_RUN_ID] !== void 0;
+}
+async function inspectBranch(scm, branch) {
+  const tipSha = await scm.getBranchSha(branch);
+  if (tipSha === null) return { kind: "absent" };
+  const tip = await scm.getCommit(tipSha);
+  const base = parseTrailers(tip.message)[TRAILER_BASE_SHA];
+  if (base === void 0) {
+    return { kind: "foreign", detail: "The tip of the branch is not an engine commit." };
+  }
+  let own;
+  try {
+    own = await scm.compareCommits(base, tipSha);
+  } catch {
+    return { kind: "foreign", detail: "The history of the branch could not be verified." };
+  }
+  if (!own.some((c) => c.sha === tipSha) || !own.every(isEngineCommit)) {
+    return { kind: "foreign", detail: "The branch contains commits that the engine did not make." };
+  }
+  return { kind: "engine", tipSha, treeSha: tip.treeSha };
+}
+var BLOCK_STATUSES = /* @__PURE__ */ new Set([401, 403, 404, 422]);
+function blocked(detail, branch) {
+  return { status: "blocked", code: "PUBLISH_BLOCKED_BY_RULES", detail, branch };
+}
+var skipped = (code2, detail, branch) => ({
+  status: "skipped",
+  code: code2,
+  detail,
+  branch
+});
+async function publishRemediations(input) {
+  const { scm } = input;
+  const branch = remediationBranch(input.prNumber);
+  const current = await scm.getPullRequest(input.prNumber);
+  if (current.headSha !== input.headSha) {
+    return skipped(
+      "PUBLISH_SKIPPED_STALE_HEAD",
+      `The pull request head moved from ${input.headSha.slice(0, 7)} to ${current.headSha.slice(0, 7)} while the run was in progress.`,
+      branch
+    );
+  }
+  const owner = await inspectBranch(scm, branch);
+  if (owner.kind === "foreign") {
+    return skipped("PUBLISH_SKIPPED_FOREIGN_COMMITS", owner.detail, branch);
+  }
+  const existingPr = await scm.findOpenPullRequest(branch);
+  if (input.remediations.length === 0) {
+    if (!existingPr && owner.kind === "absent") return { status: "none" };
+    if (existingPr) {
+      await scm.createComment(existingPr.number, input.closingComment);
+      await scm.updatePullRequest(existingPr.number, { state: "closed" });
+    }
+    if (owner.kind === "engine") await scm.deleteBranch(branch);
+    return { status: "closed", branch, ...existingPr ? { pullRequest: existingPr.number } : {} };
+  }
+  try {
+    const headCommit = await scm.getCommit(input.headSha);
+    const files = /* @__PURE__ */ new Map();
+    let parentSha = input.headSha;
+    let parentTree = headCommit.treeSha;
+    for (const r of input.remediations) {
+      const wanted = [...r.patch.changedFiles];
+      for (const path of wanted) {
+        if (!files.has(path)) files.set(path, await scm.getFileText(path, input.headSha));
+      }
+      const next = applyUnifiedDiff(Object.fromEntries(files), r.patch.unifiedDiff);
+      const entries = [];
+      for (const [path, content] of Object.entries(next)) {
+        const expected = r.patch.results?.[path];
+        if (expected === void 0 || sha256Hex(content) !== expected) {
+          throw new EngineError(
+            "INTERNAL_ERROR",
+            `The patched ${path} does not match the verified result (remediation ${r.id}); nothing is published.`
+          );
+        }
+        files.set(path, content);
+        entries.push({ path, blobSha: await scm.createBlob(content) });
+      }
+      parentTree = await scm.createTree(parentTree, entries);
+      parentSha = await scm.createCommit(
+        commitMessageWithTrailers(r, {
+          runId: input.runId,
+          baseSha: input.headSha,
+          engineVersion: input.engineVersion
+        }),
+        parentTree,
+        parentSha
+      );
+    }
+    const tipSha = parentSha;
+    const unchanged = owner.kind === "engine" && owner.treeSha === parentTree && existingPr !== null;
+    if (!unchanged) {
+      if (owner.kind === "engine") await scm.forceUpdateBranch(branch, tipSha);
+      else await scm.createBranch(branch, tipSha);
+    }
+    const effectiveTip = unchanged ? owner.tipSha : tipSha;
+    if (existingPr) {
+      await scm.updatePullRequest(existingPr.number, { title: input.title, body: input.body });
+      return {
+        status: unchanged ? "unchanged" : "updated",
+        pullRequest: existingPr.number,
+        pullRequestUrl: existingPr.url,
+        branch,
+        tipSha: effectiveTip
+      };
+    }
+    const created = await scm.createPullRequest({
+      title: input.title,
+      head: branch,
+      base: input.headRef,
+      body: input.body
+    });
+    return {
+      status: "created",
+      pullRequest: created.number,
+      pullRequestUrl: created.url,
+      branch,
+      tipSha: effectiveTip
+    };
+  } catch (e) {
+    if (e instanceof GitHubApiError && BLOCK_STATUSES.has(e.status) && e.status !== 404) {
+      return blocked(e.apiMessage || `HTTP ${e.status}`, branch);
+    }
+    throw e;
+  }
+}
+async function cleanupRemediation(scm, prNumber, comment) {
+  const branch = remediationBranch(prNumber);
+  const owner = await inspectBranch(scm, branch);
+  const pr = await scm.findOpenPullRequest(branch);
+  if (!pr && owner.kind === "absent") return { status: "none" };
+  if (pr) {
+    await scm.createComment(pr.number, comment);
+    await scm.updatePullRequest(pr.number, { state: "closed" });
+  }
+  if (owner.kind === "foreign") {
+    return {
+      status: "closed",
+      code: "PUBLISH_SKIPPED_FOREIGN_COMMITS",
+      detail: `${owner.detail} The branch was kept.`,
+      branch,
+      ...pr ? { pullRequest: pr.number } : {}
+    };
+  }
+  if (owner.kind === "engine") await scm.deleteBranch(branch);
+  return { status: "closed", branch, ...pr ? { pullRequest: pr.number } : {} };
+}
+
+// src/pipeline/cleanup.ts
+async function runCleanup(ctx) {
+  registerSecretsFromEnv(ctx.env);
+  const run = readRunInfo(ctx.env);
+  const pr = readPullRequestEvent(run.repository, ctx.env);
+  if (pullRequestOrigin(pr) === "fork" || pr.headRef.startsWith(REMEDIATION_BRANCH_PREFIX)) {
+    ctx.log.info("Cleanup: nothing to do for this pull request.");
+    return { mode: "cleanup", status: "completed" };
+  }
+  const token = ctx.env["GITHUB_TOKEN"];
+  if (!token) throw new EngineError("GITHUB_API_ERROR", "No token is available for cleanup.");
+  const client = new GitHubClient({
+    token,
+    repository: run.repository,
+    ...ctx.env["GITHUB_API_URL"] ? { apiUrl: ctx.env["GITHUB_API_URL"] } : {},
+    ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
+  });
+  try {
+    const result3 = await cleanupRemediation(
+      client,
+      pr.number,
+      `Closing this pull request because #${pr.number} was closed.`
+    );
+    appendStepSummary(
+      `## \u{1F512} Remediation Engine
+
+Cleanup for #${pr.number}: ${result3.status === "none" ? "no remediation pull request or branch to clean up." : `remediation pull request ${result3.pullRequest ? `#${result3.pullRequest} closed` : "not found"}, branch ${result3.code ? "kept (it holds commits the engine did not make)" : "deleted"}.`}`,
+      ctx.env
+    );
+    ctx.log.info(`Cleanup: ${result3.status}.`);
+    return { mode: "cleanup", status: "completed" };
+  } catch (e) {
+    throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
+  }
 }
 
 // src/pipeline/publish.ts
+import { access } from "node:fs/promises";
+import { join as join8 } from "node:path";
+var exists = (path) => access(path).then(
+  () => true,
+  () => false
+);
 async function runPublish(ctx) {
   registerSecretsFromEnv(ctx.env);
   const dir = artifactDir(ctx);
   const analysis = await readArtifact(dir, ARTIFACT_FILES.analysis, "analysis");
+  const candidates = await loadCandidates(dir, analysis);
   const run = readRunInfo(ctx.env);
-  const publication = await publishComment(ctx, analysis, run.repository);
+  const client = clientFor(ctx, analysis, run.repository);
+  const remediation = await publishBranch(ctx, client, analysis, candidates);
+  const publication = await publishComment(ctx, client, analysis, candidates, remediation);
   const record = buildRunRecord({
     analysis,
+    ...candidates ? { candidates } : {},
     publication,
     finishedAt: ctx.now().toISOString()
   });
   await writeArtifact(dir, ARTIFACT_FILES["remediation-run"], "remediation-run", record);
   appendStepSummary(renderJobSummary(record), ctx.env);
   ctx.log.info(
-    `Published: ${publication.status}${publication.reason ? ` (${publication.reason})` : ""}.`
+    `Published: ${publication.status}${publication.reason ? ` (${publication.reason})` : ""}; remediation: ${remediation?.status ?? "n/a"}.`
   );
   return { mode: "publish", status: record.errors.length > 0 ? "failed" : "completed" };
 }
-async function publishComment(ctx, analysis, repository) {
-  if (analysis.mode === "SKIP") return { status: "skipped", reason: analysis.modeReason ?? "SKIP" };
-  if (analysis.pullRequest.origin === "fork") {
-    return { status: "summary-only", reason: "fork: the token is read-only" };
+async function loadCandidates(dir, analysis) {
+  const path = join8(dir, ARTIFACT_FILES.candidates);
+  if (!await exists(path)) {
+    if (analysis.hasCandidates) {
+      throw new EngineError(
+        "ARTIFACT_SCHEMA_INVALID",
+        "The analysis has candidates but the verification artifact is missing."
+      );
+    }
+    return void 0;
   }
+  const candidates = await readArtifact(
+    dir,
+    ARTIFACT_FILES.candidates,
+    "candidates"
+  );
+  const mismatch = manifestMismatch(candidates);
+  if (mismatch || candidates.headSha !== analysis.pullRequest.headSha) {
+    throw new EngineError(
+      "ARTIFACT_SCHEMA_INVALID",
+      mismatch ?? "The verification artifact belongs to a different revision."
+    );
+  }
+  return candidates;
+}
+function clientFor(ctx, analysis, repository) {
+  if (analysis.mode === "SKIP") return void 0;
+  if (analysis.pullRequest.origin === "fork") return void 0;
   const token = ctx.env["GITHUB_TOKEN"];
-  if (!token) return { status: "summary-only", reason: "no token available" };
-  const preview = previewRecord(analysis);
-  const client = new GitHubClient({
+  if (!token) return void 0;
+  return new GitHubClient({
     token,
     repository,
     ...ctx.env["GITHUB_API_URL"] ? { apiUrl: ctx.env["GITHUB_API_URL"] } : {},
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
   });
+}
+async function publishBranch(ctx, client, analysis, candidates) {
+  if (!client || analysis.mode !== "FULL") return void 0;
+  const verified = (candidates?.remediations ?? []).filter(isVerified);
+  const n = analysis.pullRequest.number;
+  const findingCount = new Set(verified.flatMap((r) => r.findingIds)).size;
+  const preview = buildRunRecord({
+    analysis,
+    ...candidates ? { candidates } : {},
+    publication: { status: "comment-updated", remediation: { status: "created" } },
+    finishedAt: analysis.run.finishedAt
+  });
   try {
-    const result2 = await client.upsertStickyComment(
+    return await publishRemediations({
+      scm: client,
+      prNumber: n,
+      headSha: analysis.pullRequest.headSha,
+      headRef: analysis.pullRequest.headRef,
+      remediations: verified,
+      runId: analysis.run.id,
+      engineVersion: ENGINE_VERSION,
+      title: `fix(security): remediate ${findingCount} finding${findingCount === 1 ? "" : "s"} from #${n}`,
+      body: verified.length > 0 ? renderPullRequestBody(preview, n) : "",
+      closingComment: "Closing this pull request: the original pull request no longer has findings the engine can fix automatically."
+    });
+  } catch (e) {
+    throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
+  }
+}
+async function publishComment(ctx, client, analysis, candidates, remediation) {
+  const extra = remediation ? { remediation } : {};
+  if (analysis.mode === "SKIP") {
+    return { status: "skipped", reason: analysis.modeReason ?? "SKIP", ...extra };
+  }
+  if (analysis.pullRequest.origin === "fork") {
+    return { status: "summary-only", reason: "fork: the token is read-only" };
+  }
+  if (!client) return { status: "summary-only", reason: "no token available", ...extra };
+  const preview = buildRunRecord({
+    analysis,
+    ...candidates ? { candidates } : {},
+    publication: { status: "comment-updated", ...extra },
+    finishedAt: analysis.run.finishedAt
+  });
+  try {
+    const result3 = await client.upsertStickyComment(
       analysis.pullRequest.number,
       SUMMARY_MARKER,
       renderComment(preview)
     );
-    return { status: result2.created ? "comment-created" : "comment-updated", commentId: result2.id };
+    return {
+      status: result3.created ? "comment-created" : "comment-updated",
+      commentId: result3.id,
+      ...extra
+    };
   } catch (e) {
     if (e instanceof GitHubApiError && (e.status === 403 || e.status === 404)) {
       ctx.log.warning(
         `Could not write the pull request comment (HTTP ${e.status}); using the job summary only.`
       );
-      return { status: "summary-only", reason: `comment not permitted (HTTP ${e.status})` };
+      return {
+        status: "summary-only",
+        reason: `comment not permitted (HTTP ${e.status})`,
+        ...extra
+      };
     }
     throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
   }
 }
-function previewRecord(analysis) {
-  return buildRunRecord({
-    analysis,
-    publication: { status: "comment-updated" },
-    finishedAt: analysis.run.finishedAt
+
+// src/pipeline/verify-static.ts
+import { readFile as readFile9 } from "node:fs/promises";
+import { homedir as homedir2, tmpdir as tmpdir4 } from "node:os";
+import { join as join11 } from "node:path";
+
+// src/verification/checks.ts
+import { readFile as readFile8 } from "node:fs/promises";
+import { join as join9 } from "node:path";
+function result2(checkId, remediationId2, status, reasonCode, summary, startedAt, mandatory = true) {
+  return {
+    checkId,
+    remediationId: remediationId2,
+    status,
+    reasonCode,
+    mandatory,
+    evidence: { summary, durationMs: Math.max(0, Date.now() - startedAt) },
+    executedIn: "trusted-static"
+  };
+}
+function parseDiffFiles(diff) {
+  const files = [];
+  let current;
+  for (const line of diff.split("\n")) {
+    const header = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
+    if (header) {
+      current = { path: header[2], lines: [], structural: header[1] !== header[2] };
+      files.push(current);
+      continue;
+    }
+    if (!current) continue;
+    if (/^(new|deleted) file mode |^(old|new) mode |^(rename|copy) (from|to) |^Binary files |^GIT binary patch/.test(
+      line
+    )) {
+      current.structural = true;
+    }
+    current.lines.push(line);
+  }
+  return files;
+}
+var manifestLine = (name) => new RegExp(`^"${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}"\\s*:\\s*"[^"]*",?$`);
+function checkScope(remediation, allowedHosts, startedAt = Date.now()) {
+  const plan = remediation.plan;
+  const prefix = plan.projectDir === "" ? "" : `${plan.projectDir}/`;
+  const lockPath = `${prefix}package-lock.json`;
+  const manifestPath = `${prefix}package.json`;
+  const allowManifest = plan.direct && plan.style !== "in-range";
+  const fail = (reason, why) => result2("V2", remediation.id, "Failed", reason, why, startedAt);
+  const files = parseDiffFiles(remediation.patch.unifiedDiff);
+  if (files.length === 0) return fail("OUT_OF_SCOPE_CHANGE", "The patch changes no file.");
+  for (const f of files) {
+    if (f.structural)
+      return fail("OUT_OF_SCOPE_CHANGE", `${f.path}: renames, modes and binaries are not allowed.`);
+    if (f.path === manifestPath && allowManifest) {
+      const changed = f.lines.filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---)/.test(l));
+      const ok = changed.every((l) => manifestLine(plan.packageName).test(l.slice(1).trim()));
+      if (!ok)
+        return fail(
+          "OUT_OF_SCOPE_CHANGE",
+          `${f.path} changes more than the ${plan.packageName} specifier.`
+        );
+    } else if (f.path !== lockPath) {
+      return fail(
+        "OUT_OF_SCOPE_CHANGE",
+        `${f.path} is outside the allowed scope (${allowManifest ? `${manifestPath}, ` : ""}${lockPath}).`
+      );
+    }
+  }
+  if (!files.some((f) => f.path === lockPath)) {
+    return fail("OUT_OF_SCOPE_CHANGE", `The patch does not touch ${lockPath}.`);
+  }
+  for (const f of files.filter((x) => x.path === lockPath)) {
+    for (const line of f.lines) {
+      const m = /^\+\s*"resolved"\s*:\s*"([^"]*)"/.exec(line);
+      if (!m) continue;
+      const host = httpsHost(m[1]);
+      if (host === "" || !allowedHosts.includes(host)) {
+        return fail(
+          "DISALLOWED_REGISTRY_HOST",
+          `The patch resolves a package from "${m[1].slice(0, 80)}", which is not an allowed registry host.`
+        );
+      }
+    }
+  }
+  return result2(
+    "V2",
+    remediation.id,
+    "Passed",
+    "OK",
+    `Only ${[...files.map((f) => f.path)].join(", ")} change; resolved hosts are allowed.`,
+    startedAt
+  );
+}
+async function hashResults(dir, paths) {
+  const out = {};
+  for (const p of paths) out[p] = sha256Hex(await readFile8(join9(dir, p)));
+  return out;
+}
+async function lockProblems(runner, projectDir) {
+  const res = await runner.run({
+    command: "npm",
+    args: [
+      "ls",
+      "--package-lock-only",
+      "--all",
+      "--json",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      "--no-update-notifier"
+    ],
+    cwd: projectDir,
+    timeoutMs: 12e4,
+    maxOutputBytes: 64 * 1024 * 1024
   });
+  if (res.timedOut || res.truncated)
+    return { ok: false, detail: "npm ls timed out or produced too much output" };
+  try {
+    const doc = JSON.parse(res.stdout);
+    const strip = (p) => p.replace(/\s+\/\S+$/, "").replace(/\s+[A-Za-z]:\\\S+$/, "");
+    return { ok: true, problems: new Set((doc.problems ?? []).map(strip)) };
+  } catch {
+    return { ok: false, detail: `npm ls exited with ${String(res.exitCode)} and no JSON report` };
+  }
+}
+function httpsHost(resolved) {
+  try {
+    const url = new URL(resolved);
+    return url.protocol === "https:" ? url.host : "";
+  } catch {
+    return "";
+  }
+}
+
+// src/verification/static.ts
+import { join as join10 } from "node:path";
+function tuples(findings) {
+  const out = /* @__PURE__ */ new Set();
+  for (const f of findings) {
+    if (!isDependencyLocation(f.location)) continue;
+    for (const a of f.evidence.advisories ?? []) {
+      out.add(`${f.location.lockfilePath}|${f.location.packageName}@${f.location.version}|${a.id}`);
+    }
+  }
+  return out;
+}
+var lockfilesOf = (rs) => [
+  ...new Set(rs.map((r) => r.plan.lockfilePath))
+];
+async function verifyStaticRound(input) {
+  const { head, runner } = input;
+  const lockfiles = lockfilesOf(input.remediations);
+  const scratch = await head.addWorktree(input.scratchDir, input.headSha);
+  const out = [];
+  let failed = false;
+  try {
+    const baselineScan = await input.osv.analyze(
+      {
+        workspaceDir: head.dir,
+        revision: { sha: input.headSha, role: "head" },
+        config: input.config
+      },
+      lockfiles,
+      /* @__PURE__ */ new Map()
+    );
+    const baseProblems = /* @__PURE__ */ new Map();
+    for (const r of input.remediations) {
+      const dir = r.plan.projectDir;
+      if (baseProblems.has(dir)) continue;
+      const p = await lockProblems(runner, join10(head.dir, dir));
+      baseProblems.set(dir, p.ok ? p.problems : /* @__PURE__ */ new Set(["__unavailable__"]));
+    }
+    const headTuples = tuples(baselineScan.findings);
+    for (const r of input.remediations) {
+      const checks = [];
+      const t0 = Date.now();
+      const scope = checkScope(r, input.config.dependencies.allowedRegistryHosts, t0);
+      let applyError = null;
+      let patched = false;
+      if (scope.status === "Passed") {
+        applyError = await scratch.applyPatch(r.patch.unifiedDiff, true);
+        if (applyError === null) {
+          applyError = await scratch.applyPatch(r.patch.unifiedDiff);
+          patched = applyError === null;
+        }
+      }
+      checks.push(
+        applyError === null && scope.status === "Passed" ? result2(
+          "V1",
+          r.id,
+          "Passed",
+          "OK",
+          `The patch applies cleanly on ${input.headSha.slice(0, 7)}.`,
+          t0
+        ) : scope.status !== "Passed" ? result2(
+          "V1",
+          r.id,
+          "Not Run",
+          "OUT_OF_SCOPE_CHANGE",
+          "Not applied: the scope check failed.",
+          t0
+        ) : result2("V1", r.id, "Failed", "PATCH_DOES_NOT_APPLY", `git apply: ${applyError}`, t0),
+        scope
+      );
+      let results;
+      if (patched) {
+        const t5 = Date.now();
+        results = await hashResults(
+          scratch.dir,
+          parseDiffFiles(r.patch.unifiedDiff).map((f) => f.path)
+        );
+        const dir = join10(scratch.dir, r.plan.projectDir);
+        const after = await lockProblems(runner, dir);
+        const base = baseProblems.get(r.plan.projectDir) ?? /* @__PURE__ */ new Set();
+        if (!after.ok) {
+          checks.push(result2("V5", r.id, "Failed", "LOCKFILE_UNRESOLVABLE", after.detail, t5));
+        } else {
+          const added = [...after.problems].filter((p) => !base.has(p));
+          checks.push(
+            added.length === 0 ? result2(
+              "V5",
+              r.id,
+              "Passed",
+              "OK",
+              "The patched lockfile resolves without running scripts and adds no problems.",
+              t5
+            ) : result2(
+              "V5",
+              r.id,
+              "Failed",
+              "LOCKFILE_UNRESOLVABLE",
+              `npm ls reports new problems: ${added.slice(0, 3).join("; ")}`,
+              t5
+            )
+          );
+        }
+        const t6 = Date.now();
+        const scan = await input.osv.analyze(
+          {
+            workspaceDir: scratch.dir,
+            revision: { sha: input.headSha, role: "patched" },
+            config: input.config
+          },
+          lockfiles,
+          /* @__PURE__ */ new Map()
+        );
+        if (scan.status !== "completed") {
+          const why = `OSV-Scanner did not complete: ${scan.note ?? scan.status}`;
+          checks.push(result2("V6", r.id, "Not Run", "ANALYZER_FAILED", why, t6));
+          checks.push(result2("V7", r.id, "Not Run", "ANALYZER_FAILED", why, t6));
+        } else {
+          const originals = input.findings.filter((f) => r.findingIds.includes(f.id));
+          const wanted = tuples(originals);
+          const after6 = tuples(scan.findings);
+          const still = [...wanted].filter((tup) => after6.has(tup));
+          checks.push(
+            still.length === 0 ? result2(
+              "V6",
+              r.id,
+              "Passed",
+              "OK",
+              `${r.plan.packageName}@${r.plan.from} no longer carries the original advisories.`,
+              t6
+            ) : result2(
+              "V6",
+              r.id,
+              "Failed",
+              "FINDING_STILL_PRESENT",
+              `Still present: ${still.slice(0, 3).join("; ")}`,
+              t6
+            )
+          );
+          const t7 = Date.now();
+          const fresh = [...after6].filter((tup) => !headTuples.has(tup));
+          checks.push(
+            fresh.length === 0 ? result2(
+              "V7",
+              r.id,
+              "Passed",
+              "OK",
+              "No vulnerability appears that the head did not already have. Code analyzers are unaffected: the patch only touches dependency manifests.",
+              t7
+            ) : result2(
+              "V7",
+              r.id,
+              "Failed",
+              "NEW_FINDING",
+              `New: ${fresh.slice(0, 3).join("; ")}`,
+              t7
+            )
+          );
+        }
+      } else {
+        for (const id of ["V5", "V6", "V7"]) {
+          checks.push(
+            result2(id, r.id, "Not Run", "PATCH_DOES_NOT_APPLY", "The patch was not applied.", t0)
+          );
+        }
+      }
+      const verdict = judge(checks);
+      if (verdict.discard) {
+        failed = true;
+        if (patched) await scratch.reset();
+        out.push({ ...r, verification: checks, status: "discarded", discardCode: verdict.discard });
+      } else {
+        await scratch.commitAll(`verified ${r.id}`);
+        out.push({
+          ...r,
+          verification: checks,
+          status: "verified",
+          patch: { ...r.patch, ...results ? { results } : {} }
+        });
+      }
+    }
+  } catch (e) {
+    throw new Error(`Static verification failed: ${toErrorMessage(e)}`, { cause: e });
+  } finally {
+    await head.removeWorktree(input.scratchDir).catch(() => void 0);
+  }
+  return { remediations: out, failed };
+}
+function judge(checks) {
+  const mandatory = checks.filter((c) => c.mandatory);
+  if (mandatory.some((c) => c.checkId === "V7" && c.reasonCode === "NEW_FINDING")) {
+    return { discard: "DISCARD_NEW_FINDING_INTRODUCED" };
+  }
+  if (mandatory.some((c) => c.status === "Failed"))
+    return { discard: "DISCARD_VERIFICATION_FAILED" };
+  if (mandatory.some((c) => c.status === "Not Run"))
+    return { discard: "DISCARD_VERIFICATION_NOT_RUN" };
+  return {};
+}
+function pendingDynamicChecks() {
+  return ["V8", "V9", "V10"].map((id) => ({
+    checkId: id,
+    remediationId: "combined",
+    status: "Not Run",
+    reasonCode: "DYNAMIC_VERIFICATION_NOT_AVAILABLE",
+    mandatory: false,
+    evidence: {
+      summary: "Dynamic verification (install, build, typecheck, tests) is not available in this version.",
+      durationMs: 0
+    },
+    executedIn: "untrusted-dynamic"
+  }));
+}
+
+// src/pipeline/verify-static.ts
+async function runVerifyStatic(ctx) {
+  registerSecretsFromEnv(ctx.env);
+  const dir = artifactDir(ctx);
+  const analysis = await readArtifact(dir, ARTIFACT_FILES.analysis, "analysis");
+  const headSha = analysis.pullRequest.headSha;
+  const initial = [...analysis.candidates ?? []];
+  let final = [];
+  if (analysis.mode === "FULL" && initial.length > 0) {
+    final = await ctx.log.group("Verify (static)", () => verifyChain(ctx, analysis, initial));
+  }
+  const candidates = {
+    schemaVersion: "1.0.0",
+    headSha,
+    remediations: final,
+    combinedVerification: pendingDynamicChecks(),
+    manifest: buildManifest(final)
+  };
+  await writeArtifact(dir, ARTIFACT_FILES.candidates, "candidates", candidates);
+  const survivors = final.filter((r) => r.status === "verified");
+  setOutput("verified-count", String(survivors.length), ctx.env);
+  ctx.log.info(
+    `Static verification: ${survivors.length} of ${final.length} remediation(s) verified.`
+  );
+  return { mode: "verify-static", status: "completed" };
+}
+async function verifyChain(ctx, analysis, initial) {
+  const headSha = analysis.pullRequest.headSha;
+  const lock = parseToolsLock(
+    await readFile9(join11(ctx.engineRoot, "tools", "tools.lock.json"), "utf8")
+  );
+  const installer = new ToolInstaller({
+    lock,
+    cacheDir: ctx.env["RE_TOOLS_DIR"] ?? join11(homedir2(), ".cache", "remediation-engine", "tools"),
+    platform: currentPlatform(),
+    runner: ctx.runner,
+    ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
+  });
+  const osvBin = await installer.install("osv-scanner");
+  const osv = new OsvScannerAnalyzer({
+    binaryPath: osvBin.path,
+    toolVersion: osvBin.version,
+    runner: ctx.runner
+  });
+  const head = new Workspace(targetDir(ctx), ctx.runner);
+  const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir4();
+  const neutralDir = join11(tmp, `re-neutral-${process.pid}`);
+  const remediator = new DependencyRemediator({
+    runner: ctx.runner,
+    neutralDir,
+    ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
+  });
+  const discarded = [];
+  let current = initial;
+  for (let round = 0; round <= initial.length; round++) {
+    const res = await verifyStaticRound({
+      head,
+      headSha,
+      scratchDir: join11(tmp, `re-verify-${process.pid}-${round}`),
+      config: configOf(analysis),
+      runner: ctx.runner,
+      osv,
+      findings: analysis.findings.new,
+      remediations: current
+    });
+    if (!res.failed) return [...res.remediations, ...discarded];
+    const firstFailed = res.remediations.findIndex((r) => r.status === "discarded");
+    const [culprit] = res.remediations.splice(firstFailed, 1);
+    if (culprit) discarded.push(culprit);
+    if (res.remediations.length === 0) return discarded;
+    const steps = res.remediations.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
+    const outcomes = await remediator.buildChain(
+      head,
+      join11(tmp, `re-rebuild-${process.pid}-${round}`),
+      headSha,
+      steps
+    );
+    current = outcomes.flatMap((o) => o.ok ? [o.remediation] : []);
+    if (current.length < outcomes.length) {
+      ctx.log.warning("A remediation could not be rebuilt after a discard and was dropped.");
+    }
+    if (current.length === 0) return discarded;
+  }
+  return discarded;
+}
+function configOf(analysis) {
+  const config = analysis.effectiveConfig;
+  if (!config || `sha256:${sha256Hex(stableStringify(config))}` !== analysis.config.effectiveHash) {
+    throw new EngineError(
+      "ARTIFACT_SCHEMA_INVALID",
+      "The configuration in the analysis does not match its recorded hash."
+    );
+  }
+  return config;
 }
 
 // src/pipeline/index.ts
@@ -17480,8 +19933,12 @@ async function runMode(mode, ctx) {
   switch (mode) {
     case "analyze":
       return runAnalyze(ctx);
+    case "verify-static":
+      return runVerifyStatic(ctx);
     case "publish":
       return runPublish(ctx);
+    case "cleanup":
+      return runCleanup(ctx);
     default:
       return { mode, status: "noop" };
   }

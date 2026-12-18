@@ -9,6 +9,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Deterministic dependency remediation: minimal OSV-clean target version, jump
+  classification, range-style preservation, in-range transitive fixes, and explicit
+  abstention codes; static verification (patch integrity, scope and registry allowlist,
+  lockfile resolution, finding gone, no new findings) in a read-only `verify-static` job.
+- Second pull request with one `fix(deps)` commit per dependency, traceability trailers, a
+  stable branch, stale-head and foreign-commit protection, and a `cleanup` job that removes it
+  when the original pull request is closed.
 - Detection end to end: Opengrep, OSV-Scanner and gitleaks adapters with pinned,
   checksum-verified binaries; own JavaScript/TypeScript rule pack with rule tests; lockfile
   delta analysis; delta against the base branch with stable fingerprints; configuration read

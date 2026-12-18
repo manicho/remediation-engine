@@ -1,15 +1,23 @@
-import type { DetectOnlyModeCode } from './modes.ts';
+import type {
+  AbstentionCode,
+  DetectOnlyCode,
+  RemediationPlan,
+  RemediatorId,
+} from './remediation.ts';
 
-/** Codes of the detection-only decisions available in M1 (docs Annex A.1). */
-export type DetectOnlyCode = DetectOnlyModeCode | 'DETECT_ONLY_CATEGORY';
-
-/**
- * Policy decision for a finding. M1 only knows the detection-only abstentions; remediation actions
- * arrive with the dependency and SQL injection policies (M2, M4).
- */
-export interface Decision {
+export interface AbstainDecision {
   readonly findingId: string;
   readonly action: 'abstain';
-  readonly code: DetectOnlyCode;
+  readonly code: DetectOnlyCode | AbstentionCode;
   readonly detail: string;
 }
+
+export interface RemediateDecision {
+  readonly findingId: string;
+  readonly action: 'remediate';
+  readonly remediatorId: RemediatorId;
+  readonly plan: RemediationPlan;
+}
+
+/** Policy decision for a finding (docs §13.5). */
+export type Decision = AbstainDecision | RemediateDecision;

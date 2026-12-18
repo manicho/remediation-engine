@@ -6,7 +6,7 @@ import { ARTIFACT_FILES, writeArtifact } from '../../src/audit/index.ts';
 import { ProcessToolRunner } from '../../src/execution/index.ts';
 import { main } from '../../src/main.ts';
 import { schemaErrors, createLogger } from '../../src/shared/index.ts';
-import { FAKE_TOKEN, analysis, secretFinding, xssFinding } from '../helpers/records.ts';
+import { FAKE_TOKEN, SHA_A, analysis, secretFinding, xssFinding } from '../helpers/records.ts';
 
 async function setup(a = analysis()) {
   const dir = mkdtempSync(join(tmpdir(), 're-pub-'));
@@ -29,12 +29,35 @@ const baseEnv = (
   ...extra,
 });
 
-function api(handler: (method: string, url: string) => Response) {
+/**
+ * Fake GitHub API routed by path. Defaults describe a pull request whose head is still the analyzed
+ * one, with no remediation branch, no remediation pull request and no comment of the engine yet.
+ */
+function api(
+  overrides: (method: string, path: string, search: string) => Response | undefined = () =>
+    undefined,
+) {
   const calls: string[] = [];
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
-    calls.push(`${method} ${new URL(String(url)).pathname}`);
-    return handler(method, String(url));
+    const u = new URL(String(url));
+    calls.push(`${method} ${u.pathname}`);
+    const custom = overrides(method, u.pathname, u.search);
+    if (custom) return custom;
+    if (method === 'GET' && u.pathname === '/repos/o/r/pulls/7') {
+      return new Response(
+        JSON.stringify({
+          state: 'open',
+          head: { sha: SHA_A, ref: 'feature' },
+          base: { ref: 'main' },
+        }),
+      );
+    }
+    if (method === 'GET' && u.pathname.includes('/git/ref/heads/')) {
+      return new Response('{"message":"Not Found"}', { status: 404 });
+    }
+    if (method === 'GET') return new Response('[]');
+    return new Response('{"id":3}', { status: 201 });
   }) as unknown as typeof fetch;
   return { calls, fetchImpl };
 }
@@ -48,28 +71,33 @@ const run = (env: NodeJS.ProcessEnv, fetchImpl?: typeof fetch) =>
 describe('publish mode', () => {
   it('S1: posts the single comment and writes a valid remediation-run.json', async () => {
     const { dir, summary } = await setup();
-    const { calls, fetchImpl } = api((m) =>
-      m === 'GET' ? new Response('[]') : new Response('{"id":3}', { status: 201 }),
-    );
+    const { calls, fetchImpl } = api();
     expect(await run(baseEnv(dir, summary, { GITHUB_TOKEN: FAKE_TOKEN }), fetchImpl)).toBe(0);
-    expect(calls).toEqual([
-      'GET /repos/o/r/issues/7/comments',
+    expect(calls.filter((c) => !c.startsWith('GET'))).toEqual([
       'POST /repos/o/r/issues/7/comments',
     ]);
+    // Nothing to remediate: the branch is looked up, never created.
+    expect(calls.some((c) => c.includes('/git/refs') || c.includes('/git/commits'))).toBe(false);
     const rec = JSON.parse(readFileSync(join(dir, 'remediation-run.json'), 'utf8'));
     expect(schemaErrors('remediation-run', rec)).toEqual([]);
-    expect(rec.publication).toEqual({ status: 'comment-created', commentId: 3 });
+    expect(rec.publication).toEqual({
+      status: 'comment-created',
+      commentId: 3,
+      remediation: { status: 'none' },
+    });
     expect(readFileSync(summary, 'utf8')).toContain('No new findings');
   });
 
   it('re-running updates the same comment (no duplicates)', async () => {
     const { dir, summary } = await setup();
-    const { calls, fetchImpl } = api((m) =>
-      m === 'GET'
+    const { calls, fetchImpl } = api((m, path) =>
+      m === 'GET' && path.endsWith('/comments')
         ? new Response(
             '[{"id":3,"body":"<!-- remediation-engine:summary -->","user":{"type":"Bot"}}]',
           )
-        : new Response('{"id":3}'),
+        : m === 'PATCH'
+          ? new Response('{"id":3}')
+          : undefined,
     );
     await run(baseEnv(dir, summary, { GITHUB_TOKEN: FAKE_TOKEN }), fetchImpl);
     expect(calls).toContain('PATCH /repos/o/r/issues/comments/3');
@@ -94,8 +122,10 @@ describe('publish mode', () => {
 
   it('degrades to the job summary when the token cannot comment (read-only token)', async () => {
     const { dir, summary } = await setup();
-    const { fetchImpl } = api(
-      () => new Response('{"message":"Resource not accessible"}', { status: 403 }),
+    const { fetchImpl } = api((m, path) =>
+      path.endsWith('/comments')
+        ? new Response('{"message":"Resource not accessible"}', { status: 403 })
+        : undefined,
     );
     expect(await run(baseEnv(dir, summary, { GITHUB_TOKEN: FAKE_TOKEN }), fetchImpl)).toBe(0);
     const rec = JSON.parse(readFileSync(join(dir, 'remediation-run.json'), 'utf8'));
@@ -121,9 +151,10 @@ describe('publish mode', () => {
     });
     const { dir, summary } = await setup(a);
     let posted = '';
-    const fetchImpl = (async (_u: string, init?: RequestInit) => {
+    const { fetchImpl: inner } = api();
+    const fetchImpl = (async (u: string, init?: RequestInit) => {
       if (init?.method === 'POST') posted = String(init.body);
-      return new Response(init?.method === 'GET' ? '[]' : '{"id":1}', { status: 200 });
+      return inner(u, init);
     }) as unknown as typeof fetch;
     await run(
       baseEnv(dir, summary, { GITHUB_TOKEN: FAKE_TOKEN, MY_SECRET_KEY: secret }),
@@ -145,9 +176,7 @@ describe('publish mode', () => {
         errors: [{ code: 'ANALYZER_FAILED', stage: 'analyze', message: 'opengrep (head) failed' }],
       }),
     );
-    const { fetchImpl } = api((m) =>
-      m === 'GET' ? new Response('[]') : new Response('{"id":3}', { status: 201 }),
-    );
+    const { fetchImpl } = api();
     expect(await run(baseEnv(dir, summary, { GITHUB_TOKEN: FAKE_TOKEN }), fetchImpl)).toBe(1);
     expect(readFileSync(summary, 'utf8')).toContain('Limitations');
   });

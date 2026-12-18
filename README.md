@@ -44,9 +44,11 @@ verified fixes and a traceable report. It never merges anything: a person always
 | Path traversal                     |    Yes    | No (report only)                                           |
 | Exposed secrets                    |    Yes    | Never; values are masked and rotation is recommended       |
 
-Today the engine detects, computes the delta against the base branch and reports: a single
-sticky pull request comment, the job summary and a schema-validated `remediation-run.json`
-artifact. Remediation columns describe the target scope. Pull requests from forks and from
+The engine detects, computes the delta against the base branch and reports: a single sticky
+pull request comment, the job summary and a schema-validated `remediation-run.json` artifact.
+Vulnerable dependencies are remediated for patch updates (and transitive updates within the
+declared ranges) in a second pull request; minor updates, SQL injection fixes and dynamic
+verification are not active yet. Pull requests from forks and from
 dependency-update bots receive detection and a report only (forks: job summary only).
 
 ## How it works
@@ -62,8 +64,9 @@ modes, split into jobs by trust level:
 | `verify-dynamic` | Install, build, typecheck and test the patched code |   **Yes**    | None                   |
 | `publish`        | Create the remediation branch, PR and report        |      No      | Write token only       |
 
-The job that executes pull-request code never holds secrets or write permissions. Only
-`analyze` and `publish` are active in this pre-release; the other jobs are planned.
+The job that executes pull-request code never holds secrets or write permissions. `analyze`,
+`verify-static`, `publish` and `cleanup` (when a pull request closes) are active in this
+pre-release; `propose` and `verify-dynamic` are planned.
 
 ## Usage
 
