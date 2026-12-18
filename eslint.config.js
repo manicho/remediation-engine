@@ -44,7 +44,9 @@ const crossDeps = (name, deps) =>
   name === 'domain' || name === 'shared' ? deps : [...deps, 'shared'];
 
 export default tseslint.config(
-  { ignores: ['dist/', 'node_modules/', 'coverage/'] },
+  {
+    ignores: ['dist/', 'node_modules/', 'coverage/', 'rules/', 'test/fixtures/', 'test/e2e/seed/'],
+  },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
@@ -60,8 +62,8 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: '^\\.{1,2}/.*(?<!\\.ts)$',
-              message: 'Relative imports must use an explicit .ts extension.',
+              regex: '^\\.{1,2}/.*(?<!\\.(ts|json))$',
+              message: 'Relative imports must use an explicit .ts (or .json) extension.',
             },
           ],
         },
@@ -98,8 +100,16 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs'],
-    languageOptions: { globals: { process: 'readonly', console: 'readonly' } },
+    files: ['scripts/**/*.mjs', 'test/e2e/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+      },
+    },
   },
   {
     files: ['test/**/*.ts', 'scripts/**/*.ts', 'vitest.config.ts'],

@@ -1,0 +1,73 @@
+rules:
+  - id: re.command-injection.child-process-exec
+    message: A shell command is built from a non-literal value. Use execFile/spawn with an argument array and no shell.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.command-injection
+      severity: high
+      cwe: CWE-78
+      remediable: false
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $X = require('child_process');
+              ...
+          - pattern-inside: |
+              $X = require('node:child_process');
+              ...
+          - pattern-inside: |
+              import $X from 'child_process';
+              ...
+          - pattern-inside: |
+              import * as $X from 'child_process';
+              ...
+          - pattern-inside: |
+              import {...} from 'child_process';
+              ...
+          - pattern-inside: |
+              import $X from 'node:child_process';
+              ...
+          - pattern-inside: |
+              import * as $X from 'node:child_process';
+              ...
+          - pattern-inside: |
+              import {...} from 'node:child_process';
+              ...
+      - pattern-either:
+          - pattern: exec($CMD, ...)
+          - pattern: execSync($CMD, ...)
+          - pattern: $CP.exec($CMD, ...)
+          - pattern: $CP.execSync($CMD, ...)
+      - pattern-not: exec("...", ...)
+      - pattern-not: execSync("...", ...)
+      - pattern-not: $CP.exec("...", ...)
+      - pattern-not: $CP.execSync("...", ...)
+  - id: re.command-injection.spawn-shell
+    message: A child process is spawned with shell enabled from a non-literal command.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.command-injection
+      severity: high
+      cwe: CWE-78
+      remediable: false
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - pattern: |
+              spawn($CMD, $ARGS, {..., shell: true, ...})
+          - pattern: |
+              spawn($CMD, {..., shell: true, ...})
+          - pattern: |
+              spawnSync($CMD, $ARGS, {..., shell: true, ...})
+          - pattern: |
+              spawnSync($CMD, {..., shell: true, ...})
+          - pattern: |
+              $CP.spawn($CMD, $ARGS, {..., shell: true, ...})
+          - pattern: |
+              $CP.spawn($CMD, {..., shell: true, ...})
+      - pattern-not: spawn("...", ...)
+      - pattern-not: spawnSync("...", ...)
+      - pattern-not: $CP.spawn("...", ...)

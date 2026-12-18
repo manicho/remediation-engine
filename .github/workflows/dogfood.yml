@@ -1,0 +1,18 @@
+# Runs the engine on this repository's own pull requests (docs §23, "dogfooding").
+name: Dogfood
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dogfood-pr-${{ github.event.pull_request.number }}-${{ github.event.action == 'closed' && 'cleanup' || 'run' }}
+  cancel-in-progress: true
+
+jobs:
+  remediation-engine:
+    uses: ./.github/workflows/remediation.yml

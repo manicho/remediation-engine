@@ -1,6 +1,20 @@
 /**
- * Cross-cutting utilities without domain knowledge (masking logger, typed errors, clock, hashing).
+ * Cross-cutting utilities without domain knowledge (masking logger, typed errors, hashing, schemas).
  *
  * Public API of the `shared` module. Other modules must import from this file only.
  */
 export const MODULE_NAME = 'shared' as const;
+
+export { ENGINE_ERROR_CODES, EngineError, toErrorMessage } from './errors.ts';
+export type { EngineErrorCode } from './errors.ts';
+export { sha256Hex, stableStringify } from './hash.ts';
+export { createLogger } from './logger.ts';
+export type { Logger } from './logger.ts';
+export {
+  clearRegisteredSecrets,
+  maskText,
+  registerSecret,
+  registerSecretsFromEnv,
+} from './masking.ts';
+export { assertSchema, schemaErrors } from './schemas.ts';
+export type { SchemaId } from './schemas.ts';

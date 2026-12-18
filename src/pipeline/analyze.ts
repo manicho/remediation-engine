@@ -1,0 +1,362 @@
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  GitleaksAnalyzer,
+  LOCKFILE_DELTA_ANALYZER_ID,
+  OpengrepAnalyzer,
+  OsvScannerAnalyzer,
+  computeLockfileDelta,
+} from '../analyzers/index.ts';
+import type { AnalyzerInput, AnalyzerRunResult, LockfileDelta } from '../analyzers/index.ts';
+import { ARTIFACT_FILES, buildRunRecord, writeArtifact } from '../audit/index.ts';
+import type { AnalysisArtifact } from '../audit/index.ts';
+import { CONFIG_PATH, loadConfig } from '../config/index.ts';
+import { computeDelta, packageKey, summarizePreexisting } from '../delta/index.ts';
+import type {
+  AnalyzerRunSummary,
+  EffectiveConfig,
+  Finding,
+  RevisionRef,
+  RunError,
+} from '../domain/index.ts';
+import { pullRequestOrigin } from '../domain/index.ts';
+import { ToolInstaller, Workspace, currentPlatform, parseToolsLock } from '../execution/index.ts';
+import {
+  appendStepSummary,
+  readPullRequestEvent,
+  readRunInfo,
+  setOutput,
+} from '../github/index.ts';
+import { decideExecutionMode, decideFindings } from '../policy/index.ts';
+import { renderJobSummary } from '../reporting/index.ts';
+import { EngineError, registerSecretsFromEnv, toErrorMessage } from '../shared/index.ts';
+import { getInput } from './context.ts';
+import type { PipelineContext, RunOutcome } from './context.ts';
+import { isExcluded } from './paths.ts';
+import { ENGINE_VERSION } from './version.ts';
+
+/** Raw tool output is evidence, but only while small (docs §25.4). */
+const MAX_RAW_BYTES = 512 * 1024;
+
+const summarize = (r: AnalyzerRunResult, side: 'head' | 'merge-base'): AnalyzerRunSummary => ({
+  id: r.analyzerId,
+  version: r.toolVersion,
+  status: r.status,
+  durationMs: r.durationMs,
+  note: r.note ? `${side}: ${r.note}` : side,
+});
+
+export function artifactDir(ctx: PipelineContext): string {
+  return (
+    getInput(ctx.env, 'artifact-dir') ??
+    join(ctx.env['RUNNER_TEMP'] ?? tmpdir(), 'remediation-engine')
+  );
+}
+
+export function targetDir(ctx: PipelineContext): string {
+  return getInput(ctx.env, 'target-dir') ?? ctx.env['GITHUB_WORKSPACE'] ?? process.cwd();
+}
+
+/**
+ * `analyze` job: decides the mode, runs the analyzers on the merge-base and the head, computes the
+ * delta and writes the `analysis` artifact. Reads the PR as data only; executes none of its code.
+ */
+export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
+  const startedAt = ctx.now().toISOString();
+  registerSecretsFromEnv(ctx.env);
+  const run = readRunInfo(ctx.env);
+  const pr = readPullRequestEvent(run.repository, ctx.env);
+  const dir = targetDir(ctx);
+  const outDir = artifactDir(ctx);
+  const ws = new Workspace(dir, ctx.runner);
+
+  const head = (
+    await ctx.runner.run({
+      command: 'git',
+      args: ['rev-parse', 'HEAD'],
+      cwd: dir,
+      timeoutMs: 30_000,
+    })
+  ).stdout.trim();
+  if (head !== pr.headSha) {
+    throw new EngineError(
+      'INTERNAL_ERROR',
+      `The checkout is at ${head.slice(0, 7)} but the pull request head is ${pr.headSha.slice(0, 7)}; check out the head SHA.`,
+    );
+  }
+
+  // Configuration always comes from the base SHA, never from the pull request (D16).
+  const configText = await ws.showFile(pr.baseSha, CONFIG_PATH);
+  const visibility = ctx.env['RE_REPOSITORY_PRIVATE'];
+  const loaded = loadConfig(
+    configText,
+    pr.baseSha,
+    visibility === undefined ? {} : { repositoryIsPrivate: visibility === 'true' },
+  );
+  const config = loaded.config;
+  const modeDecision = decideExecutionMode({
+    pullRequest: pr,
+    dependencyBotAuthors: config.bots.dependencyUpdateAuthors,
+    configValid: loaded.status.status !== 'invalid',
+  });
+  ctx.log.info(
+    `Execution mode: ${modeDecision.mode}${modeDecision.reason ? ` (${modeDecision.reason})` : ''}`,
+  );
+
+  const errors: RunError[] = [];
+  const analyzers: AnalyzerRunSummary[] = [];
+  const newFindings: Finding[] = [];
+  const preexistingFindings: Finding[] = [];
+  let mergeBaseSha: string | undefined;
+
+  if (modeDecision.mode !== 'SKIP') {
+    try {
+      mergeBaseSha = await ws.mergeBase(pr.baseSha, pr.headSha);
+    } catch (e) {
+      throw new EngineError(
+        'INTERNAL_ERROR',
+        `Cannot compute the merge-base (is the checkout shallow? use fetch-depth: 0): ${toErrorMessage(e)}`,
+      );
+    }
+    const result = await ctx.log.group('Analyze', () =>
+      analyzeRevisions(ctx, ws, config, pr.headSha, mergeBaseSha as string),
+    );
+    analyzers.push(...result.analyzers);
+    errors.push(...result.errors);
+    newFindings.push(...result.new);
+    preexistingFindings.push(...result.preexisting);
+    await writeEvidence(outDir, result.raw);
+  }
+
+  const analysis: AnalysisArtifact = {
+    schemaVersion: '1.0.0',
+    engine: {
+      version: ENGINE_VERSION,
+      ...(ctx.env['RE_ENGINE_COMMIT'] ? { commit: ctx.env['RE_ENGINE_COMMIT'] } : {}),
+    },
+    run: {
+      id: run.id,
+      attempt: run.attempt,
+      ...(run.url ? { url: run.url } : {}),
+      startedAt,
+      finishedAt: ctx.now().toISOString(),
+    },
+    repository: run.repository,
+    pullRequest: {
+      number: pr.number,
+      headRef: pr.headRef,
+      headSha: pr.headSha,
+      baseRef: pr.baseRef,
+      baseSha: pr.baseSha,
+      ...(mergeBaseSha ? { mergeBaseSha } : {}),
+      author: pr.author,
+      origin: pullRequestOrigin(pr),
+    },
+    mode: modeDecision.mode,
+    ...(modeDecision.reason ? { modeReason: modeDecision.reason } : {}),
+    config: {
+      status: loaded.status.status,
+      sourceSha: loaded.status.sourceSha,
+      effectiveHash: loaded.effectiveHash,
+      ...(loaded.status.errors.length > 0 ? { errors: [...loaded.status.errors] } : {}),
+    },
+    analyzers,
+    findings: { new: newFindings, preexistingSummary: summarizePreexisting(preexistingFindings) },
+    decisions: modeDecision.mode === 'SKIP' ? [] : decideFindings(newFindings, modeDecision),
+    hasCandidates: false,
+    hasSqliCandidates: false,
+    errors,
+  };
+  await writeArtifact(outDir, ARTIFACT_FILES.analysis, 'analysis', analysis);
+  setOutput('mode', analysis.mode, ctx.env);
+  setOutput('has-candidates', 'false', ctx.env);
+  setOutput('has-sqli-candidates', 'false', ctx.env);
+  setOutput('artifact-dir', outDir, ctx.env);
+  setOutput('retention-days', String(config.evidence.artifactRetentionDays), ctx.env);
+  if (analysis.mode === 'SKIP') {
+    // Nothing to publish: `analyze` is the only job that reports a skipped run (S11).
+    const record = buildRunRecord({
+      analysis,
+      publication: { status: 'skipped', reason: analysis.modeReason ?? 'SKIP' },
+      finishedAt: ctx.now().toISOString(),
+    });
+    await writeArtifact(outDir, ARTIFACT_FILES['remediation-run'], 'remediation-run', record);
+    appendStepSummary(renderJobSummary(record), ctx.env);
+  }
+  ctx.log.info(
+    `Analysis complete: ${newFindings.length} new, ${preexistingFindings.length} pre-existing findings.`,
+  );
+  // Analyzer failures are reported (and fail the job) by `publish`, after the partial report.
+  return { mode: 'analyze', status: 'completed' };
+}
+
+interface AnalysisResult {
+  analyzers: AnalyzerRunSummary[];
+  errors: RunError[];
+  new: Finding[];
+  preexisting: Finding[];
+  raw: Map<string, string>;
+}
+
+async function analyzeRevisions(
+  ctx: PipelineContext,
+  ws: Workspace,
+  config: EffectiveConfig,
+  headSha: string,
+  mergeBaseSha: string,
+): Promise<AnalysisResult> {
+  const lock = parseToolsLock(
+    await readFile(join(ctx.engineRoot, 'tools', 'tools.lock.json'), 'utf8'),
+  );
+  const installer = new ToolInstaller({
+    lock,
+    cacheDir: ctx.env['RE_TOOLS_DIR'] ?? join(homedir(), '.cache', 'remediation-engine', 'tools'),
+    platform: currentPlatform(),
+    runner: ctx.runner,
+    ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
+  });
+  const [opengrepBin, osvBin, gitleaksBin] = await Promise.all([
+    installer.install('opengrep'),
+    installer.install('osv-scanner'),
+    installer.install('gitleaks'),
+  ]);
+
+  // The merge-base lives in a detached worktree next to, not inside, the checkout.
+  const baseDir = join(ctx.env['RUNNER_TEMP'] ?? tmpdir(), `re-merge-base-${process.pid}`);
+  await rm(baseDir, { recursive: true, force: true });
+  const baseWs = await ws.addWorktree(baseDir, mergeBaseSha);
+
+  const headRev: RevisionRef = { sha: headSha, role: 'head' };
+  const baseRev: RevisionRef = { sha: mergeBaseSha, role: 'merge-base' };
+  const headInput: AnalyzerInput = { workspaceDir: ws.dir, revision: headRev, config };
+  const baseInput: AnalyzerInput = { workspaceDir: baseWs.dir, revision: baseRev, config };
+
+  const opengrep = new OpengrepAnalyzer({
+    binaryPath: opengrepBin.path,
+    toolVersion: opengrepBin.version,
+    rulesDir: join(ctx.engineRoot, 'rules', 'javascript-typescript'),
+    runner: ctx.runner,
+  });
+  const osv = new OsvScannerAnalyzer({
+    binaryPath: osvBin.path,
+    toolVersion: osvBin.version,
+    runner: ctx.runner,
+  });
+  const gitleaks = new GitleaksAnalyzer({
+    binaryPath: gitleaksBin.path,
+    toolVersion: gitleaksBin.version,
+    runner: ctx.runner,
+  });
+
+  // Lockfiles and their delta (directness, dependency paths, what the PR added or changed).
+  const lockPaths = async (w: Workspace): Promise<string[]> =>
+    (await w.listFiles('package-lock.json', '*/package-lock.json')).filter(
+      (p) => !isExcluded(p, config.paths.exclude),
+    );
+  const [headLocks, baseLocks] = await Promise.all([lockPaths(ws), lockPaths(baseWs)]);
+  const deltas = new Map<string, LockfileDelta>();
+  const changed = new Set<string>();
+  for (const path of headLocks) {
+    const headContent = await readFile(join(ws.dir, path), 'utf8');
+    const baseContent = baseLocks.includes(path)
+      ? await readFile(join(baseWs.dir, path), 'utf8')
+      : null;
+    try {
+      const d = computeLockfileDelta(path, baseContent, headContent);
+      deltas.set(path, d);
+      for (const pkg of d.changed.values()) changed.add(packageKey(path, pkg.name, pkg.version));
+    } catch (e) {
+      ctx.log.warning(`Could not parse ${path}: ${toErrorMessage(e)}`);
+    }
+  }
+
+  const errors: RunError[] = [];
+  const analyzers: AnalyzerRunSummary[] = [
+    {
+      id: LOCKFILE_DELTA_ANALYZER_ID,
+      version: ENGINE_VERSION,
+      status: 'completed',
+      durationMs: 0,
+      note: `${deltas.size} lockfile(s)`,
+    },
+  ];
+  const raw = new Map<string, string>();
+  const fail = (r: AnalyzerRunResult, side: string): void => {
+    errors.push({
+      code: 'ANALYZER_FAILED',
+      stage: 'analyze',
+      message: `${r.analyzerId} (${side}) ${r.status}${r.note ? `: ${r.note}` : ''}`,
+    });
+  };
+  const keepRaw = (name: string, r: AnalyzerRunResult): void => {
+    if (r.rawOutput !== undefined && Buffer.byteLength(r.rawOutput) <= MAX_RAW_BYTES)
+      raw.set(name, r.rawOutput);
+  };
+
+  const newFindings: Finding[] = [];
+  const preexisting: Finding[] = [];
+
+  // --- code (Opengrep): the base is only analyzed when the head has findings to classify.
+  const ogHead = await opengrep.analyze(headInput);
+  analyzers.push(summarize(ogHead, 'head'));
+  if (ogHead.status !== 'completed') fail(ogHead, 'head');
+  else {
+    keepRaw('opengrep-head.sarif.json', ogHead);
+    let ogBase: AnalyzerRunResult | undefined;
+    if (ogHead.findings.length > 0) {
+      ogBase = await opengrep.analyze(baseInput);
+      analyzers.push(summarize(ogBase, 'merge-base'));
+    }
+    if (ogBase && ogBase.status !== 'completed') fail(ogBase, 'merge-base');
+    else {
+      const d = computeDelta(ogBase?.findings ?? [], ogHead.findings);
+      newFindings.push(...d.new);
+      preexisting.push(...d.preexisting);
+    }
+  }
+
+  // --- dependencies (OSV-Scanner + lockfile delta)
+  const osvHead = await osv.analyze(headInput, headLocks, deltas);
+  analyzers.push(summarize(osvHead, 'head'));
+  if (osvHead.status !== 'completed') fail(osvHead, 'head');
+  else {
+    keepRaw('osv-head.json', osvHead);
+    const baseLockfiles = baseLocks;
+    let osvBase: AnalyzerRunResult | undefined;
+    if (osvHead.findings.length > 0 && baseLockfiles.length > 0) {
+      osvBase = await osv.analyze(baseInput, baseLockfiles, new Map());
+      analyzers.push(summarize(osvBase, 'merge-base'));
+    }
+    if (osvBase && osvBase.status !== 'completed') fail(osvBase, 'merge-base');
+    else {
+      const d = computeDelta(osvBase?.findings ?? [], osvHead.findings, {
+        changedPackages: changed,
+      });
+      newFindings.push(...d.new);
+      preexisting.push(...d.preexisting);
+    }
+  }
+
+  // --- secrets: gitleaks over the commits the pull request adds.
+  if (config.detection.secrets) {
+    const gl = await gitleaks.analyze({
+      ...headInput,
+      commitRange: { from: mergeBaseSha, to: headSha },
+    } as AnalyzerInput);
+    analyzers.push(summarize(gl, 'head'));
+    if (gl.status !== 'completed') fail(gl, 'head');
+    else newFindings.push(...gl.findings);
+  }
+
+  await ws.removeWorktree(baseWs.dir).catch(() => undefined);
+  newFindings.sort((a, b) => a.id.localeCompare(b.id));
+  return { analyzers, errors, new: newFindings, preexisting, raw };
+}
+
+async function writeEvidence(dir: string, raw: ReadonlyMap<string, string>): Promise<void> {
+  if (raw.size === 0) return;
+  const evidence = join(dir, 'evidence');
+  await mkdir(evidence, { recursive: true });
+  for (const [name, content] of raw) await writeFile(join(evidence, name), content, 'utf8');
+}

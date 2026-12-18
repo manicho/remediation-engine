@@ -1,0 +1,38 @@
+rules:
+  - id: re.path-traversal.request-to-fs
+    message: A request-controlled value reaches a file-system or file-serving API without being constrained to a base directory.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.path-traversal
+      severity: high
+      cwe: CWE-22
+      remediable: false
+      confidence: medium
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.query
+          - pattern: $REQ.query.$P
+          - pattern: $REQ.params
+          - pattern: $REQ.params.$P
+          - pattern: $REQ.body
+          - pattern: $REQ.body.$P
+    pattern-sinks:
+      - pattern-either:
+          - pattern: fs.readFile($P, ...)
+          - pattern: fs.readFileSync($P, ...)
+          - pattern: fs.createReadStream($P, ...)
+          - pattern: fs.writeFile($P, ...)
+          - pattern: fs.writeFileSync($P, ...)
+          - pattern: fs.unlink($P, ...)
+          - pattern: fs.unlinkSync($P, ...)
+          - pattern: fs.promises.readFile($P, ...)
+          - pattern: $RES.sendFile($P, ...)
+          - pattern: $RES.download($P, ...)
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: path.basename(...)
+          - pattern: basename(...)
+          - pattern: Number(...)
+          - pattern: parseInt(...)

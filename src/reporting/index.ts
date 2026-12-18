@@ -4,3 +4,5 @@
  * Public API of the `reporting` module. Other modules must import from this file only.
  */
 export const MODULE_NAME = 'reporting' as const;
+
+export { SUMMARY_MARKER, renderComment, renderJobSummary, statusLine } from './render.ts';

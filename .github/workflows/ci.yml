@@ -41,12 +41,34 @@ jobs:
         run: npm run typecheck
       - name: Tests
         run: npm test
+      - name: Rule tests (Opengrep)
+        run: npm run test:rules
       - name: Dependency licenses
         run: npm run check:licenses
       - name: README guard (no activity log)
         run: npm run check:readme
       - name: dist/ is up to date
         run: npm run check:dist
+
+  integration:
+    name: Integration (real analyzers on fixture repositories)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/remediation-engine/tools
+          key: remediation-engine-tools-${{ runner.os }}-${{ hashFiles('tools/tools.lock.json') }}
+      - run: npm ci --ignore-scripts
+      - name: Integration tests
+        run: npm run test:integration
 
   action-smoke:
     name: Action no-op (${{ matrix.mode }})
@@ -55,7 +77,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [analyze, propose, verify-static, verify-dynamic, publish, cleanup]
+        # `analyze` and `publish` need a pull request context: covered by the integration tests.
+        mode: [propose, verify-static, verify-dynamic, cleanup]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

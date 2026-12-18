@@ -9,6 +9,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Detection end to end: Opengrep, OSV-Scanner and gitleaks adapters with pinned,
+  checksum-verified binaries; own JavaScript/TypeScript rule pack with rule tests; lockfile
+  delta analysis; delta against the base branch with stable fingerprints; configuration read
+  from the base commit (fail-closed); detection-only policy.
+- Reporting: a single sticky pull request comment, job summary and a schema-validated
+  `remediation-run.json` artifact; secrets are always redacted.
+- Reusable workflow with `analyze` and `publish` jobs and least-privilege permissions, with a
+  workflow security test, integration fixtures and an acceptance repository workflow.
 - Project bootstrap: TypeScript (strict) skeleton of the fifteen engine modules with
   enforced module boundaries, a no-op JavaScript action (`runs.using: node24`) that
   dispatches the six pipeline modes, and version 1 JSON schemas for the configuration and

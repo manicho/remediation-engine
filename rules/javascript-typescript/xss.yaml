@@ -1,0 +1,74 @@
+rules:
+  - id: re.xss.dom-sink
+    message: Untrusted-looking data is written to an HTML sink (innerHTML, outerHTML, document.write, insertAdjacentHTML). Escape it or use textContent.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.xss
+      severity: high
+      cwe: CWE-79
+      remediable: false
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+          - pattern: $EL.innerHTML += $X
+          - pattern: document.write($X)
+          - pattern: document.writeln($X)
+          - pattern: $EL.insertAdjacentHTML($POS, $X)
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.outerHTML = "..."
+      - pattern-not: $EL.innerHTML += "..."
+      - pattern-not: document.write("...")
+      - pattern-not: document.writeln("...")
+      - pattern-not: $EL.insertAdjacentHTML($POS, "...")
+      - pattern-not: $EL.innerHTML = ""
+  - id: re.xss.react-dangerously-set-inner-html
+    message: dangerouslySetInnerHTML receives a non-literal value. Sanitize it or render it as text.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.xss
+      severity: high
+      cwe: CWE-79
+      remediable: false
+      confidence: medium
+    patterns:
+      - pattern: |
+          <$TAG dangerouslySetInnerHTML={{__html: $X}} />
+      - pattern-not: |
+          <$TAG dangerouslySetInnerHTML={{__html: "..."}} />
+  - id: re.xss.express-reflected
+    message: Request data flows into an HTTP response body without escaping.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.xss
+      severity: high
+      cwe: CWE-79
+      remediable: false
+      confidence: medium
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.query
+          - pattern: $REQ.query.$P
+          - pattern: $REQ.params
+          - pattern: $REQ.params.$P
+          - pattern: $REQ.body
+          - pattern: $REQ.body.$P
+    pattern-sinks:
+      - pattern-either:
+          - pattern: $RES.send(...)
+          - pattern: $RES.write(...)
+          - pattern: $RES.end(...)
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: escapeHtml(...)
+          - pattern: escape(...)
+          - pattern: encodeURIComponent(...)
+          - pattern: sanitize(...)
+          - pattern: DOMPurify.sanitize(...)
+          - pattern: Number(...)
+          - pattern: parseInt(...)

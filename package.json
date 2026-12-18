@@ -23,12 +23,13 @@
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:emails": "node scripts/check-emails.mjs",
     "check:commits": "node scripts/check-commits.mjs",
-    "check:dist": "node scripts/check-dist.mjs"
+    "check:dist": "node scripts/check-dist.mjs",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:rules": "node scripts/test-rules.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.5",
-    "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-plugin-boundaries": "^7.4.5",
@@ -36,5 +37,9 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "yaml": "^2.9.1"
   }
 }

@@ -1,0 +1,6 @@
+version: 1
+paths:
+  exclude:
+    - rules/**
+    - test/**
+    - docs/**

@@ -1,0 +1,6 @@
+{
+  "name": "remediation-engine-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Acceptance fixture for Remediation Engine. Generated from test/e2e/ of the engine repository."
+}

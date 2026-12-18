@@ -36,4 +36,4 @@ El producto debe instalarse con el mínimo de pasos, ejecutar jobs separados por
 - Instalación en dos pasos obligatorios; el adoptante debe fijar la versión por SHA para máxima seguridad.
 - Dependencia de la disponibilidad de las releases upstream de las herramientas.
 - El bundle es parte del producto y debe revisarse y atestarse como tal.
-- 🔍 Pendiente (M1, riesgo R-14): resolver cómo el reusable workflow referencia la action en el mismo SHA de la release.
+- Riesgo R-14 resuelto en M1 con `job.workflow_repository` / `job.workflow_sha`; ver [ADR-015](ADR-015-concreciones-de-m1-deteccion.md).

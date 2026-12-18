@@ -1,0 +1,17 @@
+name: Remediation Engine
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: remediation-engine-pr-${{ github.event.pull_request.number }}-${{ github.event.action == 'closed' && 'cleanup' || 'run' }}
+  cancel-in-progress: true
+
+jobs:
+  remediation-engine:
+    uses: manicho/remediation-engine/.github/workflows/remediation.yml@__ENGINE_REF__
