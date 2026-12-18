@@ -121,7 +121,7 @@ async function waitForRun(headSha, repo = REPO, timeoutMs = 20 * 60_000) {
 function runFacts(run) {
   const jobs = api(`repos/${REPO}/actions/runs/${run.id}/jobs?per_page=50`).jobs;
   const perJob = jobs
-    .filter((j) => j.started_at && j.completed_at)
+    .filter((j) => j.started_at && j.completed_at && j.conclusion !== 'skipped')
     .map((j) => ({
       name: j.name,
       conclusion: j.conclusion,
@@ -155,30 +155,59 @@ function downloadRecord(run) {
   return { record: read('remediation-run.json'), analysis: read('analysis.json') };
 }
 
+/** Creates a fork of the acceptance repository owned by another account or organization (S6). */
+async function createFork(owner) {
+  const name = `${REPO.split('/')[1]}-fork-${Date.now().toString(36)}`;
+  gh([
+    'api',
+    '--method',
+    'POST',
+    `repos/${REPO}/forks`,
+    '-f',
+    `organization=${owner}`,
+    '-f',
+    `name=${name}`,
+    '-F',
+    'default_branch_only=true',
+  ]);
+  for (let i = 0; i < 30; i++) {
+    if (gh(['api', `repos/${owner}/${name}/branches/main`], { allowFailure: true }))
+      return `${owner}/${name}`;
+    await sleep(5000);
+  }
+  throw new Error('The fork did not become ready in time');
+}
+
 async function runScenario(id, def, identity, token) {
   const stamp = Date.now().toString(36);
   const main = api(`repos/${REPO}`).default_branch;
   const mainSha = api(`repos/${REPO}/git/ref/heads/${main}`).object.sha;
-  const created = { branches: [], pr: null };
+  const created = { branches: [], pr: null, fork: null };
   let base = main;
-  const mkBranch = (name, sha) => {
-    apiWithBody('POST', `repos/${REPO}/git/refs`, { ref: `refs/heads/${name}`, sha });
-    created.branches.push(name);
+  const mkBranch = (repo, name, sha) => {
+    apiWithBody('POST', `repos/${repo}/git/refs`, { ref: `refs/heads/${name}`, sha });
+    if (repo === REPO) created.branches.push(name);
   };
   if (def.baseFiles) {
     base = `e2e/${id.toLowerCase()}-base-${stamp}`;
-    mkBranch(base, mainSha);
+    mkBranch(REPO, base, mainSha);
     for (const [p, c] of Object.entries(def.baseFiles))
       upsertFile(REPO, base, p, c, `test(e2e): ${id} base configuration`, identity);
   }
   const head = `e2e/${id.toLowerCase()}-${stamp}`;
-  mkBranch(head, api(`repos/${REPO}/git/ref/heads/${base}`).object.sha);
+  // A fork scenario pushes its branch to the fork and opens the pull request across repositories.
+  const headRepo = def.fork ? (created.fork = await createFork(process.env.E2E_FORK_OWNER)) : REPO;
+  mkBranch(
+    headRepo,
+    head,
+    api(`repos/${headRepo}/git/ref/heads/${def.fork ? main : base}`).object.sha,
+  );
   for (const [p, c] of Object.entries(def.files))
-    upsertFile(REPO, head, p, c, `test(e2e): ${id} ${def.title}`, identity);
+    upsertFile(headRepo, head, p, c, `test(e2e): ${id} ${def.title}`, identity);
 
   const pr = apiWithBody('POST', `repos/${REPO}/pulls`, {
     title: `test(e2e): scenario ${id} - ${def.title}`,
-    head,
+    head: def.fork ? `${headRepo.split('/')[0]}:${head}` : head,
     base,
     body: `Automated acceptance scenario ${id}.`,
   });
@@ -189,7 +218,7 @@ async function runScenario(id, def, identity, token) {
     });
     // The `opened` event carried no label yet: a new commit triggers a run that sees it.
     upsertFile(
-      REPO,
+      headRepo,
       head,
       'src/touch.txt',
       `${stamp}\n`,
@@ -197,7 +226,7 @@ async function runScenario(id, def, identity, token) {
       identity,
     );
   }
-  const headSha = api(`repos/${REPO}/git/ref/heads/${head}`).object.sha;
+  const headSha = api(`repos/${headRepo}/git/ref/heads/${head}`).object.sha;
   log(`${id}: PR #${pr.number} head ${headSha.slice(0, 7)}; waiting for the workflow...`);
   const run = await waitForRun(headSha);
   const facts = runFacts(run);
@@ -235,6 +264,15 @@ async function runScenario(id, def, identity, token) {
       gh(['api', '--method', 'DELETE', `repos/${REPO}/git/refs/heads/${b}`], {
         allowFailure: true,
       });
+    if (created.fork) {
+      const deleted = gh(['api', '--method', 'DELETE', `repos/${created.fork}`], {
+        allowFailure: true,
+      });
+      if (deleted === null)
+        log(
+          `Could not delete the fork ${created.fork} (needs the delete_repo scope); delete it manually.`,
+        );
+    }
   }
   return {
     id,

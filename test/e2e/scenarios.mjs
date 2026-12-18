@@ -85,11 +85,11 @@ export function buildScenarios() {
         title: 'PR labelled remediation-engine:skip',
         label: SKIP_LABEL,
         files: { 'src/view.js': view },
-        check: ({ comments, record, summaryText }) => [
+        check: ({ comments, record }) => [
           ...must(comments.length === 0, 'no comment is posted'),
           ...must(record?.mode === 'SKIP' && record.modeReason === 'SKIP_LABEL', 'SKIP_LABEL'),
           ...must(record?.findings.new.length === 0, 'nothing analyzed'),
-          ...must(summaryText?.includes('Skipped') ?? true, 'summary says it was skipped'),
+          ...must(record?.publication.status === 'skipped', 'publication is recorded as skipped'),
         ],
       },
       S6: {

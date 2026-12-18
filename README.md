@@ -7,9 +7,9 @@
 ![Status: pre-release](https://img.shields.io/badge/status-pre--release-orange.svg)
 
 > [!WARNING]
-> **Pre-release.** The repository currently contains the project skeleton only: the action
-> dispatches its pipeline modes as no-ops, and detection and remediation are not implemented
-> yet. Do not install it on real repositories. The design and roadmap live in
+> **Pre-release.** Detection, delta computation and reporting work end to end. Automatic
+> remediation (the second pull request) is not implemented yet. Do not rely on it for
+> production repositories. The design and roadmap live in
 > [`docs/MVP-IMPLEMENTATION.md`](docs/MVP-IMPLEMENTATION.md) (Spanish).
 
 Remediation Engine runs on the pull requests of a JavaScript/TypeScript (npm) project. It finds
@@ -44,7 +44,10 @@ verified fixes and a traceable report. It never merges anything: a person always
 | Path traversal                     |    Yes    | No (report only)                                           |
 | Exposed secrets                    |    Yes    | Never; values are masked and rotation is recommended       |
 
-Pull requests from forks and from dependency-update bots receive detection and a report only.
+Today the engine detects, computes the delta against the base branch and reports: a single
+sticky pull request comment, the job summary and a schema-validated `remediation-run.json`
+artifact. Remediation columns describe the target scope. Pull requests from forks and from
+dependency-update bots receive detection and a report only (forks: job summary only).
 
 ## How it works
 
@@ -59,14 +62,12 @@ modes, split into jobs by trust level:
 | `verify-dynamic` | Install, build, typecheck and test the patched code |   **Yes**    | None                   |
 | `publish`        | Create the remediation branch, PR and report        |      No      | Write token only       |
 
-The job that executes pull-request code never holds secrets or write permissions.
+The job that executes pull-request code never holds secrets or write permissions. Only
+`analyze` and `publish` are active in this pre-release; the other jobs are planned.
 
-## Planned usage
+## Usage
 
-> Not functional yet; shown to illustrate the intended installation.
-
-Add a workflow to the repository you want to protect and enable
-_Settings → Actions → General → Allow GitHub Actions to create and approve pull requests_:
+Add a workflow to the repository you want to analyze:
 
 ```yaml
 # .github/workflows/remediation-engine.yml
@@ -80,8 +81,6 @@ permissions:
 jobs:
   remediation-engine:
     uses: manicho/remediation-engine/.github/workflows/remediation.yml@<release-sha>
-    secrets:
-      anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }} # optional: enables SQL injection fixes
 ```
 
 Behavior is tuned with an optional `.github/remediation-engine.yml`, always read from the
