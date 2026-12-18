@@ -1,0 +1,90 @@
+rules:
+  - id: re.sqli.pg.template-literal
+    message: SQL query built with a template literal and passed to a pg connection. Use a parameterized query.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.sqli
+      severity: high
+      cwe: CWE-89
+      remediable: true
+      patternId: sqli.pg.template-literal
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import $X from 'pg';
+              ...
+          - pattern-inside: |
+              import * as $X from 'pg';
+              ...
+          - pattern-inside: |
+              import {...} from 'pg';
+              ...
+          - pattern-inside: |
+              import $X from 'pg/promise';
+              ...
+          - pattern-inside: |
+              import * as $X from 'pg/promise';
+              ...
+          - pattern-inside: |
+              import {...} from 'pg/promise';
+              ...
+          - pattern-inside: |
+              $X = require('pg');
+              ...
+          - pattern-inside: |
+              $X = require('pg').$Y;
+              ...
+          - pattern-inside: |
+              $X = require('pg/promise');
+              ...
+      - pattern-either:
+          - pattern: $C.query(`...${$X}...`, ...)
+  - id: re.sqli.pg.string-concat
+    message: SQL query built by string concatenation and passed to a pg connection. Use a parameterized query.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.sqli
+      severity: high
+      cwe: CWE-89
+      remediable: true
+      patternId: sqli.pg.string-concat
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import $X from 'pg';
+              ...
+          - pattern-inside: |
+              import * as $X from 'pg';
+              ...
+          - pattern-inside: |
+              import {...} from 'pg';
+              ...
+          - pattern-inside: |
+              import $X from 'pg/promise';
+              ...
+          - pattern-inside: |
+              import * as $X from 'pg/promise';
+              ...
+          - pattern-inside: |
+              import {...} from 'pg/promise';
+              ...
+          - pattern-inside: |
+              $X = require('pg');
+              ...
+          - pattern-inside: |
+              $X = require('pg').$Y;
+              ...
+          - pattern-inside: |
+              $X = require('pg/promise');
+              ...
+      - pattern-either:
+          - pattern: $C.query("..." + $X, ...)
+          - pattern: $C.query($X + "...", ...)
+          - pattern: $C.query("..." + $X + "...", ...)
+          - pattern: $C.query(... + $X + "...", ...)
+          - pattern: $C.query("..." + ... + $X, ...)
+      - pattern-not: $C.query("..." + "...", ...)

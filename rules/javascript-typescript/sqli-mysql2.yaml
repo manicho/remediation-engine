@@ -1,0 +1,97 @@
+rules:
+  - id: re.sqli.mysql2.template-literal
+    message: SQL query built with a template literal and passed to a mysql2 connection. Use a parameterized query.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.sqli
+      severity: high
+      cwe: CWE-89
+      remediable: true
+      patternId: sqli.mysql2.template-literal
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import $X from 'mysql2';
+              ...
+          - pattern-inside: |
+              import * as $X from 'mysql2';
+              ...
+          - pattern-inside: |
+              import {...} from 'mysql2';
+              ...
+          - pattern-inside: |
+              import $X from 'mysql2/promise';
+              ...
+          - pattern-inside: |
+              import * as $X from 'mysql2/promise';
+              ...
+          - pattern-inside: |
+              import {...} from 'mysql2/promise';
+              ...
+          - pattern-inside: |
+              $X = require('mysql2');
+              ...
+          - pattern-inside: |
+              $X = require('mysql2').$Y;
+              ...
+          - pattern-inside: |
+              $X = require('mysql2/promise');
+              ...
+      - pattern-either:
+          - pattern: $C.query(`...${$X}...`, ...)
+          - pattern: $C.execute(`...${$X}...`, ...)
+  - id: re.sqli.mysql2.string-concat
+    message: SQL query built by string concatenation and passed to a mysql2 connection. Use a parameterized query.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      category: security.sqli
+      severity: high
+      cwe: CWE-89
+      remediable: true
+      patternId: sqli.mysql2.string-concat
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import $X from 'mysql2';
+              ...
+          - pattern-inside: |
+              import * as $X from 'mysql2';
+              ...
+          - pattern-inside: |
+              import {...} from 'mysql2';
+              ...
+          - pattern-inside: |
+              import $X from 'mysql2/promise';
+              ...
+          - pattern-inside: |
+              import * as $X from 'mysql2/promise';
+              ...
+          - pattern-inside: |
+              import {...} from 'mysql2/promise';
+              ...
+          - pattern-inside: |
+              $X = require('mysql2');
+              ...
+          - pattern-inside: |
+              $X = require('mysql2').$Y;
+              ...
+          - pattern-inside: |
+              $X = require('mysql2/promise');
+              ...
+      - pattern-either:
+          - pattern: $C.query("..." + $X, ...)
+          - pattern: $C.execute("..." + $X, ...)
+          - pattern: $C.query($X + "...", ...)
+          - pattern: $C.execute($X + "...", ...)
+          - pattern: $C.query("..." + $X + "...", ...)
+          - pattern: $C.execute("..." + $X + "...", ...)
+          - pattern: $C.query(... + $X + "...", ...)
+          - pattern: $C.execute(... + $X + "...", ...)
+          - pattern: $C.query("..." + ... + $X, ...)
+          - pattern: $C.execute("..." + ... + $X, ...)
+      - pattern-not: $C.query("..." + "...", ...)
+      - pattern-not: $C.execute("..." + "...", ...)

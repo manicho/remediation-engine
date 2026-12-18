@@ -1,0 +1,49 @@
+{
+  "opengrep": {
+    "version": "2.2.0",
+    "assets": {
+      "linux-x64": {
+        "url": "https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86",
+        "sha256": "c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74",
+        "kind": "binary"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_osx_arm64",
+        "sha256": "d7883ca87e3f6370cf3c86719ac478c688bbc91a6a959b52ed513b4e55f26618",
+        "kind": "binary"
+      }
+    }
+  },
+  "osv-scanner": {
+    "version": "2.8.0",
+    "assets": {
+      "linux-x64": {
+        "url": "https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64",
+        "sha256": "8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494",
+        "kind": "binary"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_darwin_arm64",
+        "sha256": "43dae2cfd45e3ccddeef50218a098a89b35e6f72aad500b94095cea58fad3ee8",
+        "kind": "binary"
+      }
+    }
+  },
+  "gitleaks": {
+    "version": "8.30.1",
+    "assets": {
+      "linux-x64": {
+        "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+        "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+        "kind": "tar.gz",
+        "binaryPath": "gitleaks"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz",
+        "sha256": "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5",
+        "kind": "tar.gz",
+        "binaryPath": "gitleaks"
+      }
+    }
+  }
+}
