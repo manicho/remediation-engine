@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manicho/remediation-engine/schemas/candidates.v1.schema.json",
+  "title": "Artifact produced by the verify-static job",
+  "type": "object",
+  "required": ["schemaVersion", "candidates"],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "candidates": { "type": "array", "items": { "type": "object" } }
+  }
+}

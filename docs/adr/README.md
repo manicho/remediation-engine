@@ -1,0 +1,22 @@
+# Architecture Decision Records
+
+Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge contexto, alternativas, decisión y consecuencias; las decisiones `Dn` provienen de la sección 30 de [`../MVP-IMPLEMENTATION.md`](../MVP-IMPLEMENTATION.md).
+
+| ADR | Título | Decisiones |
+|---|---|---|
+| [ADR-001](ADR-001-modelo-operativo-action-first.md) | Modelo operativo Action-first | D1 (D2–D4) |
+| [ADR-002](ADR-002-separacion-de-jobs-por-nivel-de-confianza.md) | Separación de jobs por nivel de confianza | D1, D11 |
+| [ADR-003](ADR-003-analizadores-reglas-propias-y-licencias.md) | Analizadores, reglas propias y licencias | D6 |
+| [ADR-004](ADR-004-remediacion-determinista-vs-agente.md) | Remediación determinista frente a agente | D5, D7, D8 |
+| [ADR-005](ADR-005-contrato-agent-provider-acotado.md) | Contrato Agent Provider acotado sin herramientas | D9 |
+| [ADR-006](ADR-006-proveedor-inicial-y-modelo-por-defecto.md) | Proveedor inicial y modelo por defecto | D10 |
+| [ADR-007](ADR-007-estrategia-de-verificacion.md) | Estrategia de verificación | D11 |
+| [ADR-008](ADR-008-ciclo-de-vida-segundo-pr-e-identidad.md) | Ciclo de vida del segundo PR e identidad de publicación | D12, D13, D14 |
+| [ADR-009](ADR-009-persistencia-nativa-de-github.md) | Persistencia nativa de GitHub y minimización de datos | D15 |
+| [ADR-010](ADR-010-configuracion-desde-la-base-y-limites-duros.md) | Configuración desde la base y límites duros | D16 |
+| [ADR-011](ADR-011-lenguaje-de-implementacion.md) | Lenguaje de implementación | D17 |
+| [ADR-012](ADR-012-distribucion-como-reusable-workflow.md) | Distribución como reusable workflow | D18 |
+| [ADR-013](ADR-013-licencia-y-politica-de-contribucion.md) | Licencia y política de contribución | D19 |
+| [ADR-014](ADR-014-idiomas-y-modo-de-implementacion.md) | Idiomas de documentación y modo de implementación | D21, D22 |
+
+Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.

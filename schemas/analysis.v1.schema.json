@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manicho/remediation-engine/schemas/analysis.v1.schema.json",
+  "title": "Artifact produced by the analyze job",
+  "type": "object",
+  "required": ["schemaVersion", "mode"],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "mode": {
+      "enum": ["SKIP", "DETECT_ONLY", "FULL"]
+    }
+  }
+}
