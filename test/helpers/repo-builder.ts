@@ -89,6 +89,23 @@ function writeFiles(dir: string, files: Record<string, string>): void {
   }
 }
 
+/** Shannon entropy in bits per character. */
+function entropy(value: string): number {
+  const counts = new Map<string, number>();
+  for (const ch of value) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  let h = 0;
+  for (const n of counts.values()) h -= (n / value.length) * Math.log2(n / value.length);
+  return h;
+}
+
+/** gitleaks generic rules ignore low-entropy values, so retry until the token is detectable. */
+function highEntropyToken(): string {
+  for (;;) {
+    const candidate = randomBytes(24).toString('base64url');
+    if (entropy(candidate) >= 4.5) return candidate;
+  }
+}
+
 /** Replaces `__TOKEN__` in `*.tpl` files and renames them (a random high-entropy value). */
 function materializeTemplates(dir: string, token: string): void {
   const walk = (d: string): void => {
@@ -109,7 +126,7 @@ export function buildRepo(fixture: string, options: BuildOptions = {}): BuiltRep
   const root = mkdtempSync(join(tmpdir(), `re-${fixture}-`));
   const dir = join(root, 'repo');
   mkdirSync(dir);
-  const token = randomBytes(24).toString('base64url');
+  const token = highEntropyToken();
 
   git(dir, 'init', '-q', '-b', 'main');
   cpSync(join(FIXTURES, fixture, 'base'), dir, { recursive: true });
