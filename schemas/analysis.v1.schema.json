@@ -3,13 +3,45 @@
   "$id": "https://github.com/manicho/remediation-engine/schemas/analysis.v1.schema.json",
   "title": "Artifact produced by the analyze job",
   "type": "object",
-  "required": ["schemaVersion", "mode"],
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "engine",
+    "run",
+    "repository",
+    "pullRequest",
+    "mode",
+    "config",
+    "analyzers",
+    "findings",
+    "decisions",
+    "errors"
+  ],
   "properties": {
-    "schemaVersion": {
-      "const": "1.0.0"
+    "schemaVersion": { "const": "1.0.0" },
+    "engine": { "$ref": "common.v1.schema.json#/$defs/engineInfo" },
+    "run": { "$ref": "common.v1.schema.json#/$defs/runInfo" },
+    "repository": { "type": "string", "pattern": "^[^/]+/[^/]+$" },
+    "pullRequest": { "$ref": "common.v1.schema.json#/$defs/pullRequest" },
+    "mode": { "$ref": "common.v1.schema.json#/$defs/mode" },
+    "modeReason": { "$ref": "common.v1.schema.json#/$defs/modeReason" },
+    "config": { "$ref": "common.v1.schema.json#/$defs/configRecord" },
+    "analyzers": {
+      "type": "array",
+      "items": { "$ref": "common.v1.schema.json#/$defs/analyzerRun" }
     },
-    "mode": {
-      "enum": ["SKIP", "DETECT_ONLY", "FULL"]
-    }
+    "findings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["new", "preexistingSummary"],
+      "properties": {
+        "new": { "type": "array", "items": { "$ref": "common.v1.schema.json#/$defs/finding" } },
+        "preexistingSummary": { "$ref": "common.v1.schema.json#/$defs/preexistingSummary" }
+      }
+    },
+    "decisions": { "type": "array", "items": { "$ref": "common.v1.schema.json#/$defs/decision" } },
+    "hasCandidates": { "type": "boolean" },
+    "hasSqliCandidates": { "type": "boolean" },
+    "errors": { "type": "array", "items": { "$ref": "common.v1.schema.json#/$defs/runError" } }
   }
 }

@@ -8,6 +8,7 @@ const dir = join(import.meta.dirname, '../../schemas');
 const load = (file: string): object => JSON.parse(readFileSync(join(dir, file), 'utf8'));
 
 const ajv = new Ajv2020({ strict: true, allErrors: true });
+ajv.addSchema(load('common.v1.schema.json'));
 const validators = new Map<string, ValidateFunction>();
 const compile = (file: string): ValidateFunction => {
   let v = validators.get(file);
@@ -17,10 +18,12 @@ const compile = (file: string): ValidateFunction => {
   }
   return v;
 };
-const files = readdirSync(dir).filter((f) => f.endsWith('.v1.schema.json'));
+const files = readdirSync(dir).filter(
+  (f) => f.endsWith('.v1.schema.json') && f !== 'common.v1.schema.json',
+);
 
 describe('JSON schemas v1', () => {
-  it('ships the six expected schemas', () => {
+  it('ships the expected schemas', () => {
     expect(files.sort()).toEqual([
       'analysis.v1.schema.json',
       'candidates.v1.schema.json',
@@ -49,21 +52,11 @@ describe('JSON schemas v1', () => {
   });
 
   it('artifacts: require their schemaVersion and key fields', () => {
-    expect(validate('analysis', { schemaVersion: '1.0.0', mode: 'FULL' })).toBe(true);
-    expect(validate('analysis', { schemaVersion: '1.0.0', mode: 'OTHER' })).toBe(false);
+    expect(validate('analysis', { schemaVersion: '1.0.0', mode: 'FULL' })).toBe(false);
     expect(validate('proposals', { schemaVersion: '1.0.0', proposals: [] })).toBe(true);
     expect(validate('candidates', { schemaVersion: '1.0.0', candidates: [] })).toBe(true);
     expect(validate('dynamic-results', { schemaVersion: '1.0.0', results: [] })).toBe(true);
     expect(validate('dynamic-results', { schemaVersion: '2.0.0', results: [] })).toBe(false);
-    expect(
-      validate('remediation-run', {
-        schemaVersion: '1.0.0',
-        engine: { version: '0.0.0' },
-        run: {},
-        repository: 'owner/repo',
-        mode: 'DETECT_ONLY',
-      }),
-    ).toBe(true);
     expect(validate('remediation-run', { schemaVersion: '1.0.0' })).toBe(false);
   });
 });

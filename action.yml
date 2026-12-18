@@ -6,6 +6,12 @@ inputs:
     description: >-
       Stage of the pipeline to run: analyze, propose, verify-static, verify-dynamic, publish or cleanup.
     required: true
+  target-dir:
+    description: Directory containing the checkout of the pull request head (default is the workspace).
+    required: false
+  artifact-dir:
+    description: Directory used to hand artifacts over between jobs.
+    required: false
 runs:
   using: node24
   main: dist/index.js

@@ -1,0 +1,173 @@
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const FIXTURES = join(import.meta.dirname, '../fixtures/repos');
+const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@users.noreply.github.com',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@users.noreply.github.com',
+};
+
+export interface BuiltRepo {
+  readonly dir: string;
+  readonly baseSha: string;
+  readonly headSha: string;
+  /** Random secret written into `*.tpl` files, so no secret is ever committed to this project. */
+  readonly token: string;
+  readonly artifactDir: string;
+  /** Environment the Actions runner would give `analyze`/`publish`. */
+  env(extra?: Record<string, string>): NodeJS.ProcessEnv;
+}
+
+export interface BuildOptions {
+  readonly baseFiles?: Record<string, string>;
+  readonly headFiles?: Record<string, string>;
+  readonly pullRequest?: Partial<{
+    draft: boolean;
+    labels: string[];
+    author: string;
+    headRepository: string;
+    headRef: string;
+  }>;
+}
+
+export function lockWith(packages: Record<string, string>): {
+  'package.json': string;
+  'package-lock.json': string;
+} {
+  const lockPackages: Record<string, unknown> = {
+    '': { name: 'fixture', version: '1.0.0', dependencies: packages },
+  };
+  for (const [name, version] of Object.entries(packages)) {
+    lockPackages[`node_modules/${name}`] = {
+      version,
+      resolved: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`,
+    };
+  }
+  return {
+    'package.json': JSON.stringify(
+      { name: 'fixture', version: '1.0.0', private: true, dependencies: packages },
+      null,
+      2,
+    ),
+    'package-lock.json': JSON.stringify(
+      {
+        name: 'fixture',
+        version: '1.0.0',
+        lockfileVersion: 3,
+        requires: true,
+        packages: lockPackages,
+      },
+      null,
+      2,
+    ),
+  };
+}
+
+function git(dir: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd: dir, env: GIT_ENV, encoding: 'utf8' }).trim();
+}
+
+function writeFiles(dir: string, files: Record<string, string>): void {
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
+}
+
+/** Replaces `__TOKEN__` in `*.tpl` files and renames them (a random high-entropy value). */
+function materializeTemplates(dir: string, token: string): void {
+  const walk = (d: string): void => {
+    for (const entry of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else if (entry.name.endsWith('.tpl')) {
+        writeFileSync(p, readFileSync(p, 'utf8').replaceAll('__TOKEN__', token));
+        renameSync(p, p.slice(0, -4));
+      }
+    }
+  };
+  walk(dir);
+}
+
+/** Builds a git repository with a `main` commit (base) and a `feature` commit (pull request head). */
+export function buildRepo(fixture: string, options: BuildOptions = {}): BuiltRepo {
+  const root = mkdtempSync(join(tmpdir(), `re-${fixture}-`));
+  const dir = join(root, 'repo');
+  mkdirSync(dir);
+  const token = randomBytes(24).toString('base64url');
+
+  git(dir, 'init', '-q', '-b', 'main');
+  cpSync(join(FIXTURES, fixture, 'base'), dir, { recursive: true });
+  writeFiles(dir, options.baseFiles ?? {});
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'base');
+  const baseSha = git(dir, 'rev-parse', 'HEAD');
+
+  git(dir, 'checkout', '-q', '-b', options.pullRequest?.headRef ?? 'feature');
+  if (existsSync(join(FIXTURES, fixture, 'head'))) {
+    cpSync(join(FIXTURES, fixture, 'head'), dir, { recursive: true });
+  }
+  writeFiles(dir, options.headFiles ?? {});
+  materializeTemplates(dir, token);
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'feature');
+  const headSha = git(dir, 'rev-parse', 'HEAD');
+
+  const pr = options.pullRequest ?? {};
+  const event = {
+    pull_request: {
+      number: 7,
+      draft: pr.draft ?? false,
+      user: { login: pr.author ?? 'alice' },
+      labels: (pr.labels ?? []).map((name) => ({ name })),
+      head: {
+        sha: headSha,
+        ref: pr.headRef ?? 'feature',
+        repo: { full_name: pr.headRepository ?? 'o/r' },
+      },
+      base: { sha: baseSha, ref: 'main' },
+    },
+  };
+  const eventPath = join(root, 'event.json');
+  writeFileSync(eventPath, JSON.stringify(event));
+  const artifactDir = join(root, 'artifacts');
+  const summaryPath = join(root, 'summary.md');
+  writeFileSync(summaryPath, '');
+
+  return {
+    dir,
+    baseSha,
+    headSha,
+    token,
+    artifactDir,
+    env: (extra = {}) => ({
+      PATH: process.env['PATH'] ?? '',
+      HOME: process.env['HOME'] ?? '',
+      INPUT_MODE: 'analyze',
+      'INPUT_TARGET-DIR': dir,
+      'INPUT_ARTIFACT-DIR': artifactDir,
+      GITHUB_REPOSITORY: 'o/r',
+      GITHUB_EVENT_PATH: eventPath,
+      GITHUB_RUN_ID: '1',
+      GITHUB_STEP_SUMMARY: summaryPath,
+      GITHUB_OUTPUT: join(root, 'output.txt'),
+      RUNNER_TEMP: root,
+      ...extra,
+    }),
+  };
+}

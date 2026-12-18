@@ -9,5 +9,9 @@ await build({
   target: 'node24',
   format: 'esm',
   legalComments: 'none',
+  // CommonJS dependencies (ajv, yaml) call require() for Node builtins inside an ESM bundle.
+  banner: {
+    js: "import { createRequire as __createRequire } from 'node:module';\nconst require = __createRequire(import.meta.url);",
+  },
   logLevel: 'info',
 });

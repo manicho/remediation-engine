@@ -1,0 +1,132 @@
+{
+ "version": "2.1.0",
+ "runs": [
+  {
+   "invocations": [
+    {
+     "executionSuccessful": true,
+     "toolExecutionNotifications": []
+    }
+   ],
+   "results": [
+    {
+     "fingerprints": {
+      "matchBasedId/v1": "18ccac87a52a94dc785acb441d6112e163b9b072c7f603e16d81d63ab58757aa944679f9173f4fa703b72402d543455bea9e2e97afaec226820e6284e4cfc004_0"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "src/new.js",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "endColumn": 39,
+         "endLine": 2,
+         "snippet": {
+          "text": "  el.innerHTML = '<b>' + name + '</b>';"
+         },
+         "startColumn": 3,
+         "startLine": 2
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Untrusted-looking data is written to an HTML sink (innerHTML, outerHTML, document.write, insertAdjacentHTML). Escape it or use textContent."
+     },
+     "properties": {},
+     "ruleId": "home.runner.work.rules.javascript-typescript.re.xss.dom-sink"
+    },
+    {
+     "fingerprints": {
+      "matchBasedId/v1": "2dc8bb4b6c5d12cfb1a03946fdaf5e4eb140be94f5c485ef658884d0a4e58e6585e5c268783124b4d174b17f920427e125070e244d1b9d33c80b1fa705c863bc_0"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "src/old.js",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "endColumn": 69,
+         "endLine": 3,
+         "snippet": {
+          "text": "exports.old = (id) => pool.query('SELECT * FROM t WHERE id = ' + id);"
+         },
+         "startColumn": 23,
+         "startLine": 3
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "SQL query built by string concatenation and passed to a pg connection. Use a parameterized query."
+     },
+     "properties": {},
+     "ruleId": "home.runner.work.rules.javascript-typescript.re.sqli.pg.string-concat"
+    }
+   ],
+   "tool": {
+    "driver": {
+     "name": "Opengrep",
+     "rules": [
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "SQL query built by string concatenation and passed to a pg connection. Use a parameterized query."
+       },
+       "help": {
+        "markdown": "SQL query built by string concatenation and passed to a pg connection. Use a parameterized query.",
+        "text": "SQL query built by string concatenation and passed to a pg connection. Use a parameterized query."
+       },
+       "id": "home.runner.work.rules.javascript-typescript.re.sqli.pg.string-concat",
+       "name": "home.runner.work.rules.javascript-typescript.re.sqli.pg.string-concat",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "medium CONFIDENCE",
+         "security"
+        ]
+       },
+       "shortDescription": {
+        "text": "Opengrep Finding: home.runner.work.rules.javascript-typescript.re.sqli.pg.string-concat"
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "Untrusted-looking data is written to an HTML sink (innerHTML, outerHTML, document.write, insertAdjacentHTML). Escape it or use textContent."
+       },
+       "help": {
+        "markdown": "Untrusted-looking data is written to an HTML sink (innerHTML, outerHTML, document.write, insertAdjacentHTML). Escape it or use textContent.",
+        "text": "Untrusted-looking data is written to an HTML sink (innerHTML, outerHTML, document.write, insertAdjacentHTML). Escape it or use textContent."
+       },
+       "id": "home.runner.work.rules.javascript-typescript.re.xss.dom-sink",
+       "name": "home.runner.work.rules.javascript-typescript.re.xss.dom-sink",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-79",
+         "medium CONFIDENCE",
+         "security"
+        ]
+       },
+       "shortDescription": {
+        "text": "Opengrep Finding: home.runner.work.rules.javascript-typescript.re.xss.dom-sink"
+       }
+      }
+     ],
+     "semanticVersion": "2.2.0"
+    }
+   }
+  }
+ ],
+ "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json"
+}

@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manicho/remediation-engine/schemas/common.v1.schema.json",
+  "title": "Definitions shared by the artifact schemas",
+  "$defs": {
+    "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "mode": { "enum": ["SKIP", "DETECT_ONLY", "FULL"] },
+    "modeReason": {
+      "enum": [
+        "SKIP_DRAFT",
+        "SKIP_LABEL",
+        "SKIP_REMEDIATION_BRANCH",
+        "DETECT_ONLY_FORK",
+        "DETECT_ONLY_DEPENDENCY_BOT",
+        "DETECT_ONLY_CONFIG_INVALID"
+      ]
+    },
+    "category": {
+      "enum": [
+        "security.dependency.vulnerable",
+        "security.sqli",
+        "security.xss",
+        "security.command-injection",
+        "security.path-traversal",
+        "security.secret"
+      ]
+    },
+    "severity": { "enum": ["critical", "high", "medium", "low", "info"] },
+    "analyzerId": { "enum": ["opengrep", "osv-scanner", "gitleaks", "lockfile-delta"] },
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha", "role"],
+      "properties": {
+        "sha": { "$ref": "#/$defs/sha" },
+        "role": { "enum": ["merge-base", "head", "patched"] }
+      }
+    },
+    "advisory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "aliases", "fixedVersions"],
+      "properties": {
+        "id": { "type": "string" },
+        "aliases": { "type": "array", "items": { "type": "string" } },
+        "url": { "type": "string" },
+        "fixedVersions": { "type": "array", "items": { "type": "string" } },
+        "severity": { "$ref": "#/$defs/severity" }
+      }
+    },
+    "codeLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["filePath", "startLine", "endLine"],
+      "properties": {
+        "filePath": { "type": "string", "minLength": 1 },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "startColumn": { "type": "integer", "minimum": 0 },
+        "endColumn": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "dependencyLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lockfilePath", "packageName", "version", "direct"],
+      "properties": {
+        "lockfilePath": { "type": "string", "minLength": 1 },
+        "packageName": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "direct": { "type": "boolean" },
+        "dependencyPath": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "category",
+        "severity",
+        "source",
+        "location",
+        "title",
+        "message",
+        "evidence",
+        "remediable",
+        "deltaStatus",
+        "revision"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "category": { "$ref": "#/$defs/category" },
+        "severity": { "$ref": "#/$defs/severity" },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["analyzerId", "ruleId", "toolVersion"],
+          "properties": {
+            "analyzerId": { "$ref": "#/$defs/analyzerId" },
+            "ruleId": { "type": "string" },
+            "toolVersion": { "type": "string" }
+          }
+        },
+        "location": {
+          "oneOf": [{ "$ref": "#/$defs/codeLocation" }, { "$ref": "#/$defs/dependencyLocation" }]
+        },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["redacted"],
+          "properties": {
+            "snippet": { "type": "string", "maxLength": 2000 },
+            "advisories": { "type": "array", "items": { "$ref": "#/$defs/advisory" } },
+            "sarifRef": { "type": "string" },
+            "redacted": { "type": "boolean" }
+          }
+        },
+        "remediable": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "patternId": {
+                  "enum": [
+                    "sqli.pg.template-literal",
+                    "sqli.pg.string-concat",
+                    "sqli.mysql2.template-literal",
+                    "sqli.mysql2.string-concat"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "deltaStatus": { "enum": ["new", "preexisting"] },
+        "revision": { "$ref": "#/$defs/revision" }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["findingId", "action", "code", "detail"],
+      "properties": {
+        "findingId": { "type": "string" },
+        "action": { "const": "abstain" },
+        "code": {
+          "enum": [
+            "DETECT_ONLY_FORK",
+            "DETECT_ONLY_DEPENDENCY_BOT",
+            "DETECT_ONLY_CONFIG_INVALID",
+            "DETECT_ONLY_CATEGORY"
+          ]
+        },
+        "detail": { "type": "string" }
+      }
+    },
+    "analyzerRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "status", "durationMs"],
+      "properties": {
+        "id": { "$ref": "#/$defs/analyzerId" },
+        "version": { "type": "string" },
+        "status": { "enum": ["completed", "failed", "timed_out", "skipped"] },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "note": { "type": "string" }
+      }
+    },
+    "preexistingSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "byCategory"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 0 },
+        "byCategory": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "runError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "stage", "message"],
+      "properties": {
+        "code": { "type": "string" },
+        "stage": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    },
+    "pullRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "headRef", "headSha", "baseRef", "baseSha", "author", "origin"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "headRef": { "type": "string" },
+        "headSha": { "$ref": "#/$defs/sha" },
+        "baseRef": { "type": "string" },
+        "baseSha": { "$ref": "#/$defs/sha" },
+        "mergeBaseSha": { "$ref": "#/$defs/sha" },
+        "author": { "type": "string" },
+        "origin": { "enum": ["same-repo", "fork"] }
+      }
+    },
+    "configRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "sourceSha", "effectiveHash"],
+      "properties": {
+        "status": { "enum": ["default", "valid", "invalid"] },
+        "sourceSha": { "$ref": "#/$defs/sha" },
+        "effectiveHash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "errors": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "runInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "attempt", "startedAt", "finishedAt"],
+      "properties": {
+        "id": { "type": "string" },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "url": { "type": "string" },
+        "startedAt": { "type": "string" },
+        "finishedAt": { "type": "string" }
+      }
+    },
+    "engineInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": { "version": { "type": "string" }, "commit": { "type": "string" } }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actionsMinutesByJob", "agentTokens", "estimatedAgentCostUsd"],
+      "properties": {
+        "actionsMinutesByJob": { "type": "object", "additionalProperties": { "type": "number" } },
+        "agentTokens": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["input", "output"],
+          "properties": {
+            "input": { "type": "integer", "minimum": 0 },
+            "output": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "estimatedAgentCostUsd": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}
