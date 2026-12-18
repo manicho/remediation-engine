@@ -228,7 +228,12 @@ export function buildScenarios() {
             decisionFor(c.record, 'path-to-regexp')?.code === 'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE',
             'path-to-regexp abstains with ABSTAIN_TRANSITIVE_NOT_RESOLVABLE',
           ),
-          ...must(!secondPr(c), 'no second pull request is opened'),
+          ...must(
+            !c.record?.remediations.some((r) =>
+              ['minimist', 'path-to-regexp'].includes(r.plan.packageName),
+            ),
+            'neither abstained package is remediated',
+          ),
           ...must(c.comments.length === 1, 'exactly one engine comment'),
         ],
       },

@@ -267,8 +267,11 @@ function baseFailures(run, ctx) {
 async function waitForAttempt(runId, attempt, timeoutMs = 20 * 60_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const r = api(`repos/${REPO}/actions/runs/${runId}/attempts/${attempt}`);
-    if (r.status === 'completed') return r;
+    const raw = gh(['api', `repos/${REPO}/actions/runs/${runId}/attempts/${attempt}`], {
+      allowFailure: true,
+    });
+    const r = raw ? JSON.parse(raw) : null;
+    if (r?.status === 'completed') return r;
     await sleep(10_000);
   }
   throw new Error(`Timed out waiting for attempt ${attempt} of run ${runId}`);
