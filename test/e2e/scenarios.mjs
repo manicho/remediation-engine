@@ -2,6 +2,20 @@
 // acceptance repository and what must hold afterwards. Secrets are generated at run time.
 import { randomBytes } from 'node:crypto';
 
+/** gitleaks generic rules ignore low-entropy values, so retry until the token is detectable. */
+function highEntropyToken() {
+  for (;;) {
+    const t = randomBytes(24).toString('base64url');
+    const counts = {};
+    for (const ch of t) counts[ch] = (counts[ch] ?? 0) + 1;
+    const h = -Object.values(counts).reduce(
+      (a, n) => a + (n / t.length) * Math.log2(n / t.length),
+      0,
+    );
+    if (h >= 4.5) return t;
+  }
+}
+
 export const MARKER = '<!-- remediation-engine:summary -->';
 export const SKIP_LABEL = 'remediation-engine:skip';
 
@@ -14,7 +28,7 @@ exports.render = (el, name) => {
 `;
 
 export function buildScenarios() {
-  const token = randomBytes(24).toString('base64url');
+  const token = highEntropyToken();
   return {
     token,
     scenarios: {
