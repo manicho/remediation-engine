@@ -1,0 +1,107 @@
+# Remediation Engine — reusable workflow (the product).
+# Callers invoke it from a `pull_request` workflow; see README.md for the template.
+name: Remediation Engine (reusable)
+
+on:
+  workflow_call:
+
+# Nothing is granted by default; every job declares exactly what it needs (docs §10.3).
+permissions: {}
+
+jobs:
+  analyze:
+    name: Analyze
+    if: ${{ github.event.action != 'closed' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Reads the pull request as data. Executes none of its code and holds no secret.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.engine.outputs.mode }}
+      has-candidates: ${{ steps.engine.outputs.has-candidates }}
+      has-sqli-candidates: ${{ steps.engine.outputs.has-sqli-candidates }}
+      retention-days: ${{ steps.engine.outputs.retention-days }}
+    steps:
+      # The engine is fetched at the exact commit of this workflow file (job.workflow_sha), so the
+      # workflow and the action it runs can never drift apart (R-14).
+      - name: Check out the engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: engine
+          persist-credentials: false
+      - name: Check out the pull request head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          path: target
+          persist-credentials: false
+      - name: Restore pinned analyzer binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/remediation-engine/tools
+          key: remediation-engine-tools-${{ runner.os }}-${{ hashFiles('engine/tools/tools.lock.json') }}
+      - name: Analyze
+        id: engine
+        uses: ./engine
+        with:
+          mode: analyze
+          target-dir: ${{ github.workspace }}/target
+          artifact-dir: ${{ runner.temp }}/remediation-engine
+        env:
+          RE_ENGINE_COMMIT: ${{ job.workflow_sha }}
+          RE_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+      - name: Upload the analysis
+        if: ${{ always() && steps.engine.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remediation-engine-analysis-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine
+          retention-days: ${{ steps.engine.outputs.retention-days || 90 }}
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish
+    needs: analyze
+    # `SKIP` runs are fully reported by `analyze`. Jobs skipped by `needs` are skipped too, so later
+    # milestones use `!cancelled() && !failure()` here (verified against the Actions semantics).
+    if: ${{ needs.analyze.result == 'success' && needs.analyze.outputs.mode != 'SKIP' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job allowed to write to the repository. It executes no code of the pull request.
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out the engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: engine
+          persist-credentials: false
+      - name: Download the analysis
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: remediation-engine-analysis-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine
+      - name: Publish
+        id: engine
+        uses: ./engine
+        with:
+          mode: publish
+          artifact-dir: ${{ runner.temp }}/remediation-engine
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Upload the run record
+        if: ${{ always() && steps.engine.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remediation-engine-run-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine/remediation-run.json
+          retention-days: ${{ needs.analyze.outputs.retention-days || 90 }}
+          if-no-files-found: ignore

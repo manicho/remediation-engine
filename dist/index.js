@@ -16877,6 +16877,200 @@ function decideFindings(findings, mode) {
   });
 }
 
+// src/reporting/render.ts
+var SUMMARY_MARKER = "<!-- remediation-engine:summary -->";
+var MAX_ROWS = 50;
+function code(value) {
+  const clean = value.replace(/[`\r\n]+/g, " ").replace(/\|/g, "\\|").trim();
+  return clean === "" ? "" : `\`${clean}\``;
+}
+function cell(value) {
+  return value.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+}
+var SEVERITY_ICON = {
+  critical: "\u{1F534}",
+  high: "\u{1F7E0}",
+  medium: "\u{1F7E1}",
+  low: "\u{1F535}",
+  info: "\u26AA"
+};
+var CATEGORY_LABEL = {
+  "security.dependency.vulnerable": "Vulnerable dependency",
+  "security.sqli": "SQL injection",
+  "security.xss": "Cross-site scripting",
+  "security.command-injection": "Command injection",
+  "security.path-traversal": "Path traversal",
+  "security.secret": "Exposed secret"
+};
+var MODE_TEXT = {
+  SKIP_DRAFT: "The pull request is a draft.",
+  SKIP_LABEL: "The pull request carries the `remediation-engine:skip` label.",
+  SKIP_REMEDIATION_BRANCH: "The pull request comes from a remediation branch of the engine.",
+  DETECT_ONLY_FORK: "Pull requests from forks only receive detection; no secrets are available.",
+  DETECT_ONLY_DEPENDENCY_BOT: "Pull requests from dependency-update bots only receive detection.",
+  DETECT_ONLY_CONFIG_INVALID: "The configuration on the base branch is invalid; the engine fails closed to detection only."
+};
+function locationText(f) {
+  if (isDependencyLocation(f.location)) {
+    const l = f.location;
+    return `${code(l.lockfilePath)} \u203A ${code(`${l.packageName}@${l.version}`)}`;
+  }
+  return code(`${f.location.filePath}:${f.location.startLine}`);
+}
+function sourceText(f) {
+  if (f.evidence.advisories?.length) {
+    return `${f.source.analyzerId} (${f.evidence.advisories.map((a) => code(a.id)).join(", ")})`;
+  }
+  return `${f.source.analyzerId} ${code(f.source.ruleId)}`;
+}
+function decisionText(d) {
+  if (!d) return "\u2014";
+  return `Detection only (${code(d.code)})`;
+}
+function statusLine(run) {
+  if (run.mode === "SKIP") return `\u2139\uFE0F **Skipped** \u2014 ${MODE_TEXT[run.modeReason]}`;
+  const n = run.findings.new.length;
+  const failed = run.analyzers.some((a) => a.status === "failed" || a.status === "timed_out");
+  if (run.mode === "DETECT_ONLY") {
+    const base = `\u2139\uFE0F **Detection only** \u2014 ${run.modeReason ? MODE_TEXT[run.modeReason] : ""}`;
+    return n === 0 ? `${base} No new findings.` : `${base} ${n} new finding${n === 1 ? "" : "s"}.`;
+  }
+  if (n === 0) {
+    return failed ? "\u26A0\uFE0F **No new findings were reported, but some analyzers did not complete** (see limitations)." : "\u2705 **No new findings** introduced by this pull request.";
+  }
+  return `\u26A0\uFE0F **${n} new finding${n === 1 ? "" : "s"}** introduced by this pull request (detection only in this version).`;
+}
+function findingsTable(run) {
+  const byId = new Map(run.decisions.map((d) => [d.findingId, d]));
+  const sorted = [...run.findings.new].sort(
+    (a, b) => rank(b.severity) - rank(a.severity) || a.id.localeCompare(b.id)
+  );
+  const lines = [
+    "| Finding | Category | Severity | Location | Source | Decision |",
+    "|---|---|---|---|---|---|"
+  ];
+  for (const f of sorted.slice(0, MAX_ROWS)) {
+    lines.push(
+      `| ${cell(f.title)} | ${cell(CATEGORY_LABEL[f.category] ?? f.category)} | ${SEVERITY_ICON[f.severity] ?? ""} ${f.severity} | ${locationText(f)} | ${sourceText(f)} | ${decisionText(byId.get(f.id))} |`
+    );
+  }
+  if (sorted.length > MAX_ROWS) {
+    lines.push(
+      "",
+      `\u2026 and ${sorted.length - MAX_ROWS} more (see the job summary and \`remediation-run.json\`).`
+    );
+  }
+  return lines;
+}
+var RANKS = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+var rank = (s) => RANKS[s] ?? 0;
+function secretAdvice(run) {
+  return run.findings.new.some((f) => f.category === "security.secret") ? [
+    "",
+    "> \u{1F511} **A possible secret was committed.** The value is never shown. Treat it as compromised: rotate it, then remove it from the history if needed."
+  ] : [];
+}
+function configSection(run) {
+  if (run.config.status !== "invalid") return [];
+  return [
+    "",
+    "### Configuration error",
+    `\`.github/remediation-engine.yml\` on the base branch (${code(run.config.sourceSha.slice(0, 7))}) is invalid, so defaults apply and nothing is remediated:`,
+    ...(run.config.errors ?? []).slice(0, 10).map((e) => `- ${code(e)}`)
+  ];
+}
+function limitations(run) {
+  const items = [];
+  for (const a of run.analyzers) {
+    if (a.status === "failed" || a.status === "timed_out") {
+      items.push(
+        `- ${a.id} ${a.status === "timed_out" ? "timed out" : "failed"}; its categories were not evaluated${a.note ? `: ${code(a.note.slice(0, 200))}` : ""}.`
+      );
+    }
+  }
+  for (const e of run.errors)
+    items.push(`- ${code(e.code)} (${e.stage}): ${code(e.message.slice(0, 200))}`);
+  return items.length === 0 ? [] : ["", "### Limitations", ...items];
+}
+function preexisting(run) {
+  const { count, byCategory } = run.findings.preexistingSummary;
+  if (count === 0) return [];
+  const rows = Object.entries(byCategory).map(([c, n]) => `- ${CATEGORY_LABEL[c] ?? c}: ${n}`);
+  return [
+    "",
+    "<details>",
+    `<summary>${count} pre-existing finding${count === 1 ? "" : "s"} (not introduced by this pull request, not acted upon)</summary>`,
+    "",
+    ...rows,
+    "",
+    "</details>"
+  ];
+}
+function metadataBlock(run) {
+  const meta = {
+    schemaVersion: run.schemaVersion,
+    runId: run.run.id,
+    headSha: run.pullRequest.headSha,
+    ...run.pullRequest.mergeBaseSha ? { mergeBaseSha: run.pullRequest.mergeBaseSha } : {},
+    mode: run.mode,
+    findings: run.findings.new.map((f) => f.id),
+    remediations: []
+  };
+  return `<!-- remediation-engine:metadata
+${JSON.stringify(meta).replace(/--/g, "-\\u002d")}
+-->`;
+}
+function footer(run) {
+  const link = run.run.url ? `[run ${run.run.id}](${run.run.url})` : `run ${run.run.id}`;
+  return `<sub>Analyzed revision ${code(run.pullRequest.headSha.slice(0, 7))}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha.slice(0, 7))})` : ""} \xB7 ${link} \xB7 Remediation Engine v${run.engine.version}</sub>`;
+}
+function renderComment(run) {
+  const lines = [SUMMARY_MARKER, "## \u{1F512} Remediation Engine", "", statusLine(run)];
+  if (run.findings.new.length > 0) lines.push("", ...findingsTable(run), ...secretAdvice(run));
+  lines.push(
+    ...configSection(run),
+    ...limitations(run),
+    ...preexisting(run),
+    "",
+    footer(run),
+    metadataBlock(run)
+  );
+  return lines.join("\n");
+}
+function renderJobSummary(run) {
+  const lines = [
+    "## \u{1F512} Remediation Engine",
+    "",
+    statusLine(run),
+    ...run.findings.new.length > 0 ? ["", ...findingsTable(run), ...secretAdvice(run)] : [],
+    ...configSection(run),
+    ...limitations(run),
+    ...preexisting(run)
+  ];
+  if (run.analyzers.length > 0) {
+    lines.push(
+      "",
+      "### Analyzers",
+      "",
+      "| Analyzer | Version | Status | Duration |",
+      "|---|---|---|---|"
+    );
+    for (const a of run.analyzers) {
+      lines.push(
+        `| ${cell(a.id)}${a.note ? ` (${cell(a.note.split(":")[0] ?? "")})` : ""} | ${code(a.version)} | ${a.status} | ${(a.durationMs / 1e3).toFixed(1)} s |`
+      );
+    }
+  }
+  const minutes = Object.values(run.cost.actionsMinutesByJob).reduce((s, m) => s + m, 0);
+  lines.push(
+    "",
+    `<sub>Cost: ${minutes.toFixed(1)} Actions minutes \xB7 ${run.cost.agentTokens.input + run.cost.agentTokens.output} model tokens (~$${run.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
+    "",
+    footer(run)
+  );
+  return lines.join("\n");
+}
+
 // src/pipeline/context.ts
 function getInput(env, name) {
   const value = env[`INPUT_${name.replace(/ /g, "_").toUpperCase()}`]?.trim();
@@ -17071,10 +17265,20 @@ async function runAnalyze(ctx) {
   setOutput("has-candidates", "false", ctx.env);
   setOutput("has-sqli-candidates", "false", ctx.env);
   setOutput("artifact-dir", outDir, ctx.env);
+  setOutput("retention-days", String(config.evidence.artifactRetentionDays), ctx.env);
+  if (analysis.mode === "SKIP") {
+    const record = buildRunRecord({
+      analysis,
+      publication: { status: "skipped", reason: analysis.modeReason ?? "SKIP" },
+      finishedAt: ctx.now().toISOString()
+    });
+    await writeArtifact(outDir, ARTIFACT_FILES["remediation-run"], "remediation-run", record);
+    appendStepSummary(renderJobSummary(record), ctx.env);
+  }
   ctx.log.info(
     `Analysis complete: ${newFindings.length} new, ${preexistingFindings.length} pre-existing findings.`
   );
-  return { mode: "analyze", status: errors.length > 0 ? "failed" : "completed" };
+  return { mode: "analyze", status: "completed" };
 }
 async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
   const lock = parseToolsLock(
@@ -17211,200 +17415,6 @@ async function writeEvidence(dir, raw) {
   const evidence = join6(dir, "evidence");
   await mkdir3(evidence, { recursive: true });
   for (const [name, content] of raw) await writeFile3(join6(evidence, name), content, "utf8");
-}
-
-// src/reporting/render.ts
-var SUMMARY_MARKER = "<!-- remediation-engine:summary -->";
-var MAX_ROWS = 50;
-function code(value) {
-  const clean = value.replace(/[`\r\n]+/g, " ").replace(/\|/g, "\\|").trim();
-  return clean === "" ? "" : `\`${clean}\``;
-}
-function cell(value) {
-  return value.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
-}
-var SEVERITY_ICON = {
-  critical: "\u{1F534}",
-  high: "\u{1F7E0}",
-  medium: "\u{1F7E1}",
-  low: "\u{1F535}",
-  info: "\u26AA"
-};
-var CATEGORY_LABEL = {
-  "security.dependency.vulnerable": "Vulnerable dependency",
-  "security.sqli": "SQL injection",
-  "security.xss": "Cross-site scripting",
-  "security.command-injection": "Command injection",
-  "security.path-traversal": "Path traversal",
-  "security.secret": "Exposed secret"
-};
-var MODE_TEXT = {
-  SKIP_DRAFT: "The pull request is a draft.",
-  SKIP_LABEL: "The pull request carries the `remediation-engine:skip` label.",
-  SKIP_REMEDIATION_BRANCH: "The pull request comes from a remediation branch of the engine.",
-  DETECT_ONLY_FORK: "Pull requests from forks only receive detection; no secrets are available.",
-  DETECT_ONLY_DEPENDENCY_BOT: "Pull requests from dependency-update bots only receive detection.",
-  DETECT_ONLY_CONFIG_INVALID: "The configuration on the base branch is invalid; the engine fails closed to detection only."
-};
-function locationText(f) {
-  if (isDependencyLocation(f.location)) {
-    const l = f.location;
-    return `${code(l.lockfilePath)} \u203A ${code(`${l.packageName}@${l.version}`)}`;
-  }
-  return code(`${f.location.filePath}:${f.location.startLine}`);
-}
-function sourceText(f) {
-  if (f.evidence.advisories?.length) {
-    return `${f.source.analyzerId} (${f.evidence.advisories.map((a) => code(a.id)).join(", ")})`;
-  }
-  return `${f.source.analyzerId} ${code(f.source.ruleId)}`;
-}
-function decisionText(d) {
-  if (!d) return "\u2014";
-  return `Detection only (${code(d.code)})`;
-}
-function statusLine(run) {
-  if (run.mode === "SKIP") return `\u2139\uFE0F **Skipped** \u2014 ${MODE_TEXT[run.modeReason]}`;
-  const n = run.findings.new.length;
-  const failed = run.analyzers.some((a) => a.status === "failed" || a.status === "timed_out");
-  if (run.mode === "DETECT_ONLY") {
-    const base = `\u2139\uFE0F **Detection only** \u2014 ${run.modeReason ? MODE_TEXT[run.modeReason] : ""}`;
-    return n === 0 ? `${base} No new findings.` : `${base} ${n} new finding${n === 1 ? "" : "s"}.`;
-  }
-  if (n === 0) {
-    return failed ? "\u26A0\uFE0F **No new findings were reported, but some analyzers did not complete** (see limitations)." : "\u2705 **No new findings** introduced by this pull request.";
-  }
-  return `\u26A0\uFE0F **${n} new finding${n === 1 ? "" : "s"}** introduced by this pull request (detection only in this version).`;
-}
-function findingsTable(run) {
-  const byId = new Map(run.decisions.map((d) => [d.findingId, d]));
-  const sorted = [...run.findings.new].sort(
-    (a, b) => rank(b.severity) - rank(a.severity) || a.id.localeCompare(b.id)
-  );
-  const lines = [
-    "| Finding | Category | Severity | Location | Source | Decision |",
-    "|---|---|---|---|---|---|"
-  ];
-  for (const f of sorted.slice(0, MAX_ROWS)) {
-    lines.push(
-      `| ${cell(f.title)} | ${cell(CATEGORY_LABEL[f.category] ?? f.category)} | ${SEVERITY_ICON[f.severity] ?? ""} ${f.severity} | ${locationText(f)} | ${sourceText(f)} | ${decisionText(byId.get(f.id))} |`
-    );
-  }
-  if (sorted.length > MAX_ROWS) {
-    lines.push(
-      "",
-      `\u2026 and ${sorted.length - MAX_ROWS} more (see the job summary and \`remediation-run.json\`).`
-    );
-  }
-  return lines;
-}
-var RANKS = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
-var rank = (s) => RANKS[s] ?? 0;
-function secretAdvice(run) {
-  return run.findings.new.some((f) => f.category === "security.secret") ? [
-    "",
-    "> \u{1F511} **A possible secret was committed.** The value is never shown. Treat it as compromised: rotate it, then remove it from the history if needed."
-  ] : [];
-}
-function configSection(run) {
-  if (run.config.status !== "invalid") return [];
-  return [
-    "",
-    "### Configuration error",
-    `\`.github/remediation-engine.yml\` on the base branch (${code(run.config.sourceSha.slice(0, 7))}) is invalid, so defaults apply and nothing is remediated:`,
-    ...(run.config.errors ?? []).slice(0, 10).map((e) => `- ${code(e)}`)
-  ];
-}
-function limitations(run) {
-  const items = [];
-  for (const a of run.analyzers) {
-    if (a.status === "failed" || a.status === "timed_out") {
-      items.push(
-        `- ${a.id} ${a.status === "timed_out" ? "timed out" : "failed"}; its categories were not evaluated${a.note ? `: ${code(a.note.slice(0, 200))}` : ""}.`
-      );
-    }
-  }
-  for (const e of run.errors)
-    items.push(`- ${code(e.code)} (${e.stage}): ${code(e.message.slice(0, 200))}`);
-  return items.length === 0 ? [] : ["", "### Limitations", ...items];
-}
-function preexisting(run) {
-  const { count, byCategory } = run.findings.preexistingSummary;
-  if (count === 0) return [];
-  const rows = Object.entries(byCategory).map(([c, n]) => `- ${CATEGORY_LABEL[c] ?? c}: ${n}`);
-  return [
-    "",
-    "<details>",
-    `<summary>${count} pre-existing finding${count === 1 ? "" : "s"} (not introduced by this pull request, not acted upon)</summary>`,
-    "",
-    ...rows,
-    "",
-    "</details>"
-  ];
-}
-function metadataBlock(run) {
-  const meta = {
-    schemaVersion: run.schemaVersion,
-    runId: run.run.id,
-    headSha: run.pullRequest.headSha,
-    ...run.pullRequest.mergeBaseSha ? { mergeBaseSha: run.pullRequest.mergeBaseSha } : {},
-    mode: run.mode,
-    findings: run.findings.new.map((f) => f.id),
-    remediations: []
-  };
-  return `<!-- remediation-engine:metadata
-${JSON.stringify(meta).replace(/--/g, "-\\u002d")}
--->`;
-}
-function footer(run) {
-  const link = run.run.url ? `[run ${run.run.id}](${run.run.url})` : `run ${run.run.id}`;
-  return `<sub>Analyzed revision ${code(run.pullRequest.headSha.slice(0, 7))}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha.slice(0, 7))})` : ""} \xB7 ${link} \xB7 Remediation Engine v${run.engine.version}</sub>`;
-}
-function renderComment(run) {
-  const lines = [SUMMARY_MARKER, "## \u{1F512} Remediation Engine", "", statusLine(run)];
-  if (run.findings.new.length > 0) lines.push("", ...findingsTable(run), ...secretAdvice(run));
-  lines.push(
-    ...configSection(run),
-    ...limitations(run),
-    ...preexisting(run),
-    "",
-    footer(run),
-    metadataBlock(run)
-  );
-  return lines.join("\n");
-}
-function renderJobSummary(run) {
-  const lines = [
-    "## \u{1F512} Remediation Engine",
-    "",
-    statusLine(run),
-    ...run.findings.new.length > 0 ? ["", ...findingsTable(run), ...secretAdvice(run)] : [],
-    ...configSection(run),
-    ...limitations(run),
-    ...preexisting(run)
-  ];
-  if (run.analyzers.length > 0) {
-    lines.push(
-      "",
-      "### Analyzers",
-      "",
-      "| Analyzer | Version | Status | Duration |",
-      "|---|---|---|---|"
-    );
-    for (const a of run.analyzers) {
-      lines.push(
-        `| ${cell(a.id)}${a.note ? ` (${cell(a.note.split(":")[0] ?? "")})` : ""} | ${code(a.version)} | ${a.status} | ${(a.durationMs / 1e3).toFixed(1)} s |`
-      );
-    }
-  }
-  const minutes = Object.values(run.cost.actionsMinutesByJob).reduce((s, m) => s + m, 0);
-  lines.push(
-    "",
-    `<sub>Cost: ${minutes.toFixed(1)} Actions minutes \xB7 ${run.cost.agentTokens.input + run.cost.agentTokens.output} model tokens (~$${run.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
-    "",
-    footer(run)
-  );
-  return lines.join("\n");
 }
 
 // src/pipeline/publish.ts

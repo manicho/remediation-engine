@@ -9,7 +9,7 @@ import {
   computeLockfileDelta,
 } from '../analyzers/index.ts';
 import type { AnalyzerInput, AnalyzerRunResult, LockfileDelta } from '../analyzers/index.ts';
-import { ARTIFACT_FILES, writeArtifact } from '../audit/index.ts';
+import { ARTIFACT_FILES, buildRunRecord, writeArtifact } from '../audit/index.ts';
 import type { AnalysisArtifact } from '../audit/index.ts';
 import { CONFIG_PATH, loadConfig } from '../config/index.ts';
 import { computeDelta, packageKey, summarizePreexisting } from '../delta/index.ts';
@@ -22,8 +22,14 @@ import type {
 } from '../domain/index.ts';
 import { pullRequestOrigin } from '../domain/index.ts';
 import { ToolInstaller, Workspace, currentPlatform, parseToolsLock } from '../execution/index.ts';
-import { readPullRequestEvent, readRunInfo, setOutput } from '../github/index.ts';
+import {
+  appendStepSummary,
+  readPullRequestEvent,
+  readRunInfo,
+  setOutput,
+} from '../github/index.ts';
 import { decideExecutionMode, decideFindings } from '../policy/index.ts';
+import { renderJobSummary } from '../reporting/index.ts';
 import { EngineError, registerSecretsFromEnv, toErrorMessage } from '../shared/index.ts';
 import { getInput } from './context.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
@@ -167,10 +173,22 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
   setOutput('has-candidates', 'false', ctx.env);
   setOutput('has-sqli-candidates', 'false', ctx.env);
   setOutput('artifact-dir', outDir, ctx.env);
+  setOutput('retention-days', String(config.evidence.artifactRetentionDays), ctx.env);
+  if (analysis.mode === 'SKIP') {
+    // Nothing to publish: `analyze` is the only job that reports a skipped run (S11).
+    const record = buildRunRecord({
+      analysis,
+      publication: { status: 'skipped', reason: analysis.modeReason ?? 'SKIP' },
+      finishedAt: ctx.now().toISOString(),
+    });
+    await writeArtifact(outDir, ARTIFACT_FILES['remediation-run'], 'remediation-run', record);
+    appendStepSummary(renderJobSummary(record), ctx.env);
+  }
   ctx.log.info(
     `Analysis complete: ${newFindings.length} new, ${preexistingFindings.length} pre-existing findings.`,
   );
-  return { mode: 'analyze', status: errors.length > 0 ? 'failed' : 'completed' };
+  // Analyzer failures are reported (and fail the job) by `publish`, after the partial report.
+  return { mode: 'analyze', status: 'completed' };
 }
 
 interface AnalysisResult {

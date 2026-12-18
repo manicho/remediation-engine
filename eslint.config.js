@@ -44,7 +44,9 @@ const crossDeps = (name, deps) =>
   name === 'domain' || name === 'shared' ? deps : [...deps, 'shared'];
 
 export default tseslint.config(
-  { ignores: ['dist/', 'node_modules/', 'coverage/', 'rules/', 'test/fixtures/'] },
+  {
+    ignores: ['dist/', 'node_modules/', 'coverage/', 'rules/', 'test/fixtures/', 'test/e2e/seed/'],
+  },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
@@ -98,9 +100,15 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'test/e2e/**/*.mjs'],
     languageOptions: {
-      globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', fetch: 'readonly' },
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+      },
     },
   },
   {
