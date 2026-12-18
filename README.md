@@ -7,10 +7,10 @@
 ![Status: pre-release](https://img.shields.io/badge/status-pre--release-orange.svg)
 
 > [!WARNING]
-> **Pre-release.** Detection, delta computation and reporting work end to end. Automatic
-> remediation (the second pull request) is not implemented yet. Do not rely on it for
-> production repositories. The design and roadmap live in
-> [`docs/MVP-IMPLEMENTATION.md`](docs/MVP-IMPLEMENTATION.md) (Spanish).
+> **Pre-release.** Detection, reporting and dependency remediation work end to end; SQL
+> injection fixes are not implemented yet. Do not rely on it for production repositories. The
+> design and roadmap live in [`docs/MVP-IMPLEMENTATION.md`](docs/MVP-IMPLEMENTATION.md)
+> (Spanish).
 
 Remediation Engine runs on the pull requests of a JavaScript/TypeScript (npm) project. It finds
 the vulnerabilities **introduced by the pull request**, fixes the ones it can fix safely,
@@ -23,7 +23,7 @@ verified fixes and a traceable report. It never merges anything: a person always
   debt is reported separately and left alone.
 - **Evidence before claims.** Every published fix has passed static verification (patch
   integrity, scope, syntax, lockfile resolution, finding gone, no new findings). Build,
-  typecheck and tests run when available. The report is generated only from verification
+  typecheck and tests run when the project has them. The report is generated only from verification
   records.
 - **Deterministic where possible.** Dependency fixes are computed with npm, with no language
   model involved. A model is used only for a narrow, allow-listed SQL injection pattern, and
@@ -46,10 +46,22 @@ verified fixes and a traceable report. It never merges anything: a person always
 
 The engine detects, computes the delta against the base branch and reports: a single sticky
 pull request comment, the job summary and a schema-validated `remediation-run.json` artifact.
-Vulnerable dependencies are remediated for patch updates (and transitive updates within the
-declared ranges) in a second pull request; minor updates, SQL injection fixes and dynamic
-verification are not active yet. Pull requests from forks and from
-dependency-update bots receive detection and a report only (forks: job summary only).
+Vulnerable dependencies are fixed in a second pull request. SQL injection fixes are not active
+yet. Pull requests from forks and from dependency-update bots receive detection and a report
+only (forks: job summary only).
+
+### Verification of dependency fixes
+
+The fixes are built and tested together with the Node.js version the project declares:
+
+- `npm ci` and the build script, `tsc --noEmit` when there is a `tsconfig.json`, and `npm test`
+  (`verification.buildCommand` and `verification.testCommand` override them).
+- A check that fails is run again without the fixes. A regression discards every fix; a check
+  that already failed is reported as such.
+- Minor upgrades are published only when install, build and tests pass. Patch upgrades may be
+  published with checks reported as `Not Run`, for example in a project without tests.
+- Only an npm project at the repository root is built and tested, within
+  `verification.timeoutMinutes` (default 15, maximum 30).
 
 ## How it works
 
@@ -64,9 +76,9 @@ modes, split into jobs by trust level:
 | `verify-dynamic` | Install, build, typecheck and test the patched code |   **Yes**    | None                   |
 | `publish`        | Create the remediation branch, PR and report        |      No      | Write token only       |
 
-The job that executes pull-request code never holds secrets or write permissions. `analyze`,
-`verify-static`, `publish` and `cleanup` (when a pull request closes) are active in this
-pre-release; `propose` and `verify-dynamic` are planned.
+The job that executes pull-request code never holds secrets or write permissions, and nothing
+it produces is applied to the repository: the publishing job checks the patches against digests
+recorded before that code ran. All jobs except `propose` are active in this pre-release.
 
 ## Usage
 

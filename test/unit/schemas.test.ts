@@ -64,8 +64,30 @@ describe('JSON schemas v1', () => {
         manifest: { patches: {}, combinedPatchSha256: 'b'.repeat(64) },
       }),
     ).toBe(true);
-    expect(validate('dynamic-results', { schemaVersion: '1.0.0', results: [] })).toBe(true);
-    expect(validate('dynamic-results', { schemaVersion: '2.0.0', results: [] })).toBe(false);
+    const check = (checkId: string) => ({
+      checkId,
+      status: 'Passed',
+      reasonCode: 'OK',
+      durationMs: 1,
+    });
+    const dynamic = (ids: string[], extra: object = {}) => ({
+      schemaVersion: '1.0.0',
+      headSha: 'a'.repeat(40),
+      combinedPatchSha256: 'b'.repeat(64),
+      checks: ids.map(check),
+      ...extra,
+    });
+    expect(validate('dynamic-results', dynamic(['V8', 'V9', 'V10']))).toBe(true);
+    // Each check exactly once, and nothing else: no patch, no free text.
+    expect(validate('dynamic-results', dynamic(['V8', 'V8', 'V8']))).toBe(false);
+    expect(validate('dynamic-results', dynamic(['V8', 'V9']))).toBe(false);
+    expect(validate('dynamic-results', dynamic(['V8', 'V9', 'V10'], { patch: 'x' }))).toBe(false);
+    expect(
+      validate('dynamic-results', {
+        ...dynamic([]),
+        checks: ['V8', 'V9', 'V10'].map((id) => ({ ...check(id), summary: '@everyone' })),
+      }),
+    ).toBe(false);
     expect(validate('remediation-run', { schemaVersion: '1.0.0' })).toBe(false);
   });
 });

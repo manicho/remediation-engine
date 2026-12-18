@@ -77,9 +77,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `analyze`, `verify-static`, `publish` and `cleanup` need a pull request context: covered by
-        # the integration tests.
-        mode: [propose, verify-dynamic]
+        # Every other mode needs the artifacts of a pull request run: covered by the integration tests.
+        mode: [propose]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

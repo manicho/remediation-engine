@@ -2,21 +2,23 @@ import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OsvScannerAnalyzer } from '../analyzers/index.ts';
-import { ARTIFACT_FILES, buildManifest, readArtifact, writeArtifact } from '../audit/index.ts';
+import {
+  ARTIFACT_FILES,
+  buildManifest,
+  fileSha256,
+  readArtifact,
+  writeArtifact,
+} from '../audit/index.ts';
 import type { AnalysisArtifact, CandidatesArtifact } from '../audit/index.ts';
-import type { EffectiveConfig, Remediation } from '../domain/index.ts';
+import type { Remediation } from '../domain/index.ts';
 import { ToolInstaller, Workspace, currentPlatform, parseToolsLock } from '../execution/index.ts';
 import { setOutput } from '../github/index.ts';
 import { DependencyRemediator } from '../remediation/index.ts';
-import {
-  EngineError,
-  registerSecretsFromEnv,
-  sha256Hex,
-  stableStringify,
-} from '../shared/index.ts';
+import { registerSecretsFromEnv } from '../shared/index.ts';
 import { pendingDynamicChecks, verifyStaticRound } from '../verification/index.ts';
 import { artifactDir, targetDir } from './analyze.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
+import { configOf, expectedDigest } from './inputs.ts';
 
 /**
  * `verify-static` job: checks the dependency patches built by `analyze` (V1, V2, V5, V6, V7) on a
@@ -28,7 +30,12 @@ import type { PipelineContext, RunOutcome } from './context.ts';
 export async function runVerifyStatic(ctx: PipelineContext): Promise<RunOutcome> {
   registerSecretsFromEnv(ctx.env);
   const dir = artifactDir(ctx);
-  const analysis = await readArtifact<AnalysisArtifact>(dir, ARTIFACT_FILES.analysis, 'analysis');
+  const analysis = await readArtifact<AnalysisArtifact>(
+    dir,
+    ARTIFACT_FILES.analysis,
+    'analysis',
+    expectedDigest(ctx.env, 'analysis'),
+  );
   const headSha = analysis.pullRequest.headSha;
   const initial = [...(analysis.candidates ?? [])];
 
@@ -44,7 +51,8 @@ export async function runVerifyStatic(ctx: PipelineContext): Promise<RunOutcome>
     combinedVerification: pendingDynamicChecks(),
     manifest: buildManifest(final),
   };
-  await writeArtifact(dir, ARTIFACT_FILES.candidates, 'candidates', candidates);
+  const path = await writeArtifact(dir, ARTIFACT_FILES.candidates, 'candidates', candidates);
+  setOutput('candidates-sha256', await fileSha256(path), ctx.env);
   const survivors = final.filter((r) => r.status === 'verified');
   setOutput('verified-count', String(survivors.length), ctx.env);
   ctx.log.info(
@@ -118,16 +126,4 @@ async function verifyChain(
     if (current.length === 0) return discarded;
   }
   return discarded;
-}
-
-/** The configuration travels in the analysis artifact; it must still match the recorded hash. */
-function configOf(analysis: AnalysisArtifact): EffectiveConfig {
-  const config = analysis.effectiveConfig;
-  if (!config || `sha256:${sha256Hex(stableStringify(config))}` !== analysis.config.effectiveHash) {
-    throw new EngineError(
-      'ARTIFACT_SCHEMA_INVALID',
-      'The configuration in the analysis does not match its recorded hash.',
-    );
-  }
-  return config;
 }

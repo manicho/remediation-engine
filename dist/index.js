@@ -14932,6 +14932,11 @@ function pullRequestOrigin(pr) {
   return pr.headRepository.toLowerCase() === pr.repository.toLowerCase() ? "same-repo" : "fork";
 }
 
+// src/domain/remediation.ts
+function isRealTestScript(script) {
+  return typeof script === "string" && script.trim() !== "" && !/^echo "Error: no test specified" && exit 1$/.test(script.trim());
+}
+
 // src/domain/versions.ts
 var VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 function parseVersion(version) {
@@ -16085,10 +16090,86 @@ var dynamic_results_v1_schema_default = {
   $id: "https://github.com/manicho/remediation-engine/schemas/dynamic-results.v1.schema.json",
   title: "Artifact produced by the verify-dynamic job (results only, never patches)",
   type: "object",
-  required: ["schemaVersion", "results"],
+  additionalProperties: false,
+  required: ["schemaVersion", "headSha", "combinedPatchSha256", "checks"],
   properties: {
-    schemaVersion: { const: "1.0.0" },
-    results: { type: "array", items: { type: "object" } }
+    schemaVersion: {
+      const: "1.0.0"
+    },
+    headSha: {
+      type: "string",
+      pattern: "^[0-9a-f]{40}$"
+    },
+    combinedPatchSha256: {
+      type: "string",
+      pattern: "^[0-9a-f]{64}$"
+    },
+    checks: {
+      type: "array",
+      minItems: 3,
+      prefixItems: [
+        {
+          type: "object",
+          $ref: "#/$defs/check",
+          properties: {
+            checkId: {
+              const: "V8"
+            }
+          }
+        },
+        {
+          type: "object",
+          $ref: "#/$defs/check",
+          properties: {
+            checkId: {
+              const: "V9"
+            }
+          }
+        },
+        {
+          type: "object",
+          $ref: "#/$defs/check",
+          properties: {
+            checkId: {
+              const: "V10"
+            }
+          }
+        }
+      ],
+      items: false
+    }
+  },
+  $defs: {
+    check: {
+      type: "object",
+      additionalProperties: false,
+      required: ["checkId", "status", "reasonCode", "durationMs"],
+      properties: {
+        checkId: {
+          type: "string"
+        },
+        status: {
+          enum: ["Passed", "Failed", "Not Run", "Not Applicable"]
+        },
+        reasonCode: {
+          enum: [
+            "OK",
+            "NO_TEST_SCRIPT",
+            "NO_BUILD_SCRIPT",
+            "NO_TSCONFIG",
+            "NON_ROOT_PROJECT",
+            "BASELINE_ALREADY_FAILING",
+            "REGRESSION",
+            "TIMEOUT",
+            "INSTALL_FAILED"
+          ]
+        },
+        durationMs: {
+          type: "integer",
+          minimum: 0
+        }
+      }
+    }
   }
 };
 
@@ -16364,7 +16445,8 @@ var ProcessToolRunner = class {
       const child = spawn(cmd.command, [...cmd.args], {
         cwd: cmd.cwd,
         env: sanitizedEnv(this.baseEnv, cmd.env),
-        stdio: ["pipe", "pipe", "pipe"]
+        stdio: ["pipe", "pipe", "pipe"],
+        detached: cmd.killTree === true
       });
       const out = [];
       const err = [];
@@ -16373,6 +16455,19 @@ var ProcessToolRunner = class {
       let truncated = false;
       let timedOut = false;
       const collect = (chunks, size, chunk) => {
+        if (cmd.keepTail) {
+          chunks.push(chunk);
+          let total = size + chunk.length;
+          while (total > cap) {
+            truncated = true;
+            const first = chunks[0];
+            const excess = total - cap;
+            if (first.length <= excess) chunks.shift();
+            else chunks[0] = first.subarray(excess);
+            total -= Math.min(first.length, excess);
+          }
+          return total;
+        }
         const room = cap - size;
         if (room <= 0) {
           truncated = true;
@@ -16388,12 +16483,34 @@ var ProcessToolRunner = class {
       };
       child.stdout.on("data", (c) => outBytes = collect(out, outBytes, c));
       child.stderr.on("data", (c) => errBytes = collect(err, errBytes, c));
+      const kill = () => {
+        if (!cmd.killTree || child.pid === void 0) {
+          child.kill("SIGKILL");
+          return;
+        }
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+        }
+      };
       const timer = setTimeout(() => {
         timedOut = true;
-        child.kill("SIGKILL");
+        kill();
       }, cmd.timeoutMs);
+      let drain;
+      if (cmd.killTree) {
+        child.on("exit", () => {
+          drain = setTimeout(() => {
+            kill();
+            child.stdout.destroy();
+            child.stderr.destroy();
+          }, 5e3);
+        });
+      }
       const finish = (exitCode, spawnError) => {
         clearTimeout(timer);
+        clearTimeout(drain);
+        if (cmd.killTree) kill();
         resolve({
           exitCode,
           stdout: maskText(Buffer.concat(out).toString("utf8")),
@@ -17252,6 +17369,7 @@ var MAX_ARTIFACT_BYTES = 2 * 1024 * 1024;
 var ARTIFACT_FILES = {
   analysis: "analysis.json",
   candidates: "candidates.json",
+  "dynamic-results": "dynamic-results.json",
   "remediation-run": "remediation-run.json"
 };
 function buildManifest(remediations) {
@@ -17284,8 +17402,18 @@ async function writeArtifact(dir, fileName, schemaId, value) {
 `, "utf8");
   return path;
 }
-async function readArtifact(dir, fileName, schemaId) {
-  const text = await readFile5(join5(dir, fileName), "utf8");
+async function fileSha256(path) {
+  return sha256Hex(await readFile5(path));
+}
+async function readArtifact(dir, fileName, schemaId, expectedSha256) {
+  const bytes = await readFile5(join5(dir, fileName));
+  if (expectedSha256 !== void 0 && sha256Hex(bytes) !== expectedSha256) {
+    throw new EngineError(
+      "ARTIFACT_SCHEMA_INVALID",
+      `${fileName} is not the file the job that produced it wrote.`
+    );
+  }
+  const text = bytes.toString("utf8");
   return assertSchema(schemaId, JSON.parse(text));
 }
 function buildRunRecord(input) {
@@ -17743,7 +17871,7 @@ var abstain = (f, code2, detail) => ({
   code: code2,
   detail
 });
-function decideDependency(finding, facts, config, nowMs, dynamicVerification = false) {
+function decideDependency(finding, facts, config, nowMs) {
   const dep = config.dependencies;
   const label = `${facts.packageName}@${facts.from}`;
   if (!dep.remediate) {
@@ -17828,11 +17956,13 @@ function decideDependency(finding, facts, config, nowMs, dynamicVerification = f
         `Fixing ${label} needs the minor step to ${target.version}, which is disabled in the configuration.`
       );
     }
-    if (!dynamicVerification) {
+    const hasTests = config.verification.testCommand !== void 0 || facts.hasTestScript === true;
+    if (facts.projectDir !== "" || !hasTests) {
+      const why = facts.projectDir !== "" ? "only the repository root is built and tested" : "the project defines no test command";
       return abstain(
         finding,
         "ABSTAIN_MINOR_REQUIRES_TESTS",
-        `Fixing ${label} needs the minor step to ${target.version}, which requires passing build and tests (not available yet).`
+        `Fixing ${label} needs the minor step to ${target.version}, which requires passing build and tests; ${why}.`
       );
     }
   }
@@ -18102,6 +18232,7 @@ var DependencyRemediator = class {
     const declaredSpec = group ? manifest[group]?.[loc.packageName] : void 0;
     const declared = {
       workspaces,
+      hasTestScript: isRealTestScript(manifest.scripts?.test),
       ...group ? { group } : {},
       ...declaredSpec !== void 0 ? { declaredSpec } : {}
     };
@@ -18408,6 +18539,15 @@ function limitations(run) {
       `- Remediation not published (${code(pub.code)}: ${CODE_TEXT[pub.code] ?? ""})${pub.detail ? `: ${code(pub.detail.slice(0, 200))}` : ""}.`
     );
   }
+  for (const v of run.combinedVerification) {
+    if (v.reasonCode !== "BASELINE_ALREADY_FAILING") continue;
+    items.push(
+      `- ${v.checkId} ${CHECK_NAME[v.checkId]} fails with and without the fixes (${code(v.reasonCode)}); a regression there cannot be ruled out.`
+    );
+  }
+  if (run.remediations.some((r) => r.plan.projectDir !== "")) {
+    items.push("- Fixes outside the repository root are not built or tested.");
+  }
   const checks = [...run.combinedVerification, ...run.remediations.flatMap((r) => r.verification)];
   const missing = notRun(checks);
   if (missing.length > 0) {
@@ -18470,11 +18610,19 @@ function footer(run) {
   const link = run.run.url ? `[run ${run.run.id}](${run.run.url})` : `run ${run.run.id}`;
   return `<sub>Analyzed revision ${code(run.pullRequest.headSha.slice(0, 7))}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha.slice(0, 7))})` : ""} \xB7 ${link} \xB7 Remediation Engine v${run.engine.version}</sub>`;
 }
+function dynamicLine(run) {
+  if (run.combinedVerification.length === 0 || run.remediations.length === 0) return [];
+  const parts = run.combinedVerification.map(
+    (v) => `${v.checkId} ${CHECK_NAME[v.checkId]}: ${resultCell(v)}`
+  );
+  return ["", `**Dynamic verification** (all fixes together): ${parts.join(" \xB7 ")}`];
+}
 function renderComment(run) {
   const lines = [SUMMARY_MARKER, "## \u{1F512} Remediation Engine", "", statusLine(run)];
   if (run.findings.new.length > 0) lines.push("", ...findingsTable(run), ...secretAdvice(run));
   lines.push(
     ...remediationLink(run),
+    ...dynamicLine(run),
     ...configSection(run),
     ...limitations(run),
     ...preexisting(run),
@@ -18491,6 +18639,7 @@ function renderJobSummary(run) {
     statusLine(run),
     ...run.findings.new.length > 0 ? ["", ...findingsTable(run), ...secretAdvice(run)] : [],
     ...remediationLink(run),
+    ...dynamicLine(run),
     ...configSection(run),
     ...limitations(run),
     ...preexisting(run)
@@ -18533,7 +18682,7 @@ var CHECK_NAME = {
 };
 function resultCell(v) {
   if (!v) return "\u2014";
-  return v.status === "Passed" || v.status === "Not Applicable" ? v.status : `${v.status} (${code(v.reasonCode)})`;
+  return v.status === "Passed" && v.reasonCode === "OK" || v.status === "Not Applicable" ? v.status : `${v.status} (${code(v.reasonCode)})`;
 }
 function verificationTable(run) {
   const columns = run.remediations.filter((r) => r.status !== "discarded");
@@ -18545,13 +18694,17 @@ function verificationTable(run) {
   const lines = [`| ${header.join(" | ")} |`, `|${header.map(() => "---").join("|")}|`];
   for (const id of RESULT_CHECKS) {
     const per = columns.map((r) => r.verification.find((v) => v.checkId === id));
-    const combined = run.combinedVerification.find((v) => v.checkId === id);
-    if (!combined && per.every((v) => v === void 0)) continue;
+    const combined2 = run.combinedVerification.find((v) => v.checkId === id);
+    if (!combined2 && per.every((v) => v === void 0)) continue;
     lines.push(
-      `| ${id} ${CHECK_NAME[id]} | ${per.map(resultCell).join(" | ")} | ${resultCell(combined)} |`
+      `| ${id} ${CHECK_NAME[id]} | ${per.map(resultCell).join(" | ")} | ${resultCell(combined2)} |`
     );
   }
   return lines;
+}
+function dynamicSentence(run) {
+  const passed = run.combinedVerification.filter((v) => v.status === "Passed").map((v) => v.checkId);
+  return passed.length === 0 ? "The engine could not confirm the build or the tests (see limitations)." : `On the combined fixes, ${passed.map((id) => `${id} ${CHECK_NAME[id]}`).join(", ")} passed.`;
 }
 function renderPullRequestBody(run, originalPr) {
   const fixes = run.remediations.filter(isVerified);
@@ -18564,7 +18717,7 @@ function renderPullRequestBody(run, originalPr) {
     `**Analyzed revision:** ${code(run.pullRequest.headSha)}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha)})` : ""} \xB7 **Run:** ${link} \xB7 **Engine:** v${run.engine.version}`,
     "",
     "### Summary",
-    `Fixes ${findingIds.size} vulnerable ${findingIds.size === 1 ? "dependency" : "dependencies"} introduced by #${originalPr}, with one commit per dependency. Every fix passed the mandatory static verifications V1, V2, V5, V6 and V7 listed below; build and tests were not run by the engine (see limitations).`,
+    `Fixes ${findingIds.size} vulnerable ${findingIds.size === 1 ? "dependency" : "dependencies"} introduced by #${originalPr}, with one commit per dependency. Every fix passed the mandatory static verifications V1, V2, V5, V6 and V7 listed below. ${dynamicSentence(run)}`,
     "",
     "### Findings addressed",
     "| Finding | Category | Severity | Location | Source | Status |",
@@ -18627,7 +18780,8 @@ function groupSteps(decisions) {
       if (compareVersions(d.plan.to, g.plan.to) > 0) g.plan = d.plan;
     }
   }
-  return [...groups.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, g]) => ({ plan: g.plan, findingIds: g.findingIds.sort() }));
+  const order = ([key, g]) => `${g.plan.jump === "minor" ? 1 : 0}|${key}`;
+  return [...groups.entries()].sort((a, b) => order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0).map(([, g]) => ({ plan: g.plan, findingIds: g.findingIds.sort() }));
 }
 function applyChainOutcomes(decisions, outcomes) {
   const failed = /* @__PURE__ */ new Map();
@@ -18851,7 +19005,8 @@ async function runAnalyze(ctx) {
     effectiveConfig: config,
     errors
   };
-  await writeArtifact(outDir, ARTIFACT_FILES.analysis, "analysis", analysis);
+  const analysisPath = await writeArtifact(outDir, ARTIFACT_FILES.analysis, "analysis", analysis);
+  setOutput("analysis-sha256", await fileSha256(analysisPath), ctx.env);
   setOutput("mode", analysis.mode, ctx.env);
   setOutput("has-candidates", String(candidates.length > 0), ctx.env);
   setOutput("has-sqli-candidates", "false", ctx.env);
@@ -19352,156 +19507,20 @@ Cleanup for #${pr.number}: ${result3.status === "none" ? "no remediation pull re
 }
 
 // src/pipeline/publish.ts
-import { access } from "node:fs/promises";
-import { join as join8 } from "node:path";
-var exists = (path) => access(path).then(
-  () => true,
-  () => false
-);
-async function runPublish(ctx) {
-  registerSecretsFromEnv(ctx.env);
-  const dir = artifactDir(ctx);
-  const analysis = await readArtifact(dir, ARTIFACT_FILES.analysis, "analysis");
-  const candidates = await loadCandidates(dir, analysis);
-  const run = readRunInfo(ctx.env);
-  const client = clientFor(ctx, analysis, run.repository);
-  const remediation = await publishBranch(ctx, client, analysis, candidates);
-  const publication = await publishComment(ctx, client, analysis, candidates, remediation);
-  const record = buildRunRecord({
-    analysis,
-    ...candidates ? { candidates } : {},
-    publication,
-    finishedAt: ctx.now().toISOString()
-  });
-  await writeArtifact(dir, ARTIFACT_FILES["remediation-run"], "remediation-run", record);
-  appendStepSummary(renderJobSummary(record), ctx.env);
-  ctx.log.info(
-    `Published: ${publication.status}${publication.reason ? ` (${publication.reason})` : ""}; remediation: ${remediation?.status ?? "n/a"}.`
-  );
-  return { mode: "publish", status: record.errors.length > 0 ? "failed" : "completed" };
-}
-async function loadCandidates(dir, analysis) {
-  const path = join8(dir, ARTIFACT_FILES.candidates);
-  if (!await exists(path)) {
-    if (analysis.hasCandidates) {
-      throw new EngineError(
-        "ARTIFACT_SCHEMA_INVALID",
-        "The analysis has candidates but the verification artifact is missing."
-      );
-    }
-    return void 0;
-  }
-  const candidates = await readArtifact(
-    dir,
-    ARTIFACT_FILES.candidates,
-    "candidates"
-  );
-  const mismatch = manifestMismatch(candidates);
-  if (mismatch || candidates.headSha !== analysis.pullRequest.headSha) {
-    throw new EngineError(
-      "ARTIFACT_SCHEMA_INVALID",
-      mismatch ?? "The verification artifact belongs to a different revision."
-    );
-  }
-  return candidates;
-}
-function clientFor(ctx, analysis, repository) {
-  if (analysis.mode === "SKIP") return void 0;
-  if (analysis.pullRequest.origin === "fork") return void 0;
-  const token = ctx.env["GITHUB_TOKEN"];
-  if (!token) return void 0;
-  return new GitHubClient({
-    token,
-    repository,
-    ...ctx.env["GITHUB_API_URL"] ? { apiUrl: ctx.env["GITHUB_API_URL"] } : {},
-    ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
-  });
-}
-async function publishBranch(ctx, client, analysis, candidates) {
-  if (!client || analysis.mode !== "FULL") return void 0;
-  const verified = (candidates?.remediations ?? []).filter(isVerified);
-  const n = analysis.pullRequest.number;
-  const findingCount = new Set(verified.flatMap((r) => r.findingIds)).size;
-  const preview = buildRunRecord({
-    analysis,
-    ...candidates ? { candidates } : {},
-    publication: { status: "comment-updated", remediation: { status: "created" } },
-    finishedAt: analysis.run.finishedAt
-  });
-  try {
-    return await publishRemediations({
-      scm: client,
-      prNumber: n,
-      headSha: analysis.pullRequest.headSha,
-      headRef: analysis.pullRequest.headRef,
-      remediations: verified,
-      runId: analysis.run.id,
-      engineVersion: ENGINE_VERSION,
-      title: `fix(security): remediate ${findingCount} finding${findingCount === 1 ? "" : "s"} from #${n}`,
-      body: verified.length > 0 ? renderPullRequestBody(preview, n) : "",
-      closingComment: "Closing this pull request: the original pull request no longer has findings the engine can fix automatically."
-    });
-  } catch (e) {
-    throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
-  }
-}
-async function publishComment(ctx, client, analysis, candidates, remediation) {
-  const extra = remediation ? { remediation } : {};
-  if (analysis.mode === "SKIP") {
-    return { status: "skipped", reason: analysis.modeReason ?? "SKIP", ...extra };
-  }
-  if (analysis.pullRequest.origin === "fork") {
-    return { status: "summary-only", reason: "fork: the token is read-only" };
-  }
-  if (!client) return { status: "summary-only", reason: "no token available", ...extra };
-  const preview = buildRunRecord({
-    analysis,
-    ...candidates ? { candidates } : {},
-    publication: { status: "comment-updated", ...extra },
-    finishedAt: analysis.run.finishedAt
-  });
-  try {
-    const result3 = await client.upsertStickyComment(
-      analysis.pullRequest.number,
-      SUMMARY_MARKER,
-      renderComment(preview)
-    );
-    return {
-      status: result3.created ? "comment-created" : "comment-updated",
-      commentId: result3.id,
-      ...extra
-    };
-  } catch (e) {
-    if (e instanceof GitHubApiError && (e.status === 403 || e.status === 404)) {
-      ctx.log.warning(
-        `Could not write the pull request comment (HTTP ${e.status}); using the job summary only.`
-      );
-      return {
-        status: "summary-only",
-        reason: `comment not permitted (HTTP ${e.status})`,
-        ...extra
-      };
-    }
-    throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
-  }
-}
-
-// src/pipeline/verify-static.ts
-import { readFile as readFile9 } from "node:fs/promises";
-import { homedir as homedir2, tmpdir as tmpdir4 } from "node:os";
+import { access as access2 } from "node:fs/promises";
 import { join as join11 } from "node:path";
 
 // src/verification/checks.ts
 import { readFile as readFile8 } from "node:fs/promises";
-import { join as join9 } from "node:path";
-function result2(checkId, remediationId2, status, reasonCode, summary, startedAt, mandatory = true) {
+import { join as join8 } from "node:path";
+function result2(checkId, remediationId2, status, reasonCode, summary2, startedAt, mandatory = true) {
   return {
     checkId,
     remediationId: remediationId2,
     status,
     reasonCode,
     mandatory,
-    evidence: { summary, durationMs: Math.max(0, Date.now() - startedAt) },
+    evidence: { summary: summary2, durationMs: Math.max(0, Date.now() - startedAt) },
     executedIn: "trusted-static"
   };
 }
@@ -19580,7 +19599,7 @@ function checkScope(remediation, allowedHosts, startedAt = Date.now()) {
 }
 async function hashResults(dir, paths) {
   const out = {};
-  for (const p of paths) out[p] = sha256Hex(await readFile8(join9(dir, p)));
+  for (const p of paths) out[p] = sha256Hex(await readFile8(join8(dir, p)));
   return out;
 }
 async function lockProblems(runner, projectDir) {
@@ -19620,7 +19639,7 @@ function httpsHost(resolved) {
 }
 
 // src/verification/static.ts
-import { join as join10 } from "node:path";
+import { join as join9 } from "node:path";
 function tuples(findings) {
   const out = /* @__PURE__ */ new Set();
   for (const f of findings) {
@@ -19654,7 +19673,7 @@ async function verifyStaticRound(input) {
     for (const r of input.remediations) {
       const dir = r.plan.projectDir;
       if (baseProblems.has(dir)) continue;
-      const p = await lockProblems(runner, join10(head.dir, dir));
+      const p = await lockProblems(runner, join9(head.dir, dir));
       baseProblems.set(dir, p.ok ? p.problems : /* @__PURE__ */ new Set(["__unavailable__"]));
     }
     const headTuples = tuples(baselineScan.findings);
@@ -19696,7 +19715,7 @@ async function verifyStaticRound(input) {
           scratch.dir,
           parseDiffFiles(r.patch.unifiedDiff).map((f) => f.path)
         );
-        const dir = join10(scratch.dir, r.plan.projectDir);
+        const dir = join9(scratch.dir, r.plan.projectDir);
         const after = await lockProblems(runner, dir);
         const base = baseProblems.get(r.plan.projectDir) ?? /* @__PURE__ */ new Set();
         if (!after.ok) {
@@ -19817,26 +19836,494 @@ function judge(checks) {
     return { discard: "DISCARD_VERIFICATION_NOT_RUN" };
   return {};
 }
+
+// src/verification/dynamic.ts
+import { access, readFile as readFile9 } from "node:fs/promises";
+import { join as join10 } from "node:path";
+var CHECKS = ["V8", "V9", "V10"];
+var TAIL_LINES = 40;
+var exists = (path) => access(path).then(
+  () => true,
+  () => false
+);
+var notRun2 = (reasonCode) => CHECKS.map((checkId) => ({ checkId, status: "Not Run", reasonCode, durationMs: 0 }));
+function quoteUntrusted(text) {
+  return text.split(/[\r\n]+/).filter((l) => l.trim() !== "").slice(-TAIL_LINES).map((l) => `| ${l.slice(0, 500).replace(/##\[/g, "## [")}`);
+}
+async function verifyDynamic(input) {
+  const rooted = input.remediations.some((r) => r.plan.projectDir === "");
+  if (!rooted || !await exists(join10(input.head.dir, "package-lock.json"))) {
+    return notRun2("NON_ROOT_PROJECT");
+  }
+  const commands = await readCommands(input.head.dir, input.config);
+  const now = input.now ?? Date.now;
+  const budget = input.config.verification.timeoutMinutes * 6e4;
+  const start = now();
+  const patched = await input.head.addWorktree(join10(input.scratchDir, "patched"), input.headSha);
+  const baseline = await input.head.addWorktree(join10(input.scratchDir, "baseline"), input.headSha);
+  await applyVerified(patched, input.remediations);
+  const first = await runPass(input, patched.dir, commands, start + budget / 2, "patched", {
+    typecheck: true,
+    test: true
+  });
+  const broken = (o) => o.kind === "failed" || o.kind === "timeout";
+  const needed = [first.install, first.build, first.typecheck, first.test].some(broken);
+  const second = needed ? await runPass(input, baseline.dir, commands, start + budget, "baseline", {
+    typecheck: broken(first.typecheck),
+    test: broken(first.test)
+  }) : void 0;
+  const installBroke = broken(first.install);
+  return [
+    judgeCheck(
+      "V8",
+      installBroke ? first.install : first.build,
+      installBroke ? second?.install : second?.build,
+      first.ms.install + first.ms.build
+    ),
+    judgeCheck("V9", first.typecheck, second?.typecheck, first.ms.typecheck),
+    judgeCheck("V10", first.test, second?.test, first.ms.test)
+  ];
+}
+function judgeCheck(checkId, patched, baseline, durationMs) {
+  const as = (status, reasonCode) => ({
+    checkId,
+    status,
+    reasonCode,
+    durationMs
+  });
+  switch (patched.kind) {
+    case "passed":
+      return as("Passed", patched.note ?? "OK");
+    case "absent":
+      return as(patched.status, patched.reason);
+    case "blocked":
+      return as("Not Run", patched.reason);
+    default: {
+      if (baseline?.kind === "failed") return as("Failed", "BASELINE_ALREADY_FAILING");
+      if (baseline?.kind === "blocked" && baseline.reason === "INSTALL_FAILED") {
+        return as("Failed", "BASELINE_ALREADY_FAILING");
+      }
+      if (baseline?.kind === "passed" || baseline?.kind === "absent")
+        return as("Failed", "REGRESSION");
+      return patched.kind === "failed" ? as("Failed", "TIMEOUT") : as("Not Run", "TIMEOUT");
+    }
+  }
+}
+async function readCommands(dir, config) {
+  let scripts = {};
+  try {
+    const manifest = JSON.parse(await readFile9(join10(dir, "package.json"), "utf8"));
+    scripts = manifest.scripts ?? {};
+  } catch {
+  }
+  const build = config.verification.buildCommand ?? (typeof scripts.build === "string" ? "npm run build" : void 0);
+  const test = config.verification.testCommand ?? (isRealTestScript(scripts.test) ? "npm test" : void 0);
+  return { ...build ? { build } : {}, ...test ? { test } : {} };
+}
+async function applyVerified(ws, remediations) {
+  const expected = {};
+  for (const r of remediations) {
+    const error = await ws.applyPatch(r.patch.unifiedDiff);
+    if (error !== null) {
+      throw new EngineError("ARTIFACT_SCHEMA_INVALID", `The verified patch ${r.id}: ${error}`);
+    }
+    Object.assign(expected, r.patch.results ?? {});
+  }
+  const actual = await hashResults(ws.dir, Object.keys(expected));
+  if (Object.entries(expected).some(([path, sha]) => actual[path] !== sha)) {
+    throw new EngineError(
+      "ARTIFACT_SCHEMA_INVALID",
+      "The patched files differ from the verified ones."
+    );
+  }
+}
+async function runPass(input, dir, commands, deadline, label, wanted) {
+  const now = input.now ?? Date.now;
+  const ms = { install: 0, build: 0, typecheck: 0, test: 0 };
+  const exec = async (step, command, args) => {
+    const left = deadline - now();
+    if (left <= 0) return { kind: "timeout" };
+    const res = await input.runner.run({
+      command,
+      args,
+      cwd: dir,
+      timeoutMs: left,
+      env: { CI: "true" },
+      killTree: true,
+      keepTail: true,
+      maxOutputBytes: 256 * 1024
+    });
+    ms[step] = res.durationMs;
+    const ok = res.exitCode === 0 && !res.timedOut;
+    input.log(
+      `${label} ${step}: ${ok ? "passed" : res.timedOut ? "timed out" : `exit ${String(res.exitCode)}`} (${(res.durationMs / 1e3).toFixed(1)} s)`
+    );
+    if (ok) return { kind: "passed" };
+    for (const line of quoteUntrusted(`${res.stdout}
+${res.stderr}`)) input.log(line);
+    return res.timedOut ? { kind: "timeout" } : { kind: "failed" };
+  };
+  const install = await exec("install", "npm", ["ci", "--no-audit", "--no-fund"]);
+  if (install.kind !== "passed") {
+    const blocked2 = {
+      kind: "blocked",
+      reason: install.kind === "timeout" ? "TIMEOUT" : "INSTALL_FAILED"
+    };
+    return { install, build: blocked2, typecheck: blocked2, test: blocked2, ms };
+  }
+  const build = commands.build === void 0 ? { kind: "passed", note: "NO_BUILD_SCRIPT" } : await exec("build", "sh", ["-c", commands.build]);
+  const tsc = join10(dir, "node_modules", ".bin", "tsc");
+  let typecheck = { kind: "absent", status: "Not Applicable", reason: "NO_TSCONFIG" };
+  if (wanted.typecheck && await exists(join10(dir, "tsconfig.json")) && await exists(tsc)) {
+    typecheck = await exec("typecheck", tsc, ["--noEmit"]);
+  }
+  let test = { kind: "absent", status: "Not Run", reason: "NO_TEST_SCRIPT" };
+  if (wanted.test && commands.test !== void 0) {
+    test = await exec("test", "sh", ["-c", commands.test]);
+  }
+  return { install, build, typecheck, test, ms };
+}
+
+// src/verification/rules.ts
+var STAGE = {
+  V8: "Install and build",
+  V9: "Typecheck",
+  V10: "Tests"
+};
+function summary(c) {
+  const stage = STAGE[c.checkId];
+  switch (c.reasonCode) {
+    case "OK":
+      return `${stage} passed on the patched code.`;
+    case "NO_BUILD_SCRIPT":
+      return "Dependencies installed; the project has no build script.";
+    case "NO_TSCONFIG":
+      return "No tsconfig.json with an installed TypeScript.";
+    case "NO_TEST_SCRIPT":
+      return "The project defines no test command.";
+    case "NON_ROOT_PROJECT":
+      return "Only an npm project at the repository root is built and tested.";
+    case "BASELINE_ALREADY_FAILING":
+      return `${stage} fails both with and without the fixes.`;
+    case "REGRESSION":
+      return `${stage} passes without the fixes and fails with them.`;
+    case "TIMEOUT":
+      return `${stage} did not finish within the time budget.`;
+    case "INSTALL_FAILED":
+      return "Not run: the dependencies could not be installed.";
+    default:
+      return "Dynamic verification did not produce a result.";
+  }
+}
+var combined = (c) => ({
+  checkId: c.checkId,
+  remediationId: "combined",
+  status: c.status,
+  reasonCode: c.reasonCode,
+  mandatory: false,
+  evidence: { summary: summary(c), durationMs: c.durationMs },
+  executedIn: "untrusted-dynamic"
+});
+var unavailable = ["V8", "V9", "V10"].map((checkId) => ({
+  checkId,
+  status: "Not Run",
+  reasonCode: "DYNAMIC_VERIFICATION_NOT_AVAILABLE",
+  durationMs: 0
+}));
 function pendingDynamicChecks() {
-  return ["V8", "V9", "V10"].map((id) => ({
-    checkId: id,
-    remediationId: "combined",
-    status: "Not Run",
-    reasonCode: "DYNAMIC_VERIFICATION_NOT_AVAILABLE",
-    mandatory: false,
-    evidence: {
-      summary: "Dynamic verification (install, build, typecheck, tests) is not available in this version.",
-      durationMs: 0
-    },
-    executedIn: "untrusted-dynamic"
-  }));
+  return unavailable.map(combined);
+}
+var blocks = (c) => c.status === "Failed" && c.reasonCode !== "BASELINE_ALREADY_FAILING";
+function applyDynamicRules(remediations, checks = unavailable) {
+  const results = checks.map(combined);
+  if (checks.some(blocks)) {
+    return {
+      remediations: remediations.map(
+        (r) => r.status === "verified" ? { ...r, status: "discarded", discardCode: "DISCARD_COMBINED_REGRESSION" } : r
+      ),
+      combinedVerification: results
+    };
+  }
+  let dropped = false;
+  const out = remediations.map((r) => {
+    if (r.status !== "verified") return r;
+    const own = r.plan.jump !== "minor" ? [] : results.filter((v) => v.checkId === "V8" || v.checkId === "V10").map((v) => ({
+      ...v,
+      remediationId: r.id,
+      mandatory: true,
+      ...r.plan.projectDir === "" ? {} : { status: "Not Run", reasonCode: "NON_ROOT_PROJECT" }
+    }));
+    const verification = [...r.verification, ...own];
+    const verdict = judge(verification);
+    const code2 = verdict.discard ?? (dropped ? "DISCARD_VERIFICATION_NOT_RUN" : void 0);
+    if (code2 === void 0) return { ...r, verification };
+    dropped = true;
+    return { ...r, verification, status: "discarded", discardCode: code2 };
+  });
+  const survivors = out.some((r) => r.status === "verified");
+  return {
+    remediations: out,
+    // What passed on the whole set says nothing certain about the reduced one.
+    combinedVerification: dropped && survivors ? results.map(
+      (v) => v.status === "Passed" ? {
+        ...v,
+        status: "Not Run",
+        reasonCode: "VERIFIED_ON_DIFFERENT_SET",
+        evidence: {
+          ...v.evidence,
+          summary: "Passed only with a fix that was then discarded."
+        }
+      } : v
+    ) : results
+  };
+}
+
+// src/pipeline/inputs.ts
+function expectedDigest(env, artifact) {
+  return env[artifact === "analysis" ? "RE_ANALYSIS_SHA256" : "RE_CANDIDATES_SHA256"];
+}
+function configOf(analysis) {
+  const config = analysis.effectiveConfig;
+  if (!config || `sha256:${sha256Hex(stableStringify(config))}` !== analysis.config.effectiveHash) {
+    throw new EngineError(
+      "ARTIFACT_SCHEMA_INVALID",
+      "The configuration in the analysis does not match its recorded hash."
+    );
+  }
+  return config;
+}
+
+// src/pipeline/publish.ts
+var exists2 = (path) => access2(path).then(
+  () => true,
+  () => false
+);
+async function runPublish(ctx) {
+  registerSecretsFromEnv(ctx.env);
+  const dir = artifactDir(ctx);
+  const analysis = await readArtifact(
+    dir,
+    ARTIFACT_FILES.analysis,
+    "analysis",
+    expectedDigest(ctx.env, "analysis")
+  );
+  const candidates = await finalCandidates(ctx, analysis, await loadCandidates(ctx, dir, analysis));
+  const run = readRunInfo(ctx.env);
+  const client = clientFor(ctx, analysis, run.repository);
+  const remediation = await publishBranch(ctx, client, analysis, candidates);
+  const publication = await publishComment(ctx, client, analysis, candidates, remediation);
+  const record = buildRunRecord({
+    analysis,
+    ...candidates ? { candidates } : {},
+    publication,
+    finishedAt: ctx.now().toISOString()
+  });
+  await writeArtifact(dir, ARTIFACT_FILES["remediation-run"], "remediation-run", record);
+  appendStepSummary(renderJobSummary(record), ctx.env);
+  ctx.log.info(
+    `Published: ${publication.status}${publication.reason ? ` (${publication.reason})` : ""}; remediation: ${remediation?.status ?? "n/a"}.`
+  );
+  return { mode: "publish", status: record.errors.length > 0 ? "failed" : "completed" };
+}
+async function loadCandidates(ctx, dir, analysis) {
+  const path = join11(dir, ARTIFACT_FILES.candidates);
+  if (!await exists2(path)) {
+    if (analysis.hasCandidates) {
+      throw new EngineError(
+        "ARTIFACT_SCHEMA_INVALID",
+        "The analysis has candidates but the verification artifact is missing."
+      );
+    }
+    return void 0;
+  }
+  const candidates = await readArtifact(
+    dir,
+    ARTIFACT_FILES.candidates,
+    "candidates",
+    expectedDigest(ctx.env, "candidates")
+  );
+  const mismatch = manifestMismatch(candidates);
+  if (mismatch || candidates.headSha !== analysis.pullRequest.headSha) {
+    throw new EngineError(
+      "ARTIFACT_SCHEMA_INVALID",
+      mismatch ?? "The verification artifact belongs to a different revision."
+    );
+  }
+  return candidates;
+}
+async function finalCandidates(ctx, analysis, candidates) {
+  if (analysis.mode !== "FULL" || !candidates?.remediations.some((r) => r.status === "verified")) {
+    return candidates;
+  }
+  const dir = getInput(ctx.env, "dynamic-dir");
+  let results;
+  if (dir && await exists2(join11(dir, ARTIFACT_FILES["dynamic-results"]))) {
+    results = await readArtifact(
+      dir,
+      ARTIFACT_FILES["dynamic-results"],
+      "dynamic-results"
+    );
+    if (results.headSha !== candidates.headSha || results.combinedPatchSha256 !== candidates.manifest.combinedPatchSha256) {
+      throw new EngineError(
+        "ARTIFACT_SCHEMA_INVALID",
+        "The dynamic results belong to a different revision or set of patches."
+      );
+    }
+  }
+  return { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) };
+}
+function clientFor(ctx, analysis, repository) {
+  if (analysis.mode === "SKIP") return void 0;
+  if (analysis.pullRequest.origin === "fork") return void 0;
+  const token = ctx.env["GITHUB_TOKEN"];
+  if (!token) return void 0;
+  return new GitHubClient({
+    token,
+    repository,
+    ...ctx.env["GITHUB_API_URL"] ? { apiUrl: ctx.env["GITHUB_API_URL"] } : {},
+    ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
+  });
+}
+async function publishBranch(ctx, client, analysis, candidates) {
+  if (!client || analysis.mode !== "FULL") return void 0;
+  const verified = (candidates?.remediations ?? []).filter(isVerified);
+  const n = analysis.pullRequest.number;
+  const findingCount = new Set(verified.flatMap((r) => r.findingIds)).size;
+  const preview = buildRunRecord({
+    analysis,
+    ...candidates ? { candidates } : {},
+    publication: { status: "comment-updated", remediation: { status: "created" } },
+    finishedAt: analysis.run.finishedAt
+  });
+  try {
+    return await publishRemediations({
+      scm: client,
+      prNumber: n,
+      headSha: analysis.pullRequest.headSha,
+      headRef: analysis.pullRequest.headRef,
+      remediations: verified,
+      runId: analysis.run.id,
+      engineVersion: ENGINE_VERSION,
+      title: `fix(security): remediate ${findingCount} finding${findingCount === 1 ? "" : "s"} from #${n}`,
+      body: verified.length > 0 ? renderPullRequestBody(preview, n) : "",
+      closingComment: "Closing this pull request: there is no verified fix left to propose for the original pull request."
+    });
+  } catch (e) {
+    throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
+  }
+}
+async function publishComment(ctx, client, analysis, candidates, remediation) {
+  const extra = remediation ? { remediation } : {};
+  if (analysis.mode === "SKIP") {
+    return { status: "skipped", reason: analysis.modeReason ?? "SKIP", ...extra };
+  }
+  if (analysis.pullRequest.origin === "fork") {
+    return { status: "summary-only", reason: "fork: the token is read-only" };
+  }
+  if (!client) return { status: "summary-only", reason: "no token available", ...extra };
+  const preview = buildRunRecord({
+    analysis,
+    ...candidates ? { candidates } : {},
+    publication: { status: "comment-updated", ...extra },
+    finishedAt: analysis.run.finishedAt
+  });
+  try {
+    const result3 = await client.upsertStickyComment(
+      analysis.pullRequest.number,
+      SUMMARY_MARKER,
+      renderComment(preview)
+    );
+    return {
+      status: result3.created ? "comment-created" : "comment-updated",
+      commentId: result3.id,
+      ...extra
+    };
+  } catch (e) {
+    if (e instanceof GitHubApiError && (e.status === 403 || e.status === 404)) {
+      ctx.log.warning(
+        `Could not write the pull request comment (HTTP ${e.status}); using the job summary only.`
+      );
+      return {
+        status: "summary-only",
+        reason: `comment not permitted (HTTP ${e.status})`,
+        ...extra
+      };
+    }
+    throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
+  }
+}
+
+// src/pipeline/verify-dynamic.ts
+import { mkdtemp as mkdtemp3 } from "node:fs/promises";
+import { tmpdir as tmpdir4 } from "node:os";
+import { join as join12 } from "node:path";
+async function runVerifyDynamic(ctx) {
+  registerSecretsFromEnv(ctx.env);
+  const dir = artifactDir(ctx);
+  const analysis = await readArtifact(
+    dir,
+    ARTIFACT_FILES.analysis,
+    "analysis",
+    expectedDigest(ctx.env, "analysis")
+  );
+  const candidates = await readArtifact(
+    dir,
+    ARTIFACT_FILES.candidates,
+    "candidates",
+    expectedDigest(ctx.env, "candidates")
+  );
+  const headSha = analysis.pullRequest.headSha;
+  const mismatch = manifestMismatch(candidates);
+  if (mismatch || candidates.headSha !== headSha) {
+    throw new EngineError(
+      "ARTIFACT_SCHEMA_INVALID",
+      mismatch ?? "The verification artifact belongs to a different revision."
+    );
+  }
+  const verified = candidates.remediations.filter((r) => r.status === "verified");
+  if (analysis.mode !== "FULL" || verified.length === 0) {
+    return { mode: "verify-dynamic", status: "noop" };
+  }
+  const config = configOf(analysis);
+  const scratchDir = await mkdtemp3(join12(ctx.env["RUNNER_TEMP"] ?? tmpdir4(), "re-dynamic-"));
+  const checks = await ctx.log.group(
+    "Verify (dynamic)",
+    () => verifyDynamic({
+      head: new Workspace(targetDir(ctx), ctx.runner),
+      headSha,
+      scratchDir,
+      config,
+      runner: ctx.runner,
+      remediations: verified,
+      log: (line) => ctx.log.info(line)
+    })
+  );
+  const results = {
+    schemaVersion: "1.0.0",
+    headSha,
+    combinedPatchSha256: candidates.manifest.combinedPatchSha256,
+    checks
+  };
+  await writeArtifact(dir, ARTIFACT_FILES["dynamic-results"], "dynamic-results", results);
+  ctx.log.info(
+    `Dynamic verification: ${checks.map((c) => `${c.checkId} ${c.status} (${c.reasonCode})`).join(", ")}.`
+  );
+  return { mode: "verify-dynamic", status: "completed" };
 }
 
 // src/pipeline/verify-static.ts
+import { readFile as readFile10 } from "node:fs/promises";
+import { homedir as homedir2, tmpdir as tmpdir5 } from "node:os";
+import { join as join13 } from "node:path";
 async function runVerifyStatic(ctx) {
   registerSecretsFromEnv(ctx.env);
   const dir = artifactDir(ctx);
-  const analysis = await readArtifact(dir, ARTIFACT_FILES.analysis, "analysis");
+  const analysis = await readArtifact(
+    dir,
+    ARTIFACT_FILES.analysis,
+    "analysis",
+    expectedDigest(ctx.env, "analysis")
+  );
   const headSha = analysis.pullRequest.headSha;
   const initial = [...analysis.candidates ?? []];
   let final = [];
@@ -19850,7 +20337,8 @@ async function runVerifyStatic(ctx) {
     combinedVerification: pendingDynamicChecks(),
     manifest: buildManifest(final)
   };
-  await writeArtifact(dir, ARTIFACT_FILES.candidates, "candidates", candidates);
+  const path = await writeArtifact(dir, ARTIFACT_FILES.candidates, "candidates", candidates);
+  setOutput("candidates-sha256", await fileSha256(path), ctx.env);
   const survivors = final.filter((r) => r.status === "verified");
   setOutput("verified-count", String(survivors.length), ctx.env);
   ctx.log.info(
@@ -19861,11 +20349,11 @@ async function runVerifyStatic(ctx) {
 async function verifyChain(ctx, analysis, initial) {
   const headSha = analysis.pullRequest.headSha;
   const lock = parseToolsLock(
-    await readFile9(join11(ctx.engineRoot, "tools", "tools.lock.json"), "utf8")
+    await readFile10(join13(ctx.engineRoot, "tools", "tools.lock.json"), "utf8")
   );
   const installer = new ToolInstaller({
     lock,
-    cacheDir: ctx.env["RE_TOOLS_DIR"] ?? join11(homedir2(), ".cache", "remediation-engine", "tools"),
+    cacheDir: ctx.env["RE_TOOLS_DIR"] ?? join13(homedir2(), ".cache", "remediation-engine", "tools"),
     platform: currentPlatform(),
     runner: ctx.runner,
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
@@ -19877,8 +20365,8 @@ async function verifyChain(ctx, analysis, initial) {
     runner: ctx.runner
   });
   const head = new Workspace(targetDir(ctx), ctx.runner);
-  const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir4();
-  const neutralDir = join11(tmp, `re-neutral-${process.pid}`);
+  const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir5();
+  const neutralDir = join13(tmp, `re-neutral-${process.pid}`);
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
     neutralDir,
@@ -19890,7 +20378,7 @@ async function verifyChain(ctx, analysis, initial) {
     const res = await verifyStaticRound({
       head,
       headSha,
-      scratchDir: join11(tmp, `re-verify-${process.pid}-${round}`),
+      scratchDir: join13(tmp, `re-verify-${process.pid}-${round}`),
       config: configOf(analysis),
       runner: ctx.runner,
       osv,
@@ -19905,7 +20393,7 @@ async function verifyChain(ctx, analysis, initial) {
     const steps = res.remediations.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
     const outcomes = await remediator.buildChain(
       head,
-      join11(tmp, `re-rebuild-${process.pid}-${round}`),
+      join13(tmp, `re-rebuild-${process.pid}-${round}`),
       headSha,
       steps
     );
@@ -19917,16 +20405,6 @@ async function verifyChain(ctx, analysis, initial) {
   }
   return discarded;
 }
-function configOf(analysis) {
-  const config = analysis.effectiveConfig;
-  if (!config || `sha256:${sha256Hex(stableStringify(config))}` !== analysis.config.effectiveHash) {
-    throw new EngineError(
-      "ARTIFACT_SCHEMA_INVALID",
-      "The configuration in the analysis does not match its recorded hash."
-    );
-  }
-  return config;
-}
 
 // src/pipeline/index.ts
 async function runMode(mode, ctx) {
@@ -19935,6 +20413,8 @@ async function runMode(mode, ctx) {
       return runAnalyze(ctx);
     case "verify-static":
       return runVerifyStatic(ctx);
+    case "verify-dynamic":
+      return runVerifyDynamic(ctx);
     case "publish":
       return runPublish(ctx);
     case "cleanup":

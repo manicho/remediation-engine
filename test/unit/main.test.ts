@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUN_MODES } from '../../src/domain/index.ts';
 import { main } from '../../src/main.ts';
 
-const IMPLEMENTED = ['analyze', 'verify-static', 'publish', 'cleanup'];
+const IMPLEMENTED = ['analyze', 'verify-static', 'verify-dynamic', 'publish', 'cleanup'];
 
 describe('main dispatch', () => {
   it.each(RUN_MODES.filter((m) => !IMPLEMENTED.includes(m)))(

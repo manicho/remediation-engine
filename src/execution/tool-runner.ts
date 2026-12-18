@@ -11,6 +11,13 @@ export interface ToolCommand {
   /** Cap per stream; the excess is dropped and `truncated` is set. Default 1 MiB. */
   readonly maxOutputBytes?: number;
   readonly stdin?: string;
+  /**
+   * Run in its own process group and kill the whole tree on timeout or exit. For commands that
+   * execute code of the pull request, which may leave children holding the output pipes.
+   */
+  readonly killTree?: boolean;
+  /** Keep the last bytes of each stream instead of the first ones when the cap is exceeded. */
+  readonly keepTail?: boolean;
 }
 
 export interface ToolResult {
@@ -73,6 +80,7 @@ export class ProcessToolRunner implements ToolRunner {
         cwd: cmd.cwd,
         env: sanitizedEnv(this.baseEnv, cmd.env),
         stdio: ['pipe', 'pipe', 'pipe'],
+        detached: cmd.killTree === true,
       });
       const out: Buffer[] = [];
       const err: Buffer[] = [];
@@ -82,6 +90,19 @@ export class ProcessToolRunner implements ToolRunner {
       let timedOut = false;
 
       const collect = (chunks: Buffer[], size: number, chunk: Buffer): number => {
+        if (cmd.keepTail) {
+          chunks.push(chunk);
+          let total = size + chunk.length;
+          while (total > cap) {
+            truncated = true;
+            const first = chunks[0] as Buffer;
+            const excess = total - cap;
+            if (first.length <= excess) chunks.shift();
+            else chunks[0] = first.subarray(excess);
+            total -= Math.min(first.length, excess);
+          }
+          return total;
+        }
         const room = cap - size;
         if (room <= 0) {
           truncated = true;
@@ -98,13 +119,37 @@ export class ProcessToolRunner implements ToolRunner {
       child.stdout.on('data', (c: Buffer) => (outBytes = collect(out, outBytes, c)));
       child.stderr.on('data', (c: Buffer) => (errBytes = collect(err, errBytes, c)));
 
+      const kill = (): void => {
+        if (!cmd.killTree || child.pid === undefined) {
+          child.kill('SIGKILL');
+          return;
+        }
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          // The group is already gone.
+        }
+      };
       const timer = setTimeout(() => {
         timedOut = true;
-        child.kill('SIGKILL');
+        kill();
       }, cmd.timeoutMs);
+      let drain: NodeJS.Timeout | undefined;
+      if (cmd.killTree) {
+        // A process that survived (or left the group) must not keep the pipes, and us, open.
+        child.on('exit', () => {
+          drain = setTimeout(() => {
+            kill();
+            child.stdout.destroy();
+            child.stderr.destroy();
+          }, 5_000);
+        });
+      }
 
       const finish = (exitCode: number | null, spawnError?: string): void => {
         clearTimeout(timer);
+        clearTimeout(drain);
+        if (cmd.killTree) kill();
         resolve({
           exitCode,
           stdout: maskText(Buffer.concat(out).toString('utf8')),

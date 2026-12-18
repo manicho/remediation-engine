@@ -7,8 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- The analysis and the verified patches are pinned by SHA-256 job outputs, and the workflow no
+  longer restores a tool cache, so that code of a pull request cannot alter what gets published.
+
 ### Added
 
+- Dynamic verification (`verify-dynamic`): install, build, typecheck and tests of the fixed code
+  in a job without secrets or write access, a baseline comparison to tell regressions from
+  pre-existing failures, and minor dependency upgrades when build and tests pass.
 - Deterministic dependency remediation: minimal OSV-clean target version, jump
   classification, range-style preservation, in-range transitive fixes, and explicit
   abstention codes; static verification (patch integrity, scope and registry allowlist,

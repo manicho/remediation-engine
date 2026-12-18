@@ -5,7 +5,8 @@ import type { ChainOutcome, ChainStep } from '../remediation/index.ts';
 /**
  * One remediation per package and lockfile: findings of the same package (for example two vulnerable
  * copies) share the highest target any of them needs, which clears all of them (ADR-016).
- * Steps are ordered by lockfile and package so that the commit chain is deterministic.
+ * Steps are ordered by jump (patch steps first), lockfile and package, so that the commit chain is
+ * deterministic and dropping every minor step later leaves an intact prefix (ADR-017).
  */
 export function groupSteps(decisions: readonly Decision[]): ChainStep[] {
   const groups = new Map<string, { plan: DependencyPlan; findingIds: string[] }>();
@@ -19,8 +20,10 @@ export function groupSteps(decisions: readonly Decision[]): ChainStep[] {
       if (compareVersions(d.plan.to, g.plan.to) > 0) g.plan = d.plan;
     }
   }
+  const order = ([key, g]: [string, { plan: DependencyPlan }]): string =>
+    `${g.plan.jump === 'minor' ? 1 : 0}|${key}`;
   return [...groups.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))
     .map(([, g]) => ({ plan: g.plan, findingIds: g.findingIds.sort() }));
 }
 

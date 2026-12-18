@@ -12,6 +12,9 @@ inputs:
   artifact-dir:
     description: Directory used to hand artifacts over between jobs.
     required: false
+  dynamic-dir:
+    description: Directory the publish job downloads the untrusted dynamic results into.
+    required: false
 runs:
   using: node24
   main: dist/index.js

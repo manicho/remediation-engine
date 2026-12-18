@@ -1,0 +1,251 @@
+import { access, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { isRealTestScript } from '../domain/index.ts';
+import type {
+  DynamicCheck,
+  DynamicCheckId,
+  EffectiveConfig,
+  Remediation,
+  VerificationReasonCode,
+  VerificationStatus,
+} from '../domain/index.ts';
+import type { ToolResult, ToolRunner, Workspace } from '../execution/index.ts';
+import { EngineError } from '../shared/index.ts';
+import { hashResults } from './checks.ts';
+
+/**
+ * Dynamic verification V8–V10 (docs §7.3, ADR-017). This is the only code of the engine that
+ * executes code of the pull request; it runs in a job without secrets or write permissions, and
+ * reports nothing but statuses, reason codes and durations.
+ */
+
+type Outcome =
+  | { readonly kind: 'passed'; readonly note?: VerificationReasonCode }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'timeout' }
+  | { readonly kind: 'absent'; readonly status: VerificationStatus; readonly reason: Reason }
+  | { readonly kind: 'blocked'; readonly reason: 'INSTALL_FAILED' | 'TIMEOUT' };
+
+type Reason = VerificationReasonCode;
+type Step = 'install' | 'build' | 'typecheck' | 'test';
+
+interface Commands {
+  readonly build?: string;
+  readonly test?: string;
+}
+
+interface Pass {
+  install: Outcome;
+  build: Outcome;
+  typecheck: Outcome;
+  test: Outcome;
+  ms: Record<Step, number>;
+}
+
+export interface DynamicVerificationInput {
+  /** Clean checkout of the analyzed head. */
+  readonly head: Workspace;
+  readonly headSha: string;
+  /** Directory the two scratch worktrees are created under. */
+  readonly scratchDir: string;
+  readonly config: EffectiveConfig;
+  readonly runner: ToolRunner;
+  /** Verified remediations, in chain order. */
+  readonly remediations: readonly Remediation[];
+  /** Receives the output tail of commands that did not succeed. */
+  readonly log: (line: string) => void;
+  readonly now?: () => number;
+}
+
+const CHECKS: readonly DynamicCheckId[] = ['V8', 'V9', 'V10'];
+const TAIL_LINES = 40;
+
+const exists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+
+const notRun = (reasonCode: Reason): DynamicCheck[] =>
+  CHECKS.map((checkId) => ({ checkId, status: 'Not Run', reasonCode, durationMs: 0 }));
+
+/** Output of the pull request's code must never be read by the runner as a workflow command. */
+export function quoteUntrusted(text: string): string[] {
+  return text
+    .split(/[\r\n]+/)
+    .filter((l) => l.trim() !== '')
+    .slice(-TAIL_LINES)
+    .map((l) => `| ${l.slice(0, 500).replace(/##\[/g, '## [')}`);
+}
+
+export async function verifyDynamic(input: DynamicVerificationInput): Promise<DynamicCheck[]> {
+  const rooted = input.remediations.some((r) => r.plan.projectDir === '');
+  if (!rooted || !(await exists(join(input.head.dir, 'package-lock.json')))) {
+    return notRun('NON_ROOT_PROJECT');
+  }
+  // What to run is decided before any code of the pull request has executed.
+  const commands = await readCommands(input.head.dir, input.config);
+  const now = input.now ?? Date.now;
+  const budget = input.config.verification.timeoutMinutes * 60_000;
+  const start = now();
+
+  const patched = await input.head.addWorktree(join(input.scratchDir, 'patched'), input.headSha);
+  const baseline = await input.head.addWorktree(join(input.scratchDir, 'baseline'), input.headSha);
+  await applyVerified(patched, input.remediations);
+
+  // Half of the budget for the patched code; the baseline, only needed on failure, gets the rest.
+  const first = await runPass(input, patched.dir, commands, start + budget / 2, 'patched', {
+    typecheck: true,
+    test: true,
+  });
+  const broken = (o: Outcome): boolean => o.kind === 'failed' || o.kind === 'timeout';
+  const needed = [first.install, first.build, first.typecheck, first.test].some(broken);
+  const second = needed
+    ? await runPass(input, baseline.dir, commands, start + budget, 'baseline', {
+        typecheck: broken(first.typecheck),
+        test: broken(first.test),
+      })
+    : undefined;
+
+  const installBroke = broken(first.install);
+  return [
+    judgeCheck(
+      'V8',
+      installBroke ? first.install : first.build,
+      installBroke ? second?.install : second?.build,
+      first.ms.install + first.ms.build,
+    ),
+    judgeCheck('V9', first.typecheck, second?.typecheck, first.ms.typecheck),
+    judgeCheck('V10', first.test, second?.test, first.ms.test),
+  ];
+}
+
+/** Rule R (docs §7.3): a failure only counts as a regression when the baseline did not fail too. */
+function judgeCheck(
+  checkId: DynamicCheckId,
+  patched: Outcome,
+  baseline: Outcome | undefined,
+  durationMs: number,
+): DynamicCheck {
+  const as = (status: VerificationStatus, reasonCode: Reason): DynamicCheck => ({
+    checkId,
+    status,
+    reasonCode,
+    durationMs,
+  });
+  switch (patched.kind) {
+    case 'passed':
+      return as('Passed', patched.note ?? 'OK');
+    case 'absent':
+      return as(patched.status, patched.reason);
+    case 'blocked':
+      return as('Not Run', patched.reason);
+    default: {
+      if (baseline?.kind === 'failed') return as('Failed', 'BASELINE_ALREADY_FAILING');
+      if (baseline?.kind === 'blocked' && baseline.reason === 'INSTALL_FAILED') {
+        return as('Failed', 'BASELINE_ALREADY_FAILING');
+      }
+      if (baseline?.kind === 'passed' || baseline?.kind === 'absent')
+        return as('Failed', 'REGRESSION');
+      // The baseline did not finish. A command that exited with an error cannot be excused; one
+      // that only ran out of time (slow suite on both sides) was simply not verified.
+      return patched.kind === 'failed' ? as('Failed', 'TIMEOUT') : as('Not Run', 'TIMEOUT');
+    }
+  }
+}
+
+async function readCommands(dir: string, config: EffectiveConfig): Promise<Commands> {
+  let scripts: { build?: unknown; test?: unknown } = {};
+  try {
+    const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as {
+      scripts?: typeof scripts;
+    };
+    scripts = manifest.scripts ?? {};
+  } catch {
+    // Without a readable manifest there is nothing to run beyond the install.
+  }
+  const build =
+    config.verification.buildCommand ??
+    (typeof scripts.build === 'string' ? 'npm run build' : undefined);
+  const test =
+    config.verification.testCommand ?? (isRealTestScript(scripts.test) ? 'npm test' : undefined);
+  return { ...(build ? { build } : {}), ...(test ? { test } : {}) };
+}
+
+/** Applies the verified chain and checks that the files are byte for byte the verified ones. */
+async function applyVerified(ws: Workspace, remediations: readonly Remediation[]): Promise<void> {
+  const expected: Record<string, string> = {};
+  for (const r of remediations) {
+    const error = await ws.applyPatch(r.patch.unifiedDiff);
+    if (error !== null) {
+      throw new EngineError('ARTIFACT_SCHEMA_INVALID', `The verified patch ${r.id}: ${error}`);
+    }
+    Object.assign(expected, r.patch.results ?? {});
+  }
+  const actual = await hashResults(ws.dir, Object.keys(expected));
+  if (Object.entries(expected).some(([path, sha]) => actual[path] !== sha)) {
+    throw new EngineError(
+      'ARTIFACT_SCHEMA_INVALID',
+      'The patched files differ from the verified ones.',
+    );
+  }
+}
+
+async function runPass(
+  input: DynamicVerificationInput,
+  dir: string,
+  commands: Commands,
+  deadline: number,
+  label: 'patched' | 'baseline',
+  wanted: { typecheck: boolean; test: boolean },
+): Promise<Pass> {
+  const now = input.now ?? Date.now;
+  const ms: Record<Step, number> = { install: 0, build: 0, typecheck: 0, test: 0 };
+
+  const exec = async (step: Step, command: string, args: string[]): Promise<Outcome> => {
+    const left = deadline - now();
+    if (left <= 0) return { kind: 'timeout' };
+    const res: ToolResult = await input.runner.run({
+      command,
+      args,
+      cwd: dir,
+      timeoutMs: left,
+      env: { CI: 'true' },
+      killTree: true,
+      keepTail: true,
+      maxOutputBytes: 256 * 1024,
+    });
+    ms[step] = res.durationMs;
+    const ok = res.exitCode === 0 && !res.timedOut;
+    input.log(
+      `${label} ${step}: ${ok ? 'passed' : res.timedOut ? 'timed out' : `exit ${String(res.exitCode)}`} (${(res.durationMs / 1000).toFixed(1)} s)`,
+    );
+    if (ok) return { kind: 'passed' };
+    for (const line of quoteUntrusted(`${res.stdout}\n${res.stderr}`)) input.log(line);
+    return res.timedOut ? { kind: 'timeout' } : { kind: 'failed' };
+  };
+
+  const install = await exec('install', 'npm', ['ci', '--no-audit', '--no-fund']);
+  if (install.kind !== 'passed') {
+    const blocked: Outcome = {
+      kind: 'blocked',
+      reason: install.kind === 'timeout' ? 'TIMEOUT' : 'INSTALL_FAILED',
+    };
+    return { install, build: blocked, typecheck: blocked, test: blocked, ms };
+  }
+  const build: Outcome =
+    commands.build === undefined
+      ? { kind: 'passed', note: 'NO_BUILD_SCRIPT' }
+      : await exec('build', 'sh', ['-c', commands.build]);
+
+  const tsc = join(dir, 'node_modules', '.bin', 'tsc');
+  let typecheck: Outcome = { kind: 'absent', status: 'Not Applicable', reason: 'NO_TSCONFIG' };
+  if (wanted.typecheck && (await exists(join(dir, 'tsconfig.json'))) && (await exists(tsc))) {
+    typecheck = await exec('typecheck', tsc, ['--noEmit']);
+  }
+  let test: Outcome = { kind: 'absent', status: 'Not Run', reason: 'NO_TEST_SCRIPT' };
+  if (wanted.test && commands.test !== undefined) {
+    test = await exec('test', 'sh', ['-c', commands.test]);
+  }
+  return { install, build, typecheck, test, ms };
+}

@@ -6,6 +6,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
+  DynamicCheck,
   EffectiveConfig,
   PublicationRecord,
   Remediation,
@@ -13,7 +14,7 @@ import type {
   RunRecord,
   VerificationResult,
 } from '../domain/index.ts';
-import { assertSchema, maskText, sha256Hex } from '../shared/index.ts';
+import { EngineError, assertSchema, maskText, sha256Hex } from '../shared/index.ts';
 import type { SchemaId } from '../shared/index.ts';
 
 export const MODULE_NAME = 'audit' as const;
@@ -24,6 +25,7 @@ export const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024;
 export const ARTIFACT_FILES = {
   analysis: 'analysis.json',
   candidates: 'candidates.json',
+  'dynamic-results': 'dynamic-results.json',
   'remediation-run': 'remediation-run.json',
 } as const;
 
@@ -53,6 +55,14 @@ export interface CandidatesArtifact {
     readonly combinedPatchSha256: string;
   };
   readonly errors?: readonly RunError[];
+}
+
+/** Output of `verify-dynamic`. Written by a job that runs untrusted code: data, never trusted. */
+export interface DynamicResultsArtifact {
+  readonly schemaVersion: '1.0.0';
+  readonly headSha: string;
+  readonly combinedPatchSha256: string;
+  readonly checks: readonly DynamicCheck[];
 }
 
 /** Integrity manifest of a chain of remediations (docs §9.2, `verify-static` step 5). */
@@ -103,13 +113,28 @@ export async function writeArtifact(
   return path;
 }
 
-/** Reads and schema-validates an artifact written by an earlier job (never trusted blindly). */
+export async function fileSha256(path: string): Promise<string> {
+  return sha256Hex(await readFile(path));
+}
+
+/**
+ * Reads and schema-validates an artifact written by an earlier job (never trusted blindly). With
+ * `expectedSha256` the file must also be byte for byte the one that job wrote.
+ */
 export async function readArtifact<T>(
   dir: string,
   fileName: string,
   schemaId: SchemaId,
+  expectedSha256?: string,
 ): Promise<T> {
-  const text = await readFile(join(dir, fileName), 'utf8');
+  const bytes = await readFile(join(dir, fileName));
+  if (expectedSha256 !== undefined && sha256Hex(bytes) !== expectedSha256) {
+    throw new EngineError(
+      'ARTIFACT_SCHEMA_INVALID',
+      `${fileName} is not the file the job that produced it wrote.`,
+    );
+  }
+  const text = bytes.toString('utf8');
   return assertSchema<T>(schemaId, JSON.parse(text));
 }
 

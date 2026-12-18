@@ -121,12 +121,17 @@ describe('P1 dependency policy', () => {
     expect(code(decide(facts({ from: '0.2.1', candidates: [cand('0.2.4')] })))).toBe('remediate');
   });
 
-  it('minor steps abstain until tests can run, or when disabled', () => {
+  it('minor steps need a root project with tests, and can be disabled', () => {
     const f = facts({ candidates: [cand('4.18.0')] });
     expect(code(decide(f))).toBe('ABSTAIN_MINOR_REQUIRES_TESTS');
-    expect(code(decide(f, config({ allowMinor: false })))).toBe('ABSTAIN_MINOR_DISABLED');
-    const enabled = decideDependency(finding(), f, config(), NOW, true);
-    expect(enabled.action).toBe('remediate');
+    const tested = facts({ candidates: [cand('4.18.0')], hasTestScript: true });
+    expect(code(decide(tested))).toBe('remediate');
+    expect(code(decide(tested, config({ allowMinor: false })))).toBe('ABSTAIN_MINOR_DISABLED');
+    expect(code(decide(facts({ ...tested, projectDir: 'app' })))).toBe(
+      'ABSTAIN_MINOR_REQUIRES_TESTS',
+    );
+    const custom = { ...config(), verification: { testCommand: 'make check', timeoutMinutes: 15 } };
+    expect(code(decide(f, custom))).toBe('remediate');
   });
 
   it('a release younger than the minimum age is refused', () => {

@@ -240,6 +240,7 @@ function collect(run, { prNumber, headBranch, headSha }) {
       number: rem.number,
       state: rem.state,
       base: rem.base.ref,
+      body: rem.body,
       files: api(`repos/${REPO}/pulls/${rem.number}/files?per_page=100`).map((f) => f.filename),
     };
     out.remediationCommits = commits.map((c) => c.commit.message);
@@ -378,11 +379,49 @@ async function pushDuringRun(id, headRepo, head, oldSha, identity, stamp) {
   return sha;
 }
 
+/** Closes every pull request and deletes every branch a scenario created. */
+function cleanUp({ pr, head, branches, fork }) {
+  const close = (n) =>
+    gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${n}`, '-f', 'state=closed'], {
+      allowFailure: true,
+    });
+  const drop = (repo, branch) =>
+    gh(['api', '--method', 'DELETE', `repos/${repo}/git/refs/heads/${branch}`], {
+      allowFailure: true,
+    });
+  if (pr) {
+    close(pr);
+    const owner = REPO.split('/')[0];
+    const second = gh(
+      [
+        'api',
+        `repos/${REPO}/pulls?state=open&head=${owner}:${encodeURIComponent(remediationBranch(pr))}`,
+      ],
+      { allowFailure: true },
+    );
+    for (const p of JSON.parse(second || '[]')) close(p.number);
+    drop(REPO, remediationBranch(pr));
+  }
+  for (const b of branches) drop(REPO, b);
+  // The fork is kept for reuse (deleting a repository needs the delete_repo scope, which this
+  // tool does not request); only the temporary branch is removed.
+  if (fork && head) drop(fork, head);
+}
+
 async function runScenario(id, def, identity, token) {
   const stamp = Date.now().toString(36);
   const main = api(`repos/${REPO}`).default_branch;
   const mainSha = api(`repos/${REPO}/git/ref/heads/${main}`).object.sha;
-  const created = { branches: [], pr: null, fork: null };
+  const created = { branches: [], pr: null, fork: null, head: null };
+  try {
+    return await exercise(id, def, identity, token, { stamp, main, mainSha, created });
+  } finally {
+    // Also when the scenario throws: no pull request or branch is left behind.
+    if (!rest.includes('--keep')) cleanUp(created);
+  }
+}
+
+async function exercise(id, def, identity, token, { stamp, main, mainSha, created }) {
   let base = main;
   const mkBranch = (repo, name, sha) => {
     apiWithBody('POST', `repos/${repo}/git/refs`, { ref: `refs/heads/${name}`, sha });
@@ -395,6 +434,7 @@ async function runScenario(id, def, identity, token) {
       upsertFile(REPO, base, p, c, `test(e2e): ${id} base configuration`, identity);
   }
   const head = `e2e/${id.toLowerCase()}-${stamp}`;
+  created.head = head;
   // A fork scenario pushes its branch to the fork and opens the pull request across repositories.
   const headRepo = def.fork ? (created.fork = await createFork(process.env.E2E_FORK_OWNER)) : REPO;
   mkBranch(
@@ -445,43 +485,6 @@ async function runScenario(id, def, identity, token) {
   if (def.flow === 'close') {
     failures.push(...(await closeFlow(base0, ctx)));
   }
-  created.remediationPrNumber = ctx.remediationPr?.number;
-
-  if (!rest.includes('--keep')) {
-    gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${pr.number}`, '-f', 'state=closed'], {
-      allowFailure: true,
-    });
-    if (created.remediationPrNumber) {
-      gh(
-        [
-          'api',
-          '--method',
-          'PATCH',
-          `repos/${REPO}/pulls/${created.remediationPrNumber}`,
-          '-f',
-          'state=closed',
-        ],
-        { allowFailure: true },
-      );
-    }
-    gh(
-      ['api', '--method', 'DELETE', `repos/${REPO}/git/refs/heads/${remediationBranch(pr.number)}`],
-      {
-        allowFailure: true,
-      },
-    );
-    for (const b of created.branches)
-      gh(['api', '--method', 'DELETE', `repos/${REPO}/git/refs/heads/${b}`], {
-        allowFailure: true,
-      });
-    // The fork is kept for reuse (deleting a repository needs the delete_repo scope, which
-    // this tool does not request); only the temporary branch is removed.
-    if (created.fork) {
-      gh(['api', '--method', 'DELETE', `repos/${created.fork}/git/refs/heads/${head}`], {
-        allowFailure: true,
-      });
-    }
-  }
   return {
     id,
     pr: pr.number,
@@ -511,7 +514,11 @@ async function runAll() {
       });
       continue;
     }
-    results.push(await runScenario(id, def, identity, token));
+    try {
+      results.push(await runScenario(id, def, identity, token));
+    } catch (e) {
+      results.push({ id, failures: [`FAILED: ${e.message}`] });
+    }
   }
   for (const r of results) {
     log(
