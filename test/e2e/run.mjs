@@ -157,7 +157,23 @@ function downloadRecord(run) {
 
 /** Creates a fork of the acceptance repository owned by another account or organization (S6). */
 async function createFork(owner) {
-  const name = `${REPO.split('/')[1]}-fork-${Date.now().toString(36)}`;
+  // GitHub allows one fork of a repository per owner; reuse it (and sync it) when it exists.
+  const existing = api(`repos/${REPO}/forks?per_page=100`).find((f) => f.owner.login === owner);
+  if (existing) {
+    gh(
+      [
+        'api',
+        '--method',
+        'POST',
+        `repos/${existing.full_name}/merge-upstream`,
+        '-f',
+        'branch=main',
+      ],
+      { allowFailure: true },
+    );
+    return existing.full_name;
+  }
+  const name = `${REPO.split('/')[1]}-fork`;
   gh([
     'api',
     '--method',
@@ -208,6 +224,7 @@ async function runScenario(id, def, identity, token) {
   const pr = apiWithBody('POST', `repos/${REPO}/pulls`, {
     title: `test(e2e): scenario ${id} - ${def.title}`,
     head: def.fork ? `${headRepo.split('/')[0]}:${head}` : head,
+    ...(def.fork ? { head_repo: headRepo } : {}),
     base,
     body: `Automated acceptance scenario ${id}.`,
   });
@@ -264,14 +281,12 @@ async function runScenario(id, def, identity, token) {
       gh(['api', '--method', 'DELETE', `repos/${REPO}/git/refs/heads/${b}`], {
         allowFailure: true,
       });
+    // The fork is kept for reuse (deleting a repository needs the delete_repo scope, which
+    // this tool does not request); only the temporary branch is removed.
     if (created.fork) {
-      const deleted = gh(['api', '--method', 'DELETE', `repos/${created.fork}`], {
+      gh(['api', '--method', 'DELETE', `repos/${created.fork}/git/refs/heads/${head}`], {
         allowFailure: true,
       });
-      if (deleted === null)
-        log(
-          `Could not delete the fork ${created.fork} (needs the delete_repo scope); delete it manually.`,
-        );
     }
   }
   return {
