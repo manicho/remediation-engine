@@ -68,14 +68,32 @@ El repositorio de aceptación necesita que Actions pueda crear PR; `test/e2e/run
 
 ## Resultados 🔍
 
-Se completan tras ejecutar los escenarios en el repositorio de aceptación (véase la sección «Verificación en aceptación» más abajo).
+Verificados empíricamente en el repositorio de aceptación (commit del motor `9292aae`):
+
+- **`needs` con jobs omitidos**: con `has-candidates` falso `verify-static` se omite y `publish` se ejecuta gracias a `!cancelled() && !failure() && …` (S1, S5, S10). Sin esa condición `publish` se omitiría.
+- **Descarga de artefactos**: `download-artifact` funciona en `verify-static` con solo `contents: read` y sin token del motor. No se probó con `permissions: {}` literal, porque cada job declara los permisos mínimos que necesita.
+- **Comentarios**: crear y editar el comentario único funciona con `pull-requests: write` (S1, S2).
+- Un push durante la ejecución cancela la ejecución previa por la concurrencia del llamador y la rama de remediación queda enraizada en la última cabeza (S8).
+
+## Verificación en aceptación (criterios §27, M2)
+
+| Escenario | Resultado | Ejecución |
+| --- | --- | --- |
+| S2 (2 parches, commits `fix(deps)`, trailers, V1/V2/V5/V6/V7 Passed, re-ejecución sin duplicados, commit manual no sobrescrito) | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50386691691 |
+| S2b (`ABSTAIN_MAJOR_UPGRADE`, `ABSTAIN_TRANSITIVE_NOT_RESOLVABLE`) | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50388368994 |
+| S2c (transitiva en rango, solo lockfile) | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50387707122 |
+| S8 (push durante la ejecución) | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50388782266 |
+| S12 (cierre del PR limpia el segundo PR y la rama) | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50387971687 |
+| S1, S5, S6, S10, S11 (regresión M1) | PASS | runs 50389062660, 50389222214, 50389409462, 50389648190, 50389840285 |
+
+`ABSTAIN_RELEASE_TOO_RECENT` **no se ejecutó** en aceptación (solo pruebas unitarias de la política).
+
+### Coste medido (D20)
+
+S2: 67 s de reloj, ≈ 3 minutos facturables (Analyze 16 s, Verify 15 s, Publish 16 s). Una ejecución sin remediaciones: ≈ 2 minutos. La estimación de §25 (5 min sin remediaciones, 16 min con ellas) es holgada; la verificación dinámica de M3 añadirá tiempo. No se modifica §25 hasta medir M3.
 
 ## Desviaciones
 
 - Los ítems de `propose` y secretos mencionados como pendientes en ADR-015 pertenecen a M4.
 - `ABSTAIN_RELEASE_TOO_RECENT` no se puede provocar de forma determinista con datos reales del registro; se cubre con pruebas unitarias de la política y, en aceptación, con descubrimiento dinámico de un aviso reciente si existe (en otro caso se informa como no ejecutado).
 - No se expone ningún reloj inyectable por inputs (amenaza T5).
-
-## Verificación en aceptación
-
-Pendiente de completar con enlaces y mediciones de duración y minutos (S2) tras la ejecución.
