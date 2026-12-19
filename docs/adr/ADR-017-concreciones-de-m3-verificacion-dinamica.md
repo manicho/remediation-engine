@@ -54,6 +54,46 @@ Riesgo residual (T4, sin cambios): el código del PR puede falsificar un `Passed
 
 `publish` usa `!cancelled() && … && needs.verify-static.result != 'failure'`. No usa `!failure()`: si `verify-dynamic` falla, se publica igualmente con V8–V10 `Not Run` (Regla R) y sin saltos minor. El run queda en rojo por el job fallido.
 
-## Resultados 🔍 y medición
+## Resultados 🔍
 
-Pendientes de la aceptación sobre el SHA fusionado; se añaden en el PR siguiente.
+- **`needs` y condiciones**: con `verify-static` omitido, `verify-dynamic` se omite y `publish` se ejecuta (S1, S5, S6, S10).
+- **Permisos**: el job `verify-dynamic` recibe `GITHUB_TOKEN` con `Contents: read` y `Metadata: read` (log de S13).
+- **`setup-node`**: sin `.nvmrc`, `.node-version` ni `engines.node` se usa `lts/*` (Node 26.15.0 en la medición). La selección por fichero de versión **no se ejercitó** en aceptación.
+- La verificación de sustitución de artefactos se cubre con pruebas unitarias y con la prueba del workflow; **no se ejecutó un ataque** en aceptación.
+- Timeouts, `INSTALL_FAILED` y `VERIFIED_ON_DIFFERENT_SET` no tienen escenario E2E (el último se cubre con pruebas unitarias; el corte por tiempo del árbol de procesos, con una prueba con procesos reales).
+
+## Verificación en aceptación (motor `214062b`)
+
+| Escenario | Qué comprueba | Resultado | Ejecución |
+| --- | --- | --- | --- |
+| S9 | regresión combinada → `DISCARD_COMBINED_REGRESSION`, sin segundo PR | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50397591164 |
+| S13 | build, typecheck y tests `Passed`; el test no ve variables de token | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50397963774 |
+| S14 | salto minor publicado con V8 y V10 `Passed` | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50398369202 |
+| S15 | `BASELINE_ALREADY_FAILING`: se conserva el patch y se descarta el minor | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50398751431 |
+| S1 | sin hallazgos | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50399062887 |
+| S5 | XSS y secreto redactado | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50399210468 |
+| S10 | configuración inválida | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50399380748 |
+| S11 | omitido por etiqueta | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50399582396 |
+| S2 | dos patches, idempotencia, commit manual no sobrescrito | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50399709609 |
+| S2b | abstenciones | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50401562763 |
+| S2c | transitiva en rango | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50401930318 |
+| S8 | push durante la ejecución | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50402315013 |
+| S12 | cierre limpia PR y rama | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50402661151 |
+| S6 | PR desde fork | PASS | https://github.com/manicho/remediation-engine-e2e/actions/runs/50403060487 |
+
+## Coste medido (D20)
+
+| Ejecución | Reloj | Minutos facturables | `verify-dynamic` |
+| --- | --- | --- | --- |
+| Sin remediaciones (S1, S5, S10, S6) | 31–49 s | ≈ 2 | omitido |
+| Con remediaciones (S2, S2b, S2c, S8, S9, S12–S15) | 71–117 s | ≈ 4 | 9–21 s |
+
+Frente a M2 (≈ 67 s y 3 min en S2) el nuevo job añade ≈ 1 minuto facturable y 13 s en S2. Los ≈ 4 min son muy inferiores a los 16 min de §25 y RNF-08 (≤ 25 min) se cumple, pero los fixtures instalan y prueban en segundos. **§25 se mantiene como cifra de planificación** para proyectos reales: el término que domina ahí es la suite del proyecto, acotada por `verification.timeoutMinutes`. Aplicando los minutos medidos al escenario de §25.2 (90 × 2 + 10 × 4 + limpiezas) el suelo sería ≈ 320 min/mes frente a 710.
+
+## Desviaciones
+
+- `publish` no usa `!failure()` (ver arriba).
+- Se retira `actions/cache` del workflow reutilizable, que la especificación preveía (§17.2 menciona cachés de binarios).
+- `timeout-minutes` de `verify-dynamic` es fijo (35); el límite configurable lo aplica el motor.
+- Códigos añadidos al Anexo A: `VERIFIED_ON_DIFFERENT_SET`.
+- El ruleset «Protect main» deja de exigir `Action no-op (verify-dynamic)`.
