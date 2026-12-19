@@ -21,5 +21,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-015](ADR-015-concreciones-de-m1-deteccion.md) | Concreciones de M1 (detección de punta a punta) | R-14, D20 |
 | [ADR-016](ADR-016-concreciones-de-m2-remediacion-de-dependencias.md) | Concreciones de M2 (remediación de dependencias y segundo PR) | D3, D6, D7, D12, D20 |
 | [ADR-017](ADR-017-concreciones-de-m3-verificacion-dinamica.md) | Concreciones de M3 (verificación dinámica) | D11, D12, D20 |
+| [ADR-018](ADR-018-v4-estricto-solo-la-llamada-objetivo.md) | V4 estricto: solo puede cambiar la llamada objetivo | D8, D9, D11 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.
