@@ -796,7 +796,7 @@ export interface VerificationResult {
 4. Para `mysql2`, el número de `?` es igual al número de parámetros y el orden coincide.
 5. El segundo argumento es un array literal cuyos elementos, impresos de forma normalizada por el compilador, coinciden **exactamente y en orden** con los esperados.
 6. Los demás argumentos (callback, opciones) son idénticos.
-7. 🟡 Recomendación (más estricta que P2): el **único** nodo modificado de la función es la llamada objetivo; todo lo demás debe ser estructuralmente idéntico (diff de AST). Si se aprueba, sustituye la comprobación de "solo la función" de V2 para SQLi.
+7. ✅ (ADR-018, más estricta que P2): el **único** nodo modificado de la función es la llamada objetivo; todo lo demás debe ser estructuralmente idéntico (diff de AST). Sustituye la comprobación de "solo la función" de V2 para SQLi.
 
 **Salida:** `Passed` o `Failed` con `reasonCode` específico.
 
@@ -1109,7 +1109,7 @@ A1 autor de PR malicioso con permiso de escritura · A2 cuenta comprometida · A
 |---|---|---|---|
 | T1 | Ejecución de código del PR roba secretos | Solo `verify-dynamic` ejecuta código y no tiene secretos ni escritura; `persist-credentials: false`. | Bajo. |
 | T2 | Prompt injection en el código enviado al modelo | Sin herramientas; salida restringida por esquema; V1–V7 deterministas; código delimitado como datos. | Bajo: como mucho, una propuesta inválida que se descarta. |
-| T3 | El agente "engaña al verificador" (esquiva la regla sin corregir) | V4 exige la forma canónica parametrizada; V7 bloquea hallazgos nuevos; diff de AST (🟡 recomendación §13.7). | Bajo. |
+| T3 | El agente "engaña al verificador" (esquiva la regla sin corregir) | V4 exige la forma canónica parametrizada; V7 bloquea hallazgos nuevos; diff de AST (✅ §13.7, ADR-018). | Bajo. |
 | T4 | `verify-dynamic` falsifica resultados | Solo puede degradar (descartar) o habilitar saltos minor que igualmente revisa una persona; los patches nunca vienen de ese job. | Bajo y documentado. |
 | T5 | Un PR rebaja la política que lo evalúa | Configuración leída desde la base (D16); límites duros no configurables. | Muy bajo. |
 | T6 | Usuarios con escritura leen secretos modificando workflows | Inherente a Actions. Mitigación: clave dedicada con créditos prepago sin recarga automática o límite de gasto del workspace (D16, D20). | Medio, aceptado y documentado. |
@@ -1556,7 +1556,7 @@ Todo lo demás (código, tests, CI, configuración de repos vía API, repositori
 
 1. `agents`: contrato, `AnthropicProvider` (consultar la skill `claude-api` y la documentación vigente), plantilla `sqli-parameterize@1`, salida estructurada, fallbacks, contabilidad de coste.
 2. `SqlInjectionRemediator`: extracción por AST, comprobaciones P2 previas, `ABSTAIN_SECRET_IN_CONTEXT`, aplicación del reemplazo de región.
-3. `verification`: V3 y V4 (con tabla de casos completa); recomendación del diff de AST sujeta a aprobación.
+3. `verification`: V3 y V4 (con tabla de casos completa); diff de AST estricto (ADR-018).
 4. Job `propose` (`permissions: {}`, sin checkout).
 5. Respuestas grabadas y tests de contrato; conjunto de calidad SQLi.
 6. [H3] Prueba en vivo y E2E: S3, S4.
@@ -1685,7 +1685,7 @@ Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 ·
 |---|---|---|---|
 | Idioma de los informes publicados (PR, comentario, job summary) | ✅ D22 | Inglés | Resuelto |
 | Librerías (Octokit, `@actions/core`, Ajv, `yaml`, Vitest, esbuild, ESLint de límites) | 🟡 | Las indicadas en §11–§24 | M0 (ADR-011) |
-| V4 estricto: solo la llamada objetivo puede cambiar (diff de AST) | 🟡 | Adoptar | Antes de M4 |
+| V4 estricto: solo la llamada objetivo puede cambiar (diff de AST) | ✅ ADR-018 | Adoptado | Resuelto (implementación en M4) |
 | `max_tokens` 8000, timeout de 120 s y fallbacks del servidor del proveedor | 🟡 | Adoptar | M4 |
 | Lista permitida de hosts `resolved` en V2 | 🟡 | Adoptar (defecto `registry.npmjs.org`) | M2 |
 | npm workspaces y proyectos en subdirectorios | 🟡 | Detección sí; remediación con las restricciones de §16.4 | M2 |
