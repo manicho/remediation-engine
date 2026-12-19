@@ -57,7 +57,7 @@ export class OpengrepAnalyzer implements Analyzer {
           '--quiet',
           '--disable-version-check',
           ...excludes,
-          '.',
+          ...(input.targets ?? ['.']),
         ],
         cwd: input.workspaceDir,
         timeoutMs: TIMEOUT_MS,

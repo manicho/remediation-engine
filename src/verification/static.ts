@@ -2,10 +2,10 @@ import { join } from 'node:path';
 import type { OsvScannerAnalyzer } from '../analyzers/index.ts';
 import { isDependencyLocation } from '../domain/index.ts';
 import type {
+  DependencyRemediation,
   DiscardCode,
   EffectiveConfig,
   Finding,
-  Remediation,
   VerificationResult,
 } from '../domain/index.ts';
 import type { ToolRunner, Workspace } from '../execution/index.ts';
@@ -21,7 +21,7 @@ export interface StaticVerificationInput {
   readonly osv: OsvScannerAnalyzer;
   /** Findings of the analysis, to look up the ones each remediation must resolve. */
   readonly findings: readonly Finding[];
-  readonly remediations: readonly Remediation[];
+  readonly remediations: readonly DependencyRemediation[];
 }
 
 /** `lockfile|name@version|advisory` tuples: what a scan says about a lockfile. */
@@ -36,7 +36,7 @@ function tuples(findings: readonly Finding[]): Set<string> {
   return out;
 }
 
-const lockfilesOf = (rs: readonly Remediation[]): string[] => [
+const lockfilesOf = (rs: readonly DependencyRemediation[]): string[] => [
   ...new Set(rs.map((r) => r.plan.lockfilePath)),
 ];
 
@@ -48,11 +48,11 @@ const lockfilesOf = (rs: readonly Remediation[]): string[] => [
  */
 export async function verifyStaticRound(
   input: StaticVerificationInput,
-): Promise<{ remediations: Remediation[]; failed: boolean }> {
+): Promise<{ remediations: DependencyRemediation[]; failed: boolean }> {
   const { head, runner } = input;
   const lockfiles = lockfilesOf(input.remediations);
   const scratch = await head.addWorktree(input.scratchDir, input.headSha);
-  const out: Remediation[] = [];
+  const out: DependencyRemediation[] = [];
   let failed = false;
   try {
     const baselineScan = await input.osv.analyze(

@@ -1,6 +1,6 @@
 /**
- * Remediators: deterministic dependency updates with npm (M2). The SQL injection remediator that
- * uses the agent provider arrives in M4.
+ * Remediators: deterministic dependency updates with npm, and SQL injection fixes whose rewrite an
+ * agent provider proposes.
  *
  * Public API of the `remediation` module. Other modules must import from this file only.
  */
@@ -21,3 +21,11 @@ export type {
 } from './dependency.ts';
 export { DEFAULT_REGISTRY, VersionCatalog, npmFlags } from './registry.ts';
 export type { RegistryOptions } from './registry.ts';
+export {
+  MAX_REGION_CHARS,
+  applyProposal,
+  assessSqli,
+  sqliCommitMessage,
+  sqliRemediationId,
+} from './sqli.ts';
+export type { SqliAssessment } from './sqli.ts';

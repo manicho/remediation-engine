@@ -1,6 +1,6 @@
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isRealTestScript } from '../domain/index.ts';
+import { isRealTestScript, projectDirOf } from '../domain/index.ts';
 import type {
   DynamicCheck,
   DynamicCheckId,
@@ -79,7 +79,7 @@ export function quoteUntrusted(text: string): string[] {
 }
 
 export async function verifyDynamic(input: DynamicVerificationInput): Promise<DynamicCheck[]> {
-  const rooted = input.remediations.some((r) => r.plan.projectDir === '');
+  const rooted = input.remediations.some((r) => projectDirOf(r.plan) === '');
   if (!rooted || !(await exists(join(input.head.dir, 'package-lock.json')))) {
     return notRun('NON_ROOT_PROJECT');
   }

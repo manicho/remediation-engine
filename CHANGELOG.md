@@ -14,6 +14,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- SQL injection remediation for `pg` and `mysql2`: a `propose` job that asks an Anthropic model
+  for a replacement of the query call only, without checkout or permissions; deterministic
+  checks that accept it only when nothing else changes and the parameterized query is equivalent;
+  one `fix(security)` commit per finding; token and cost accounting in the report.
 - Dynamic verification (`verify-dynamic`): install, build, typecheck and tests of the fixed code
   in a job without secrets or write access, a baseline comparison to tell regressions from
   pre-existing failures, and minor dependency upgrades when build and tests pass.

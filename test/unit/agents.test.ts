@@ -1,0 +1,189 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { AgentError, AnthropicProvider } from '../../src/agents/index.ts';
+import type { RemediationRequest } from '../../src/domain/index.ts';
+import { priceUsage } from '../../src/domain/index.ts';
+import { FAKE_TOKEN } from '../helpers/records.ts';
+
+/** Contract tests of the Anthropic adapter: the real SDK over recorded HTTP responses. */
+const recorded = (name: string): string =>
+  readFileSync(join(import.meta.dirname, `../fixtures/agent-responses/${name}.json`), 'utf8');
+
+const request: RemediationRequest = {
+  findingId: 'e'.repeat(64),
+  ruleId: 're.sqli.pg.template-literal',
+  patternId: 'sqli.pg.template-literal',
+  promptTemplateVersion: 'sqli-parameterize@1',
+  driver: 'pg',
+  method: 'query',
+  language: 'javascript',
+  filePath: 'src/users.js',
+  line: 2,
+  region: {
+    startLine: 1,
+    endLine: 3,
+    code: 'async function byId(id) {\n  return db.query(`SELECT * FROM users WHERE id = ${id}`);\n}',
+  },
+  fileContext: { imports: ["const { Pool } = require('pg');"] },
+  constraints: { maxChangedLines: 30, allowNewImports: false, allowSignatureChange: false },
+};
+
+interface Sent {
+  url: string;
+  headers: Headers;
+  body: Record<string, unknown>;
+}
+
+function provider(responses: (string | number)[], model = 'claude-opus-5-5') {
+  const sent: Sent[] = [];
+  const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
+    sent.push({
+      url: String(url),
+      headers: new Headers(init?.headers),
+      body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+    });
+    const next = responses.shift() ?? 500;
+    return typeof next === 'number'
+      ? new Response('{"type":"error","error":{"type":"api_error","message":"x"}}', {
+          status: next,
+          headers: { 'content-type': 'application/json' },
+        })
+      : new Response(recorded(next), { headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  const agent = new AnthropicProvider({
+    apiKey: FAKE_TOKEN,
+    model,
+    effort: 'low',
+    fetchImpl,
+    maxRetries: 0,
+  });
+  const propose = () =>
+    agent.proposeRemediation(request, { timeoutMs: 1000, maxOutputTokens: 8000 });
+  return { sent, propose };
+}
+
+const failureOf = async (p: Promise<unknown>): Promise<AgentError> => {
+  const e = await p.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  expect(e).toBeInstanceOf(AgentError);
+  return e as AgentError;
+};
+
+describe('AnthropicProvider', () => {
+  it('asks for structured output, low effort and default fallbacks, without tools', async () => {
+    const { sent, propose } = provider(['proposed']);
+    await propose();
+    const [call] = sent;
+    expect(call?.url).toContain('https://api.anthropic.com/v1/messages');
+    expect(call?.headers.get('anthropic-beta')).toBe('server-side-fallback-2026-07-01');
+    expect(call?.body).toMatchObject({
+      model: 'claude-opus-5-5',
+      max_tokens: 8000,
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema' } },
+    });
+    for (const absent of ['tools', 'temperature', 'thinking']) {
+      expect(call?.body).not.toHaveProperty(absent);
+    }
+    const messages = call?.body['messages'] as { role: string; content: string }[];
+    expect(messages.map((m) => m.role)).toEqual(['user']);
+    expect(messages[0]?.content).toContain(request.region.code);
+    expect(messages[0]?.content).not.toContain(request.filePath);
+  });
+
+  it('sends no fallback parameter to a model that has none', async () => {
+    const { sent, propose } = provider(['proposed'], 'claude-haiku-5-5');
+    await propose();
+    expect(sent[0]?.body).not.toHaveProperty('fallbacks');
+    expect(sent[0]?.headers.get('anthropic-beta')).toBeNull();
+  });
+
+  it.each([
+    ['recorded-opus-proposed', 'claude-opus-5-5', 'proposed', 1069, 114, 0.006556],
+    ['recorded-opus-declined', 'claude-opus-5-5', 'declined', 1094, 183, 0.008036],
+    ['recorded-haiku-proposed', 'claude-haiku-5-5', 'proposed', 1060, 126, 0.000169],
+  ])(
+    'reads a real response: %s',
+    async (name, model, status, inputTokens, outputTokens, costUsd) => {
+      const out = await provider([name], model).propose();
+      expect(out).toMatchObject({ status, model, usage: { inputTokens, outputTokens } });
+      expect(out.usage.estimatedCostUsd).toBeCloseTo(costUsd, 6);
+    },
+  );
+
+  it('returns the proposal for the requested region, with its cost', async () => {
+    const out = await provider(['proposed']).propose();
+    expect(out).toMatchObject({
+      status: 'proposed',
+      model: 'claude-opus-5-5',
+      replacement: { startLine: 1, endLine: 3 },
+      usage: { inputTokens: 900, outputTokens: 300 },
+    });
+    expect(out.usage.estimatedCostUsd).toBeCloseTo((900 * 4 + 300 * 20) / 1e6, 10);
+  });
+
+  it('returns a refusal to fix as declined, whatever the capitalization', async () => {
+    const out = await provider(['declined']).propose();
+    expect(out).toMatchObject({ status: 'declined', reason: 'The value is a column name.' });
+  });
+
+  it('counts every billed attempt when a fallback model served the answer', async () => {
+    const out = await provider(['fallback']).propose();
+    expect(out.model).toBe('claude-opus-4-8');
+    expect(out.usage.inputTokens).toBe(1800);
+    expect(out.usage.estimatedCostUsd).toBeGreaterThan(
+      priceUsage('claude-opus-5-5', { inputTokens: 900, outputTokens: 300 }).estimatedCostUsd,
+    );
+  });
+
+  it('reports a refusal without retrying', async () => {
+    const { sent, propose } = provider(['refusal']);
+    expect((await failureOf(propose())).failure).toBe('refused');
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each(['max-tokens', 'not-json'])('retries once after %s, then gives up', async (name) => {
+    const { sent, propose } = provider([name, name]);
+    const error = await failureOf(propose());
+    expect(error.failure).toBe('invalid-output');
+    expect(sent).toHaveLength(2);
+    expect(error.usage?.inputTokens).toBe(1800);
+  });
+
+  it('accepts the retry when it is valid', async () => {
+    const out = await provider(['not-json', 'proposed']).propose();
+    expect(out.status).toBe('proposed');
+    expect(out.usage.inputTokens).toBe(1800);
+  });
+
+  it.each([401, 429, 529])('reports HTTP %i as unavailable, without the key', async (status) => {
+    const error = await failureOf(provider([status]).propose());
+    expect(error.failure).toBe('unavailable');
+    expect(error.message).toContain(String(status));
+    expect(error.message).not.toContain(FAKE_TOKEN);
+  });
+});
+
+describe('price table', () => {
+  it('prices cache reads and writes, and the long-context tier of Haiku', () => {
+    const cached = priceUsage('claude-opus-5-5', {
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadInputTokens: 1_000_000,
+      cacheCreationInputTokens: 1_000_000,
+    });
+    expect(cached.estimatedCostUsd).toBeCloseTo(5.2, 10);
+    expect(
+      priceUsage('claude-haiku-5-5', { inputTokens: 200_000, outputTokens: 0 }).estimatedCostUsd,
+    ).toBeCloseTo(0.1, 10);
+  });
+
+  it('never prices an unknown model at zero', () => {
+    expect(
+      priceUsage('other', { inputTokens: 1000, outputTokens: 0 }).estimatedCostUsd,
+    ).toBeGreaterThan(0);
+  });
+});

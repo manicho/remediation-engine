@@ -13,6 +13,7 @@ import type {
   DynamicResultsArtifact,
 } from '../audit/index.ts';
 import type {
+  ProviderUsage,
   PublicationRecord,
   Remediation,
   RemediationPublication,
@@ -33,6 +34,7 @@ import { artifactDir } from './analyze.ts';
 import { getInput } from './context.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { expectedDigest } from './inputs.ts';
+import { loadProposals, totalUsage, withProposals } from './proposals.ts';
 import { ENGINE_VERSION } from './version.ts';
 
 const exists = (path: string): Promise<boolean> =>
@@ -55,15 +57,26 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
     'analysis',
     expectedDigest(ctx.env, 'analysis'),
   );
+  const proposals = await loadProposals(ctx, dir, analysis);
+  const agentUsage = totalUsage(proposals);
+  const decided = withProposals(analysis, proposals);
   const candidates = await finalCandidates(ctx, analysis, await loadCandidates(ctx, dir, analysis));
   const run = readRunInfo(ctx.env);
 
   const client = clientFor(ctx, analysis, run.repository);
-  const remediation = await publishBranch(ctx, client, analysis, candidates);
-  const publication = await publishComment(ctx, client, analysis, candidates, remediation);
+  const remediation = await publishBranch(ctx, client, decided, candidates, agentUsage);
+  const publication = await publishComment(
+    ctx,
+    client,
+    decided,
+    candidates,
+    remediation,
+    agentUsage,
+  );
 
   const record = buildRunRecord({
-    analysis,
+    analysis: decided,
+    agentUsage,
     ...(candidates ? { candidates } : {}),
     publication,
     finishedAt: ctx.now().toISOString(),
@@ -84,7 +97,7 @@ async function loadCandidates(
 ): Promise<CandidatesArtifact | undefined> {
   const path = join(dir, ARTIFACT_FILES.candidates);
   if (!(await exists(path))) {
-    if (analysis.hasCandidates) {
+    if (analysis.hasCandidates || analysis.hasSqliCandidates) {
       throw new EngineError(
         'ARTIFACT_SCHEMA_INVALID',
         'The analysis has candidates but the verification artifact is missing.',
@@ -167,6 +180,7 @@ async function publishBranch(
   client: GitHubClient | undefined,
   analysis: AnalysisArtifact,
   candidates: CandidatesArtifact | undefined,
+  agentUsage: ProviderUsage,
 ): Promise<RemediationPublication | undefined> {
   if (!client || analysis.mode !== 'FULL') return undefined;
   const verified: Remediation[] = (candidates?.remediations ?? []).filter(isVerified);
@@ -176,6 +190,7 @@ async function publishBranch(
     analysis,
     ...(candidates ? { candidates } : {}),
     publication: { status: 'comment-updated', remediation: { status: 'created' } },
+    agentUsage,
     finishedAt: analysis.run.finishedAt,
   });
   try {
@@ -203,6 +218,7 @@ async function publishComment(
   analysis: AnalysisArtifact,
   candidates: CandidatesArtifact | undefined,
   remediation: RemediationPublication | undefined,
+  agentUsage: ProviderUsage,
 ): Promise<PublicationRecord> {
   const extra = remediation ? { remediation } : {};
   if (analysis.mode === 'SKIP') {
@@ -217,6 +233,7 @@ async function publishComment(
     analysis,
     ...(candidates ? { candidates } : {}),
     publication: { status: 'comment-updated', ...extra },
+    agentUsage,
     finishedAt: analysis.run.finishedAt,
   });
   try {

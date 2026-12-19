@@ -8,10 +8,13 @@ import { join } from 'node:path';
 import type {
   DynamicCheck,
   EffectiveConfig,
+  ProposalOutcome,
+  ProviderUsage,
   PublicationRecord,
   Remediation,
   RunError,
   RunRecord,
+  SqliContext,
   VerificationResult,
 } from '../domain/index.ts';
 import { EngineError, assertSchema, maskText, sha256Hex } from '../shared/index.ts';
@@ -25,6 +28,7 @@ export const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024;
 export const ARTIFACT_FILES = {
   analysis: 'analysis.json',
   candidates: 'candidates.json',
+  proposals: 'proposals.json',
   'dynamic-results': 'dynamic-results.json',
   'remediation-run': 'remediation-run.json',
 } as const;
@@ -40,7 +44,16 @@ export type AnalysisArtifact = Omit<
   readonly candidates?: readonly Remediation[];
   /** Configuration the run applies; later jobs re-check it against `config.effectiveHash`. */
   readonly effectiveConfig?: EffectiveConfig;
+  /** SQL injection findings prepared for the `propose` job. */
+  readonly sqliContexts?: readonly SqliContext[];
 };
+
+/** Output of `propose`: what the agent answered for each context. */
+export interface ProposalsArtifact {
+  readonly schemaVersion: '1.0.0';
+  readonly headSha: string;
+  readonly proposals: readonly ProposalOutcome[];
+}
 
 /** Output of `verify-static`: verified and discarded remediations plus the integrity manifest. */
 export interface CandidatesArtifact {
@@ -144,6 +157,8 @@ export interface FinalizeInput {
   readonly publication: PublicationRecord;
   readonly finishedAt: string;
   readonly actionsMinutesByJob?: Record<string, number>;
+  /** Tokens and cost billed by the agent provider, over every context. */
+  readonly agentUsage?: ProviderUsage;
 }
 
 /** Final `RunRecord`: analysis facts plus the publication outcome (docs §14.3). */
@@ -166,8 +181,14 @@ export function buildRunRecord(input: FinalizeInput): RunRecord {
     publication: input.publication,
     cost: {
       actionsMinutesByJob: input.actionsMinutesByJob ?? {},
-      agentTokens: { input: 0, output: 0 },
-      estimatedAgentCostUsd: 0,
+      agentTokens: {
+        input:
+          (input.agentUsage?.inputTokens ?? 0) +
+          (input.agentUsage?.cacheReadInputTokens ?? 0) +
+          (input.agentUsage?.cacheCreationInputTokens ?? 0),
+        output: input.agentUsage?.outputTokens ?? 0,
+      },
+      estimatedAgentCostUsd: input.agentUsage?.estimatedCostUsd ?? 0,
     },
     errors: [...analysis.errors, ...(input.candidates?.errors ?? [])],
   };

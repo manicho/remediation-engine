@@ -2,7 +2,7 @@
  * Evaluates remediation policies P1/P2/P3 and produces a decision for each finding.
  *
  * Public API of the `policy` module. Other modules must import from this file only.
- * Scope: execution modes, detection-only decisions and P1 (dependencies). P2 (SQL injection) is M4.
+ * Scope: execution modes, detection-only decisions, P1 (dependencies) and P2 (SQL injection).
  */
 import {
   DETECT_ONLY_MODE_CODES,
@@ -19,10 +19,13 @@ import type {
   Finding,
   ModeReason,
   PullRequestContext,
+  SqliFacts,
 } from '../domain/index.ts';
 import { decideDependency } from './dependencies.ts';
+import { applyAgentCap, decideSqli } from './sqli.ts';
 
 export { decideDependency } from './dependencies.ts';
+export { applyAgentCap, decideSqli } from './sqli.ts';
 
 export const MODULE_NAME = 'policy' as const;
 
@@ -68,6 +71,8 @@ export interface FindingPolicyInput {
   readonly config: EffectiveConfig;
   /** Registry knowledge per dependency finding id (see `DependencyRemediator.assess`). */
   readonly dependencyFacts: ReadonlyMap<string, DependencyFacts>;
+  /** Pre-check results per SQL injection finding id. */
+  readonly sqliFacts?: ReadonlyMap<string, SqliFacts>;
   readonly nowMs: number;
 }
 
@@ -75,13 +80,14 @@ export interface FindingPolicyInput {
  * Decisions for the findings introduced by the pull request (docs §8.4). Outside `FULL` mode
  * every finding is detection-only; in `FULL` mode dependencies follow P1 and every other category
  * stays detection-only.
+ * SQL injection follows P2, with the agent cap applied last.
  */
 export function decideFindings(
   findings: readonly Finding[],
   mode: ModeDecision,
   input?: FindingPolicyInput,
 ): Decision[] {
-  return findings.map((f): Decision => {
+  const decisions = findings.map((f): Decision => {
     if (
       mode.mode !== 'FULL' &&
       mode.reason !== undefined &&
@@ -94,6 +100,10 @@ export function decideFindings(
       const facts = input.dependencyFacts.get(f.id);
       if (facts) return decideDependency(f, facts, input.config, input.nowMs);
     }
+    if (mode.mode === 'FULL' && input && f.category === 'security.sqli') {
+      const facts = input.sqliFacts?.get(f.id);
+      if (facts) return decideSqli(f, facts, input.config);
+    }
     return {
       findingId: f.id,
       action: 'abstain',
@@ -101,4 +111,7 @@ export function decideFindings(
       detail: 'Detection only in this version of the engine.',
     };
   });
+  return input
+    ? applyAgentCap(decisions, findings, input.config.codeRemediation.sqli.maxPerPullRequest)
+    : decisions;
 }

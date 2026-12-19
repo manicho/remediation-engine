@@ -31,6 +31,31 @@ exports.render = (el, name) => {
 };
 `;
 
+const fixture = (name, file) =>
+  readFileSync(join(import.meta.dirname, '../fixtures/repos', name, 'head/src', file), 'utf8');
+
+/** One file per SQL injection fixture: three fixable, one identifier position, one with a secret. */
+function sqliFiles(token) {
+  return {
+    'src/users.js': fixture('sqli-pg-template', 'users.js'),
+    'src/orders.js': fixture('sqli-pg-concat', 'orders.js'),
+    'src/products.js': fixture('sqli-mysql2-like', 'products.js'),
+    'src/reports.js': fixture('sqli-identifier-position', 'reports.js'),
+    'src/billing.js': fixture('sqli-with-secret', 'billing.js.tpl').replace('__TOKEN__', token),
+  };
+}
+
+const FIXABLE = ['src/orders.js', 'src/products.js', 'src/users.js'];
+
+/** Decision code (or action) of the SQL injection finding in `file`. */
+const sqliDecision = (record, file) => {
+  const f = record?.findings.new.find(
+    (x) => x.category === 'security.sqli' && x.location.filePath === file,
+  );
+  const d = record?.decisions.find((x) => x.findingId === f?.id);
+  return d?.action === 'abstain' ? d.code : d?.action;
+};
+
 /**
  * `package.json` and `package-lock.json` for the acceptance repository with the given dependencies,
  * resolved by npm as of `before` so that old, vulnerable versions resolve the way they did then.
@@ -111,6 +136,75 @@ export function buildScenarios() {
           ...must(
             record?.mode === 'FULL' && record.findings.new.length === 0,
             'FULL mode, no new findings',
+          ),
+        ],
+      },
+      S3: {
+        title: 'SQL injection fixed by the agent and verified',
+        files: () => sqliFiles(token),
+        check: (c) => [
+          ...must(c.comments.length === 1, 'exactly one engine comment'),
+          ...must(
+            c.record?.remediations.length === 3 &&
+              c.record.remediations.every((r) => r.status === 'verified'),
+            `three verified remediations (got: ${c.record?.remediations.map((r) => r.discardCode ?? r.status).join(', ')})`,
+          ),
+          ...must(
+            c.record?.remediations.every((r) =>
+              ['V1', 'V2', 'V3', 'V4', 'V6', 'V7'].every((id) =>
+                r.verification.some((v) => v.checkId === id && v.status === 'Passed'),
+              ),
+            ),
+            'V1, V2, V3, V4, V6 and V7 passed for each remediation',
+          ),
+          ...must(
+            sqliDecision(c.record, 'src/reports.js') === 'ABSTAIN_IDENTIFIER_POSITION',
+            'the identifier position abstains',
+          ),
+          ...must(
+            sqliDecision(c.record, 'src/billing.js') === 'ABSTAIN_SECRET_IN_CONTEXT',
+            'the function holding a secret abstains',
+          ),
+          ...must(
+            ![c.comment, c.summaryText, c.logs, secondPr(c)?.body].some((t) => t?.includes(token)),
+            'the secret value appears nowhere',
+          ),
+          ...must(
+            secondPr(c)?.state === 'open' && secondPr(c).base === c.headBranch,
+            'a second pull request is open against the original branch',
+          ),
+          ...must(
+            [...(secondPr(c)?.files ?? [])].sort().join() === FIXABLE.join(),
+            'it changes exactly the three fixable files',
+          ),
+          ...must(
+            c.remediationCommits?.length === 3 &&
+              c.remediationCommits.every((m) =>
+                m.startsWith('fix(security): parameterize SQL query in src/'),
+              ),
+            'one fix(security) commit per finding',
+          ),
+          ...must(
+            c.record?.cost.estimatedAgentCostUsd > 0 && c.record.cost.agentTokens.output > 0,
+            'the record carries tokens and cost',
+          ),
+          ...must(secondPr(c)?.body?.includes('model tokens'), 'the report shows them'),
+        ],
+      },
+      S4: {
+        title: 'SQL injection without an API key',
+        files: () => sqliFiles(token),
+        check: (c) => [
+          ...must(c.comments.length === 1, 'exactly one engine comment'),
+          ...must(
+            FIXABLE.every((f) => sqliDecision(c.record, f) === 'ABSTAIN_PROVIDER_NOT_CONFIGURED'),
+            'every fixable finding abstains with ABSTAIN_PROVIDER_NOT_CONFIGURED',
+          ),
+          ...must(c.comment?.includes('ABSTAIN_PROVIDER_NOT_CONFIGURED'), 'the comment says why'),
+          ...must(!secondPr(c), 'no second pull request is opened'),
+          ...must(
+            c.record?.cost.estimatedAgentCostUsd === 0 && c.record.cost.agentTokens.input === 0,
+            'nothing was spent',
           ),
         ],
       },

@@ -277,7 +277,18 @@
                 "ABSTAIN_REMEDIATION_DISABLED",
                 "ABSTAIN_DEV_DEPENDENCY_EXCLUDED",
                 "ABSTAIN_UNSUPPORTED_RANGE",
-                "ABSTAIN_PATCH_TOO_LARGE"
+                "ABSTAIN_PATCH_TOO_LARGE",
+                "ABSTAIN_PATTERN_NOT_SUPPORTED",
+                "ABSTAIN_IDENTIFIER_POSITION",
+                "ABSTAIN_MULTIPLE_STATEMENTS",
+                "ABSTAIN_QUERY_BUILT_ELSEWHERE",
+                "ABSTAIN_SECRET_IN_CONTEXT",
+                "ABSTAIN_PROVIDER_NOT_CONFIGURED",
+                "ABSTAIN_AGENT_CAP_REACHED",
+                "ABSTAIN_AGENT_DECLINED",
+                "ABSTAIN_AGENT_REFUSED",
+                "ABSTAIN_AGENT_INVALID_OUTPUT",
+                "ABSTAIN_AGENT_UNAVAILABLE"
               ]
             },
             "detail": {
@@ -297,10 +308,10 @@
               "const": "remediate"
             },
             "remediatorId": {
-              "const": "npm-dependency"
+              "enum": ["npm-dependency", "sqli-parameterize"]
             },
             "plan": {
-              "$ref": "#/$defs/dependencyPlan"
+              "$ref": "#/$defs/remediationPlan"
             }
           }
         }
@@ -649,10 +660,10 @@
           "minItems": 1
         },
         "remediatorId": {
-          "const": "npm-dependency"
+          "enum": ["npm-dependency", "sqli-parameterize"]
         },
         "plan": {
-          "$ref": "#/$defs/dependencyPlan"
+          "$ref": "#/$defs/remediationPlan"
         },
         "patch": {
           "$ref": "#/$defs/patch"
@@ -676,6 +687,9 @@
             "DISCARD_NEW_FINDING_INTRODUCED",
             "DISCARD_COMBINED_REGRESSION"
           ]
+        },
+        "agent": {
+          "$ref": "#/$defs/agentRecord"
         }
       }
     },
@@ -727,6 +741,249 @@
         },
         "remediation": {
           "$ref": "#/$defs/remediationPublication"
+        }
+      }
+    },
+    "remediationPlan": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/dependencyPlan"
+        },
+        {
+          "$ref": "#/$defs/sqliPlan"
+        }
+      ]
+    },
+    "sqliPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "patternId",
+        "driver",
+        "filePath",
+        "callRange",
+        "callSha256",
+        "functionRange"
+      ],
+      "properties": {
+        "kind": {
+          "const": "sqli"
+        },
+        "patternId": {
+          "enum": [
+            "sqli.pg.template-literal",
+            "sqli.pg.string-concat",
+            "sqli.mysql2.template-literal",
+            "sqli.mysql2.string-concat"
+          ]
+        },
+        "driver": {
+          "enum": ["pg", "mysql2"]
+        },
+        "filePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "callRange": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start", "end", "line"],
+          "properties": {
+            "start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "callSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "functionRange": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["startLine", "endLine"],
+          "properties": {
+            "startLine": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "endLine": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "providerUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputTokens", "outputTokens", "estimatedCostUsd"],
+      "properties": {
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheReadInputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheCreationInputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimatedCostUsd": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "agentRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "promptTemplateVersion", "contextSha256", "usage", "rationale"],
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "promptTemplateVersion": {
+          "type": "string"
+        },
+        "contextSha256": {
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/providerUsage"
+        },
+        "rationale": {
+          "type": "string"
+        }
+      }
+    },
+    "sqliContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["findingId", "request"],
+      "properties": {
+        "findingId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "findingId",
+            "ruleId",
+            "patternId",
+            "promptTemplateVersion",
+            "driver",
+            "method",
+            "language",
+            "filePath",
+            "line",
+            "region",
+            "fileContext",
+            "constraints"
+          ],
+          "properties": {
+            "findingId": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "ruleId": {
+              "type": "string"
+            },
+            "patternId": {
+              "enum": [
+                "sqli.pg.template-literal",
+                "sqli.pg.string-concat",
+                "sqli.mysql2.template-literal",
+                "sqli.mysql2.string-concat"
+              ]
+            },
+            "promptTemplateVersion": {
+              "const": "sqli-parameterize@1"
+            },
+            "driver": {
+              "enum": ["pg", "mysql2"]
+            },
+            "method": {
+              "enum": ["query", "execute"]
+            },
+            "language": {
+              "enum": ["javascript", "typescript"]
+            },
+            "filePath": {
+              "type": "string"
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "region": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["startLine", "endLine", "code"],
+              "properties": {
+                "startLine": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "endLine": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "code": {
+                  "type": "string"
+                }
+              }
+            },
+            "fileContext": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["imports"],
+              "properties": {
+                "imports": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "constraints": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["maxChangedLines", "allowNewImports", "allowSignatureChange"],
+              "properties": {
+                "maxChangedLines": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "allowNewImports": {
+                  "const": false
+                },
+                "allowSignatureChange": {
+                  "const": false
+                }
+              }
+            }
+          }
         }
       }
     }

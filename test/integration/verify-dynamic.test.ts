@@ -9,6 +9,7 @@ import { main } from '../../src/main.ts';
 import { createLogger, schemaErrors, sha256Hex } from '../../src/shared/index.ts';
 import type { BuiltRepo } from '../helpers/repo-builder.ts';
 import { buildRepo, npmProject } from '../helpers/repo-builder.ts';
+import type { DependencyPlan } from '../../src/domain/index.ts';
 
 const TOOLS_DIR =
   process.env['RE_TOOLS_DIR'] ?? join(homedir(), '.cache', 'remediation-engine', 'tools');
@@ -49,7 +50,10 @@ async function pipeline(repo: BuiltRepo) {
     lines,
     checks: dynamic.checks.map((c) => `${c.checkId} ${c.status} ${c.reasonCode}`),
     statuses: Object.fromEntries(
-      record.remediations.map((r) => [r.plan.packageName, r.discardCode ?? r.status]),
+      record.remediations.map((r) => [
+        (r.plan as DependencyPlan).packageName,
+        r.discardCode ?? r.status,
+      ]),
     ),
   };
 }
@@ -112,7 +116,10 @@ describe('verify-dynamic with real npm', () => {
     );
     expect(passing.statuses).toEqual({ 'ansi-regex': 'verified', 'tough-cookie': 'verified' });
     // Patch steps come first in the chain, so dropping the minor ones leaves a valid prefix.
-    expect(passing.record.remediations.map((r) => r.plan.jump)).toEqual(['patch', 'minor']);
+    expect(passing.record.remediations.map((r) => (r.plan as DependencyPlan).jump)).toEqual([
+      'patch',
+      'minor',
+    ]);
 
     const failing = await pipeline(
       buildRepo('dep-vulnerable', {

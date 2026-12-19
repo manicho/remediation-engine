@@ -156,6 +156,36 @@ describe('remediation.yml (the product)', () => {
     }
   });
 
+  describe('propose, the only job that holds the API key', () => {
+    const job = wf.jobs['propose'];
+    const steps = job?.steps ?? [];
+
+    it('has no token permissions and never checks out the pull request', () => {
+      expect(job?.permissions).toEqual({});
+      expect(steps.some((s) => s.with?.['path'] === 'target')).toBe(false);
+      expect(JSON.stringify(job)).not.toMatch(/github\.token|GITHUB_TOKEN|pull_request\.head/);
+      expect(steps.every((s) => s.run === undefined)).toBe(true);
+    });
+
+    it('receives the key in the engine step only, and no other job sees it', () => {
+      const holders = Object.entries(wf.jobs).flatMap(([name, j]) =>
+        (j.steps ?? [])
+          .filter((s) => /anthropic/i.test(JSON.stringify(s)))
+          .map((s) => `${name}:${String(s.uses)}`),
+      );
+      expect(holders).toEqual(['propose:./engine']);
+    });
+
+    it('is optional: callers without a key still get the rest of the pipeline', () => {
+      const call = (wf.on as { workflow_call: { secrets: Record<string, { required: boolean }> } })
+        .workflow_call;
+      expect(call.secrets['anthropic-api-key']?.required).toBe(false);
+      for (const name of ['verify-static', 'verify-dynamic', 'publish']) {
+        expect(wf.jobs[name]?.if, name).toContain('!cancelled()');
+      }
+    });
+  });
+
   it('verify-static reads only and never sees a token or a secret', () => {
     const job = wf.jobs['verify-static'];
     expect(job?.permissions).toEqual({ contents: 'read' });
@@ -169,7 +199,12 @@ describe('remediation.yml (the product)', () => {
     expect(cond).toContain('!cancelled()');
     expect(cond).toContain("needs.verify-static.result != 'failure'");
     expect(cond).not.toContain('verify-dynamic');
-    expect(wf.jobs['publish']?.needs).toEqual(['analyze', 'verify-static', 'verify-dynamic']);
+    expect(wf.jobs['publish']?.needs).toEqual([
+      'analyze',
+      'propose',
+      'verify-static',
+      'verify-dynamic',
+    ]);
   });
 
   it('cleanup runs only on close, for same-repository pull requests, in its own concurrency group', () => {
@@ -221,6 +256,11 @@ describe('remediation.yml (the product)', () => {
     const analysis = '${{ needs.analyze.outputs.analysis-sha256 }}';
     const candidates = '${{ needs.verify-static.outputs.candidates-sha256 }}';
     expect(engine('verify-static')?.env?.['RE_ANALYSIS_SHA256']).toBe(analysis);
+    const proposals = '${{ needs.propose.outputs.proposals-sha256 }}';
+    expect(engine('propose')?.env?.['RE_ANALYSIS_SHA256']).toBe(analysis);
+    for (const name of ['verify-static', 'publish']) {
+      expect(engine(name)?.env?.['RE_PROPOSALS_SHA256']).toBe(proposals);
+    }
     for (const name of ['verify-dynamic', 'publish']) {
       expect(engine(name)?.env?.['RE_ANALYSIS_SHA256']).toBe(analysis);
       expect(engine(name)?.env?.['RE_CANDIDATES_SHA256']).toBe(candidates);

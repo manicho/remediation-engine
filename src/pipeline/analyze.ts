@@ -1,5 +1,5 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   GitleaksAnalyzer,
@@ -22,9 +22,11 @@ import type {
   Remediation,
   RevisionRef,
   RunError,
+  SqliContext,
+  SqliFacts,
 } from '../domain/index.ts';
 import { isDependencyLocation, pullRequestOrigin } from '../domain/index.ts';
-import { ToolInstaller, Workspace, currentPlatform, parseToolsLock } from '../execution/index.ts';
+import { Workspace } from '../execution/index.ts';
 import {
   appendStepSummary,
   readPullRequestEvent,
@@ -33,11 +35,12 @@ import {
 } from '../github/index.ts';
 import type { ModeDecision } from '../policy/index.ts';
 import { decideExecutionMode, decideFindings } from '../policy/index.ts';
-import { DependencyRemediator } from '../remediation/index.ts';
+import { DependencyRemediator, assessSqli } from '../remediation/index.ts';
 import { renderJobSummary } from '../reporting/index.ts';
 import { EngineError, registerSecretsFromEnv, toErrorMessage } from '../shared/index.ts';
 import { getInput } from './context.ts';
 import { applyChainOutcomes, groupSteps } from './dependencies.ts';
+import { installTools } from './tools.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { isExcluded } from './paths.ts';
 import { ENGINE_VERSION } from './version.ts';
@@ -140,8 +143,9 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
   // Policy P1 and the dependency patches (docs §9.2 steps 8-9). Only FULL mode remediates.
   let decisions: Decision[] = [];
   let candidates: Remediation[] = [];
+  let sqliContexts: SqliContext[] = [];
   if (modeDecision.mode !== 'SKIP') {
-    const planned = await ctx.log.group('Plan dependency remediations', () =>
+    const planned = await ctx.log.group('Plan remediations', () =>
       planRemediations(
         ctx,
         ws,
@@ -155,6 +159,7 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
     );
     decisions = planned.decisions;
     candidates = planned.candidates;
+    sqliContexts = planned.sqliContexts;
     errors.push(...planned.errors);
   }
 
@@ -194,8 +199,9 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
     findings: { new: newFindings, preexistingSummary: summarizePreexisting(preexistingFindings) },
     decisions,
     hasCandidates: candidates.length > 0,
-    hasSqliCandidates: false,
+    hasSqliCandidates: sqliContexts.length > 0,
     candidates,
+    sqliContexts,
     effectiveConfig: config,
     errors,
   };
@@ -203,7 +209,7 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
   setOutput('analysis-sha256', await fileSha256(analysisPath), ctx.env);
   setOutput('mode', analysis.mode, ctx.env);
   setOutput('has-candidates', String(candidates.length > 0), ctx.env);
-  setOutput('has-sqli-candidates', 'false', ctx.env);
+  setOutput('has-sqli-candidates', String(sqliContexts.length > 0), ctx.env);
   setOutput('artifact-dir', outDir, ctx.env);
   setOutput('retention-days', String(config.evidence.artifactRetentionDays), ctx.env);
   if (analysis.mode === 'SKIP') {
@@ -239,16 +245,7 @@ async function analyzeRevisions(
   headSha: string,
   mergeBaseSha: string,
 ): Promise<AnalysisResult> {
-  const lock = parseToolsLock(
-    await readFile(join(ctx.engineRoot, 'tools', 'tools.lock.json'), 'utf8'),
-  );
-  const installer = new ToolInstaller({
-    lock,
-    cacheDir: ctx.env['RE_TOOLS_DIR'] ?? join(homedir(), '.cache', 'remediation-engine', 'tools'),
-    platform: currentPlatform(),
-    runner: ctx.runner,
-    ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
-  });
+  const installer = await installTools(ctx);
   const [opengrepBin, osvBin, gitleaksBin] = await Promise.all([
     installer.install('opengrep'),
     installer.install('osv-scanner'),
@@ -398,12 +395,14 @@ async function writeEvidence(dir: string, raw: ReadonlyMap<string, string>): Pro
 interface PlannedRemediations {
   decisions: Decision[];
   candidates: Remediation[];
+  sqliContexts: SqliContext[];
   errors: RunError[];
 }
 
 /**
- * Decides every new finding and, in FULL mode, builds the dependency patches for the ones the
- * policy accepts. A finding whose patch cannot be built abstains with the reason.
+ * Decides every new finding and, in FULL mode, builds the dependency patches and prepares the SQL
+ * injection contexts for the ones the policy accepts. A finding whose patch cannot be built
+ * abstains with the reason.
  */
 async function planRemediations(
   ctx: PipelineContext,
@@ -415,14 +414,15 @@ async function planRemediations(
   lockfileVersions: ReadonlyMap<string, number>,
   checkoutDir: string,
 ): Promise<PlannedRemediations> {
-  const policyInput = (facts: Map<string, DependencyFacts>) => ({
-    config,
-    dependencyFacts: facts,
-    nowMs: ctx.now().getTime(),
-  });
   const deps = findings.filter((f) => f.category === 'security.dependency.vulnerable');
-  if (mode.mode !== 'FULL' || deps.length === 0) {
-    return { decisions: decideFindings(findings, mode), candidates: [], errors: [] };
+  const sqli = findings.filter((f) => f.category === 'security.sqli');
+  if (mode.mode !== 'FULL' || deps.length + sqli.length === 0) {
+    return {
+      decisions: decideFindings(findings, mode),
+      candidates: [],
+      sqliContexts: [],
+      errors: [],
+    };
   }
   const tmp = ctx.env['RUNNER_TEMP'] ?? tmpdir();
   const neutralDir = join(tmp, `re-neutral-${process.pid}`);
@@ -443,9 +443,27 @@ async function planRemediations(
       }),
     );
   }
-  const decided = decideFindings(findings, mode, policyInput(facts));
+  const prepared = await assessSqliFindings(ctx, ws, config, headSha, sqli, findings);
+  const decided = decideFindings(findings, mode, {
+    config,
+    dependencyFacts: facts,
+    sqliFacts: prepared.facts,
+    nowMs: ctx.now().getTime(),
+  });
+  const sqliContexts = decided.flatMap((d) => {
+    if (d.action !== 'remediate' || d.remediatorId !== 'sqli-parameterize') return [];
+    const context = prepared.contexts.get(d.findingId);
+    return context ? [context] : [];
+  });
+  if (sqli.length > 0) {
+    ctx.log.info(
+      `SQL injection: ${sqliContexts.length} context(s) for the agent, ${sqli.length - sqliContexts.length} abstained.`,
+    );
+  }
   const steps = groupSteps(decided);
-  if (steps.length === 0) return { decisions: decided, candidates: [], errors: [] };
+  if (steps.length === 0) {
+    return { decisions: decided, candidates: [], sqliContexts, errors: [] };
+  }
   const scratch = join(tmp, `re-chain-${process.pid}`);
   await rm(scratch, { recursive: true, force: true });
   const outcomes = await remediator.buildChain(ws, scratch, headSha, steps);
@@ -453,5 +471,67 @@ async function planRemediations(
   ctx.log.info(
     `Dependency remediations: ${applied.candidates.length} patch(es) built, ${outcomes.length - applied.candidates.length} abstained.`,
   );
-  return { ...applied, errors: [] };
+  return { ...applied, sqliContexts, errors: [] };
+}
+
+/**
+ * AST extraction and pre-checks for the SQL injection findings, ending with a secret scan of
+ * exactly what would be sent: a context holding a secret never leaves the runner (docs §8.2).
+ */
+async function assessSqliFindings(
+  ctx: PipelineContext,
+  ws: Workspace,
+  config: EffectiveConfig,
+  headSha: string,
+  sqli: readonly Finding[],
+  all: readonly Finding[],
+): Promise<{ facts: Map<string, SqliFacts>; contexts: Map<string, SqliContext> }> {
+  const facts = new Map<string, SqliFacts>();
+  const contexts = new Map<string, SqliContext>();
+  if (sqli.length === 0) return { facts, contexts };
+  const gitleaksBin = await (await installTools(ctx)).install('gitleaks');
+  const gitleaks = new GitleaksAnalyzer({
+    binaryPath: gitleaksBin.path,
+    toolVersion: gitleaksBin.version,
+    runner: ctx.runner,
+  });
+  for (const f of sqli) {
+    if (!('filePath' in f.location)) continue;
+    const { filePath } = f.location;
+    const abstain = (code: 'ABSTAIN_EXCLUDED_PATH' | 'ABSTAIN_SECRET_IN_CONTEXT', detail: string) =>
+      facts.set(f.id, { ok: false, code, detail });
+    if (isExcluded(filePath, config.paths.exclude)) {
+      abstain('ABSTAIN_EXCLUDED_PATH', 'The file is excluded by the configuration.');
+      continue;
+    }
+    const content = await ws.showFile(headSha, filePath);
+    const assessed = assessSqli(f, content ?? '', config.codeRemediation.sqli.maxChangedLines);
+    if (!('context' in assessed)) {
+      facts.set(f.id, assessed.facts);
+      continue;
+    }
+    const { region, fileContext } = assessed.context.request;
+    const reported = all.some(
+      (o) =>
+        o.category === 'security.secret' &&
+        'filePath' in o.location &&
+        o.location.filePath === filePath &&
+        o.location.startLine <= region.endLine &&
+        o.location.endLine >= region.startLine,
+    );
+    const found =
+      reported || (await gitleaks.containsSecret([...fileContext.imports, region.code].join('\n')));
+    if (found !== false) {
+      abstain(
+        'ABSTAIN_SECRET_IN_CONTEXT',
+        found === null
+          ? 'The code could not be scanned for secrets, so it is not sent to the model.'
+          : 'The code around the query holds a possible secret, so it is not sent to the model.',
+      );
+      continue;
+    }
+    facts.set(f.id, assessed.facts);
+    contexts.set(f.id, assessed.context);
+  }
+  return { facts, contexts };
 }

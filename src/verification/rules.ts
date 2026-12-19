@@ -1,3 +1,4 @@
+import { projectDirOf } from '../domain/index.ts';
 import type {
   DynamicCheck,
   DynamicCheckId,
@@ -88,7 +89,7 @@ export function applyDynamicRules(
   const out = remediations.map((r): Remediation => {
     if (r.status !== 'verified') return r;
     const own: VerificationResult[] =
-      r.plan.jump !== 'minor'
+      r.plan.kind !== 'dependency' || r.plan.jump !== 'minor'
         ? []
         : results
             .filter((v) => v.checkId === 'V8' || v.checkId === 'V10')
@@ -96,7 +97,7 @@ export function applyDynamicRules(
               ...v,
               remediationId: r.id,
               mandatory: true,
-              ...(r.plan.projectDir === ''
+              ...(projectDirOf(r.plan) === ''
                 ? {}
                 : { status: 'Not Run' as const, reasonCode: 'NON_ROOT_PROJECT' as const }),
             }));

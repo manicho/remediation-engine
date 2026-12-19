@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
-  Remediation,
+  DependencyRemediation,
   VerificationId,
   VerificationReasonCode,
   VerificationResult,
@@ -69,7 +69,7 @@ const manifestLine = (name: string): RegExp =>
  * adds must point at an allowed registry host.
  */
 export function checkScope(
-  remediation: Remediation,
+  remediation: DependencyRemediation,
   allowedHosts: readonly string[],
   startedAt = Date.now(),
 ): VerificationResult {

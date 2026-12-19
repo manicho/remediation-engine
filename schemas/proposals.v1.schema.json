@@ -3,9 +3,96 @@
   "$id": "https://github.com/manicho/remediation-engine/schemas/proposals.v1.schema.json",
   "title": "Artifact produced by the propose job",
   "type": "object",
-  "required": ["schemaVersion", "proposals"],
+  "additionalProperties": false,
+  "required": ["schemaVersion", "headSha", "proposals"],
   "properties": {
-    "schemaVersion": { "const": "1.0.0" },
-    "proposals": { "type": "array", "items": { "type": "object" } }
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "headSha": {
+      "$ref": "common.v1.schema.json#/$defs/sha"
+    },
+    "proposals": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["findingId", "attempts", "status", "code", "rationale"],
+            "properties": {
+              "findingId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "usage": {
+                "$ref": "common.v1.schema.json#/$defs/providerUsage"
+              },
+              "model": {
+                "type": "string"
+              },
+              "contextSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "status": {
+                "const": "proposed"
+              },
+              "code": {
+                "type": "string"
+              },
+              "rationale": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["findingId", "attempts", "status", "abstention", "detail"],
+            "properties": {
+              "findingId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "usage": {
+                "$ref": "common.v1.schema.json#/$defs/providerUsage"
+              },
+              "model": {
+                "type": "string"
+              },
+              "contextSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "status": {
+                "const": "abstained"
+              },
+              "abstention": {
+                "enum": [
+                  "ABSTAIN_PROVIDER_NOT_CONFIGURED",
+                  "ABSTAIN_AGENT_DECLINED",
+                  "ABSTAIN_AGENT_REFUSED",
+                  "ABSTAIN_AGENT_INVALID_OUTPUT",
+                  "ABSTAIN_AGENT_UNAVAILABLE"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    }
   }
 }

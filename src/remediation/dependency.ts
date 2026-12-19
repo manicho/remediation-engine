@@ -8,7 +8,7 @@ import type {
   DependencyPlan,
   Finding,
   Patch,
-  Remediation,
+  DependencyRemediation,
 } from '../domain/index.ts';
 import type { ToolRunner } from '../execution/index.ts';
 import { Workspace } from '../execution/index.ts';
@@ -53,7 +53,7 @@ export interface ChainStep {
 }
 
 export type ChainOutcome =
-  | { readonly ok: true; readonly step: ChainStep; readonly remediation: Remediation }
+  | { readonly ok: true; readonly step: ChainStep; readonly remediation: DependencyRemediation }
   | {
       readonly ok: false;
       readonly step: ChainStep;
