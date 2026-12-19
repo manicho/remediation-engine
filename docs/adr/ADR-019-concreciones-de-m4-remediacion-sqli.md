@@ -45,3 +45,30 @@ M4 implementa §8.2–8.4, §10, §13.7, §15 y §18 de la especificación. Aqu�
 
 - La action empaquetada incluye el compilador de TypeScript y el SDK (unos 12 MB).
 - La verificación es estática: no ejecuta la consulta contra una base de datos.
+
+## Verificación en aceptación (motor `fd85bd8`)
+
+2026-12-19: S1, S2, S2b, S2c, S3, S4, S5, S6, S8–S15 pasan (16 de 16). En la primera pasada, S2, S5, S9, S10, S13 y S15 fallaron por cortes de red entre el equipo local y la API de GitHub, antes de comprobar nada; al repetirlos pasaron. S3 y S4 pasan además desde `e2e.yml` ([run 50554178990](https://github.com/manicho/remediation-engine/actions/runs/50554178990)).
+
+| Criterio de §27 (M4) | Evidencia |
+|---|---|
+| S3: segundo PR con `fix(security)` y V3/V4 `Passed` para los tres fixtures | [S3](https://github.com/manicho/remediation-engine-e2e/actions/runs/50434759345) |
+| Identificador → abstención; secreto → `ABSTAIN_SECRET_IN_CONTEXT` sin llamar al proveedor | S3 y `test/integration/sqli.test.ts` (tres llamadas para cinco hallazgos) |
+| S4 → `ABSTAIN_PROVIDER_NOT_CONFIGURED` | [S4](https://github.com/manicho/remediation-engine-e2e/actions/runs/50434992124) |
+| V4 rechaza el 100 % de los casos negativos | `test/unit/sqli-verification.test.ts` |
+| Coste y tokens en el informe | S3 |
+| Comparativa de modelos documentada | `docs/comparativa-modelos-sqli.md` |
+
+## Coste medido (D20)
+
+- S3 (tres remediaciones con `claude-opus-5-5`): 3 219 tokens de entrada, unos 375 de salida y 0,0204 USD, unos 0,007 USD por remediación verificada. Unos 5 minutos facturables de Actions.
+- Comparativa de modelos: 0,2424 USD.
+- Gasto total de API en M4: aproximadamente 0,30 USD (comparativa y tres ejecuciones de S3).
+
+## No probado
+
+- Ejecutar las consultas corregidas contra una base de datos real.
+- Contra la API real: rechazo (`refusal`), fallback del servidor, truncado por `max_tokens` y errores del proveedor (cubiertos con respuestas escritas a mano).
+- El límite `maxPerPullRequest` de extremo a extremo (cubierto con un test unitario).
+- Código de terceros: el conjunto de calidad son funciones cortas escritas para el proyecto.
+
