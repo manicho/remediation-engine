@@ -9,6 +9,7 @@ import { main } from '../../src/main.ts';
 import { createLogger, schemaErrors } from '../../src/shared/index.ts';
 import type { BuiltRepo } from '../helpers/repo-builder.ts';
 import { buildRepo, npmProject } from '../helpers/repo-builder.ts';
+import type { DependencyPlan } from '../../src/domain/index.ts';
 
 const TOOLS_DIR =
   process.env['RE_TOOLS_DIR'] ?? join(homedir(), '.cache', 'remediation-engine', 'tools');
@@ -41,7 +42,7 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     const analysis = read<AnalysisArtifact>(repo, 'analysis.json');
     expect(schemaErrors('analysis', analysis)).toEqual([]);
     expect(analysis.hasCandidates).toBe(true);
-    const names = (analysis.candidates ?? []).map((r) => r.plan.packageName);
+    const names = (analysis.candidates ?? []).map((r) => (r.plan as DependencyPlan).packageName);
     expect(names).toEqual(['ansi-regex', 'json5']);
 
     expect(await run(repo, 'verify-static')).toBe(0);
@@ -49,8 +50,8 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     expect(schemaErrors('candidates', out)).toEqual([]);
     expect(out.remediations.map((r) => r.status)).toEqual(['verified', 'verified']);
     for (const r of out.remediations) {
-      expect(r.plan.jump).toBe('patch');
-      expect(r.plan.direct).toBe(true);
+      expect((r.plan as DependencyPlan).jump).toBe('patch');
+      expect((r.plan as DependencyPlan).direct).toBe(true);
       expect([...r.patch.changedFiles].sort()).toEqual(['package-lock.json', 'package.json']);
       expect(r.verification.map((v) => `${v.checkId}:${v.status}`)).toEqual([
         'V1:Passed',
@@ -100,9 +101,11 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     expect(await run(repo, 'analyze')).toBe(0);
     expect(await run(repo, 'verify-static')).toBe(0);
     const out = read<CandidatesArtifact>(repo, 'candidates.json');
-    const minimist = out.remediations.find((r) => r.plan.packageName === 'minimist');
+    const minimist = out.remediations.find(
+      (r) => (r.plan as DependencyPlan).packageName === 'minimist',
+    );
     expect(minimist).toMatchObject({ status: 'verified' });
-    expect(minimist?.plan.direct).toBe(false);
+    expect((minimist?.plan as DependencyPlan).direct).toBe(false);
     expect(minimist?.patch.changedFiles).toEqual(['package-lock.json']);
     expect(minimist?.verification.every((v) => v.status === 'Passed')).toBe(true);
   });
@@ -124,7 +127,7 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     const path = join(repo.artifactDir, 'analysis.json');
     const analysis = JSON.parse(readFileSync(path, 'utf8')) as AnalysisArtifact;
     const victim = (analysis.candidates ?? [])[0];
-    expect(victim?.plan.packageName).toBe('ansi-regex');
+    expect((victim?.plan as DependencyPlan).packageName).toBe('ansi-regex');
     // Tamper with the first patch: point one resolved URL at another host.
     const evil = (victim?.patch.unifiedDiff ?? '').replace(
       /^\+(\s*)"resolved": "https:\/\/registry\.npmjs\.org\//m,
@@ -141,7 +144,9 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
 
     expect(await run(repo, 'verify-static')).toBe(0);
     const out = read<CandidatesArtifact>(repo, 'candidates.json');
-    const byName = Object.fromEntries(out.remediations.map((r) => [r.plan.packageName, r]));
+    const byName = Object.fromEntries(
+      out.remediations.map((r) => [(r.plan as DependencyPlan).packageName, r]),
+    );
     expect(byName['ansi-regex']).toMatchObject({
       status: 'discarded',
       discardCode: 'DISCARD_VERIFICATION_FAILED',

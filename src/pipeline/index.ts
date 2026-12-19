@@ -7,6 +7,7 @@ import type { RunMode } from '../domain/index.ts';
 import { runAnalyze } from './analyze.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { runCleanup } from './cleanup.ts';
+import { runPropose } from './propose.ts';
 import { runPublish } from './publish.ts';
 import { runVerifyDynamic } from './verify-dynamic.ts';
 import { runVerifyStatic } from './verify-static.ts';
@@ -17,11 +18,13 @@ export type { PipelineContext, RunOutcome } from './context.ts';
 export { getInput } from './context.ts';
 export { ENGINE_VERSION } from './version.ts';
 
-/** Runs one mode of the engine. `propose` (M4) is not implemented yet. */
+/** Runs one mode of the engine. */
 export async function runMode(mode: RunMode, ctx: PipelineContext): Promise<RunOutcome> {
   switch (mode) {
     case 'analyze':
       return runAnalyze(ctx);
+    case 'propose':
+      return runPropose(ctx);
     case 'verify-static':
       return runVerifyStatic(ctx);
     case 'verify-dynamic':
@@ -30,7 +33,5 @@ export async function runMode(mode: RunMode, ctx: PipelineContext): Promise<RunO
       return runPublish(ctx);
     case 'cleanup':
       return runCleanup(ctx);
-    default:
-      return { mode, status: 'noop' };
   }
 }

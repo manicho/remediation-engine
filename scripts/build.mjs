@@ -11,7 +11,15 @@ await build({
   legalComments: 'none',
   // CommonJS dependencies (ajv, yaml) call require() for Node builtins inside an ESM bundle.
   banner: {
-    js: "import { createRequire as __createRequire } from 'node:module';\nconst require = __createRequire(import.meta.url);",
+    // `typescript` also reads __filename and __dirname, which ES modules do not define.
+    js: [
+      "import { createRequire as __createRequire } from 'node:module';",
+      "import { fileURLToPath as __fileURLToPath } from 'node:url';",
+      "import { dirname as __pathDirname } from 'node:path';",
+      'const require = __createRequire(import.meta.url);',
+      'const __filename = __fileURLToPath(import.meta.url);',
+      'const __dirname = __pathDirname(__filename);',
+    ].join('\n'),
   },
   logLevel: 'info',
 });

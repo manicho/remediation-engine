@@ -4,6 +4,7 @@ import type { CandidatesArtifact } from '../../src/audit/index.ts';
 import type {
   Decision,
   DependencyPlan,
+  DependencyRemediation,
   Remediation,
   VerificationResult,
 } from '../../src/domain/index.ts';
@@ -34,7 +35,7 @@ const lockDiff = (resolved: string, path = 'package-lock.json') =>
 const manifestDiff = (line: string) =>
   `diff --git a/package.json b/package.json\nindex 1..2 100644\n--- a/package.json\n+++ b/package.json\n@@ -1,3 +1,3 @@\n a\n-    "lodash": "^4.17.20",\n+    ${line}\n c\n`;
 
-function rem(diff: string, p = plan()): Remediation {
+function rem(diff: string, p = plan()): DependencyRemediation {
   return {
     id: remediationId(p),
     findingIds: ['f1'],

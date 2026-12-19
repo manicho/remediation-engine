@@ -1,4 +1,4 @@
-import { isDependencyLocation } from '../domain/index.ts';
+import { isDependencyLocation, projectDirOf } from '../domain/index.ts';
 import type {
   Decision,
   Finding,
@@ -29,10 +29,21 @@ const CODE_TEXT: Record<string, string> = {
   ABSTAIN_UNSUPPORTED_LOCKFILE: 'unsupported lockfile version',
   ABSTAIN_NPM_WORKSPACES_UNSUPPORTED: 'npm workspaces are not supported',
   ABSTAIN_REGISTRY_UNREACHABLE: 'the registry or OSV could not be reached',
-  ABSTAIN_REMEDIATION_DISABLED: 'dependency remediation is disabled',
+  ABSTAIN_REMEDIATION_DISABLED: 'this kind of remediation is disabled',
   ABSTAIN_DEV_DEPENDENCY_EXCLUDED: 'devDependencies are excluded by the configuration',
   ABSTAIN_UNSUPPORTED_RANGE: 'the declared version range is not supported',
   ABSTAIN_PATCH_TOO_LARGE: 'the patch is too large',
+  ABSTAIN_PATTERN_NOT_SUPPORTED: 'this form of query has no supported automatic fix',
+  ABSTAIN_IDENTIFIER_POSITION: 'an identifier is interpolated, which cannot be a parameter',
+  ABSTAIN_MULTIPLE_STATEMENTS: 'the query holds more than one statement',
+  ABSTAIN_QUERY_BUILT_ELSEWHERE: 'the query is built outside the flagged call',
+  ABSTAIN_SECRET_IN_CONTEXT: 'the code holds a possible secret, so it was not sent to the model',
+  ABSTAIN_PROVIDER_NOT_CONFIGURED: 'no Anthropic API key was provided',
+  ABSTAIN_AGENT_CAP_REACHED: 'the limit of agent fixes per pull request was reached',
+  ABSTAIN_AGENT_DECLINED: 'the model declined to propose a fix',
+  ABSTAIN_AGENT_REFUSED: 'the provider refused the request',
+  ABSTAIN_AGENT_INVALID_OUTPUT: 'the model did not return a valid proposal',
+  ABSTAIN_AGENT_UNAVAILABLE: 'the model provider could not be reached',
   DISCARD_VERIFICATION_FAILED: 'a mandatory verification failed',
   DISCARD_VERIFICATION_NOT_RUN: 'a mandatory verification did not run',
   DISCARD_NEW_FINDING_INTRODUCED: 'the fix would introduce a new finding',
@@ -230,7 +241,7 @@ function limitations(run: RunRecord): string[] {
       `- ${v.checkId} ${CHECK_NAME[v.checkId]} fails with and without the fixes (${code(v.reasonCode)}); a regression there cannot be ruled out.`,
     );
   }
-  if (run.remediations.some((r) => r.plan.projectDir !== '')) {
+  if (run.remediations.some((r) => projectDirOf(r.plan) !== '')) {
     items.push('- Fixes outside the repository root are not built or tested.');
   }
   const checks = [...run.combinedVerification, ...run.remediations.flatMap((r) => r.verification)];
@@ -382,13 +393,50 @@ function resultCell(v: VerificationResult | undefined): string {
     : `${v.status} (${code(v.reasonCode)})`;
 }
 
+/** What a remediation changes, in a few words. */
+function targetText(r: Remediation): string {
+  return r.plan.kind === 'dependency'
+    ? `${r.plan.packageName}@${r.plan.to}`
+    : `${r.plan.filePath}:${r.plan.callRange.line}`;
+}
+
+function changeLine(r: Remediation): string {
+  const { plan } = r;
+  if (plan.kind === 'dependency') {
+    return `- \`fix(deps)\`: ${code(plan.packageName)} ${code(plan.from)} → ${code(plan.to)} (${plan.jump}, ${plan.direct ? 'direct' : 'transitive'}${plan.projectDir ? `, in ${code(plan.projectDir)}` : ''})`;
+  }
+  const agent = r.agent;
+  const by = agent
+    ? ` — proposed by ${code(agent.model)} (${code(agent.promptTemplateVersion)})`
+    : '';
+  // The rationale is model output about untrusted code: shown only inside a code span.
+  const why = agent?.rationale
+    ? `\n  - Rationale given by the model: ${code(agent.rationale.slice(0, 300))}`
+    : '';
+  return `- \`fix(security)\`: parameterized the ${plan.driver} query at ${code(`${plan.filePath}:${plan.callRange.line}`)}${by}${why}`;
+}
+
+function summaryText(run: RunRecord, fixes: readonly Remediation[], originalPr: number): string {
+  const parts: string[] = [];
+  const count = (kind: Remediation['plan']['kind']): number =>
+    new Set(fixes.filter((r) => r.plan.kind === kind).flatMap((r) => r.findingIds)).size;
+  const deps = count('dependency');
+  const sqli = count('sqli');
+  if (deps > 0) parts.push(`${deps} vulnerable ${deps === 1 ? 'dependency' : 'dependencies'}`);
+  if (sqli > 0) parts.push(`${sqli} SQL injection${sqli === 1 ? '' : 's'}`);
+  const checks = [
+    ...new Set(
+      fixes.flatMap((r) => r.verification.filter((v) => v.mandatory).map((v) => v.checkId)),
+    ),
+  ]
+    .filter((id) => RESULT_CHECKS.indexOf(id) < RESULT_CHECKS.indexOf('V8'))
+    .sort((a, b) => RESULT_CHECKS.indexOf(a) - RESULT_CHECKS.indexOf(b));
+  return `Fixes ${parts.join(' and ')} introduced by #${originalPr}, with one commit per fix. Every fix passed its mandatory static verifications (${checks.join(', ')}) listed below. ${dynamicSentence(run)}`;
+}
+
 function verificationTable(run: RunRecord): string[] {
   const columns = run.remediations.filter((r) => r.status !== 'discarded');
-  const header = [
-    'Check',
-    ...columns.map((r) => code(`${r.plan.packageName}@${r.plan.to}`)),
-    'Combined',
-  ];
+  const header = ['Check', ...columns.map((r) => code(targetText(r))), 'Combined'];
   const lines = [`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`];
   for (const id of RESULT_CHECKS) {
     const per = columns.map((r) => r.verification.find((v) => v.checkId === id));
@@ -422,7 +470,7 @@ export function renderPullRequestBody(run: RunRecord, originalPr: number): strin
     `**Analyzed revision:** ${code(run.pullRequest.headSha)}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha)})` : ''} · **Run:** ${link} · **Engine:** v${run.engine.version}`,
     '',
     '### Summary',
-    `Fixes ${findingIds.size} vulnerable ${findingIds.size === 1 ? 'dependency' : 'dependencies'} introduced by #${originalPr}, with one commit per dependency. Every fix passed the mandatory static verifications V1, V2, V5, V6 and V7 listed below. ${dynamicSentence(run)}`,
+    summaryText(run, fixes, originalPr),
     '',
     '### Findings addressed',
     '| Finding | Category | Severity | Location | Source | Status |',
@@ -436,11 +484,7 @@ export function renderPullRequestBody(run: RunRecord, originalPr: number): strin
     );
   }
   lines.push('', '### Changes');
-  for (const r of fixes) {
-    lines.push(
-      `- \`fix(deps)\`: ${code(r.plan.packageName)} ${code(r.plan.from)} → ${code(r.plan.to)} (${r.plan.jump}, ${r.plan.direct ? 'direct' : 'transitive'}${r.plan.projectDir ? `, in ${code(r.plan.projectDir)}` : ''})`,
-    );
-  }
+  for (const r of fixes) lines.push(changeLine(r));
   lines.push('', '### Verification', ...verificationTable({ ...run, remediations: fixes }));
   const pending = run.findings.new.filter((f) => !findingIds.has(f.id));
   if (pending.length > 0) {

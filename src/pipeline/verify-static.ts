@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OsvScannerAnalyzer } from '../analyzers/index.ts';
 import {
@@ -10,14 +9,18 @@ import {
   writeArtifact,
 } from '../audit/index.ts';
 import type { AnalysisArtifact, CandidatesArtifact } from '../audit/index.ts';
-import type { Remediation } from '../domain/index.ts';
-import { ToolInstaller, Workspace, currentPlatform, parseToolsLock } from '../execution/index.ts';
+import { isDependencyRemediation } from '../domain/index.ts';
+import type { DependencyRemediation, Remediation } from '../domain/index.ts';
+import { Workspace } from '../execution/index.ts';
 import { setOutput } from '../github/index.ts';
 import { DependencyRemediator } from '../remediation/index.ts';
 import { registerSecretsFromEnv } from '../shared/index.ts';
 import { pendingDynamicChecks, verifyStaticRound } from '../verification/index.ts';
 import { artifactDir, targetDir } from './analyze.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
+import { loadProposals } from './proposals.ts';
+import { verifySqliProposals } from './sqli.ts';
+import { installTools } from './tools.ts';
 import { configOf, expectedDigest } from './inputs.ts';
 
 /**
@@ -41,7 +44,16 @@ export async function runVerifyStatic(ctx: PipelineContext): Promise<RunOutcome>
 
   let final: Remediation[] = [];
   if (analysis.mode === 'FULL' && initial.length > 0) {
-    final = await ctx.log.group('Verify (static)', () => verifyChain(ctx, analysis, initial));
+    final = await ctx.log.group('Verify (static)', () =>
+      verifyChain(ctx, analysis, initial.filter(isDependencyRemediation)),
+    );
+  }
+  const proposals = await loadProposals(ctx, dir, analysis);
+  if (analysis.mode === 'FULL' && proposals) {
+    const sqli = await ctx.log.group('Verify SQL injection fixes (static)', () =>
+      verifySqliProposals(ctx, analysis, configOf(analysis), proposals),
+    );
+    final = [...final, ...sqli];
   }
 
   const candidates: CandidatesArtifact = {
@@ -64,19 +76,10 @@ export async function runVerifyStatic(ctx: PipelineContext): Promise<RunOutcome>
 async function verifyChain(
   ctx: PipelineContext,
   analysis: AnalysisArtifact,
-  initial: Remediation[],
-): Promise<Remediation[]> {
+  initial: DependencyRemediation[],
+): Promise<DependencyRemediation[]> {
   const headSha = analysis.pullRequest.headSha;
-  const lock = parseToolsLock(
-    await readFile(join(ctx.engineRoot, 'tools', 'tools.lock.json'), 'utf8'),
-  );
-  const installer = new ToolInstaller({
-    lock,
-    cacheDir: ctx.env['RE_TOOLS_DIR'] ?? join(homedir(), '.cache', 'remediation-engine', 'tools'),
-    platform: currentPlatform(),
-    runner: ctx.runner,
-    ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
-  });
+  const installer = await installTools(ctx);
   const osvBin = await installer.install('osv-scanner');
   const osv = new OsvScannerAnalyzer({
     binaryPath: osvBin.path,
@@ -92,7 +95,7 @@ async function verifyChain(
     ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
   });
 
-  const discarded: Remediation[] = [];
+  const discarded: DependencyRemediation[] = [];
   let current = initial;
   for (let round = 0; round <= initial.length; round++) {
     const res = await verifyStaticRound({

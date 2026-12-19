@@ -7,10 +7,9 @@
 ![Status: pre-release](https://img.shields.io/badge/status-pre--release-orange.svg)
 
 > [!WARNING]
-> **Pre-release.** Detection, reporting and dependency remediation work end to end; SQL
-> injection fixes are not implemented yet. Do not rely on it for production repositories. The
-> design and roadmap live in [`docs/MVP-IMPLEMENTATION.md`](docs/MVP-IMPLEMENTATION.md)
-> (Spanish).
+> **Pre-release.** Detection, reporting, dependency remediation and SQL injection fixes work
+> end to end. Do not rely on it for production repositories. The design and roadmap live in
+> [`docs/MVP-IMPLEMENTATION.md`](docs/MVP-IMPLEMENTATION.md) (Spanish).
 
 Remediation Engine runs on the pull requests of a JavaScript/TypeScript (npm) project. It finds
 the vulnerabilities **introduced by the pull request**, fixes the ones it can fix safely,
@@ -46,8 +45,8 @@ verified fixes and a traceable report. It never merges anything: a person always
 
 The engine detects, computes the delta against the base branch and reports: a single sticky
 pull request comment, the job summary and a schema-validated `remediation-run.json` artifact.
-Vulnerable dependencies are fixed in a second pull request. SQL injection fixes are not active
-yet. Pull requests from forks and from dependency-update bots receive detection and a report
+Vulnerable dependencies and supported SQL injections are fixed in a second pull request. Pull
+requests from forks and from dependency-update bots receive detection and a report
 only (forks: job summary only).
 
 ### Verification of dependency fixes
@@ -62,6 +61,20 @@ The fixes are built and tested together with the Node.js version the project dec
   published with checks reported as `Not Run`, for example in a project without tests.
 - Only an npm project at the repository root is built and tested, within
   `verification.timeoutMinutes` (default 15, maximum 30).
+
+### SQL injection fixes
+
+A fix needs an Anthropic API key (see [Usage](#usage)). Without one the finding is reported with
+`ABSTAIN_PROVIDER_NOT_CONFIGURED`.
+
+- Supported: `query` or `execute` calls of `pg` and `mysql2` whose query is a template literal or
+  a concatenation written in the call, with values in comparison, assignment or `LIKE` positions.
+  Table and column names, multiple statements and queries built elsewhere are not fixed.
+- The model receives only the enclosing function and the file's imports. A function that contains
+  a detected secret is never sent.
+- A proposal is accepted only if nothing but the query call changes and the new call is
+  equivalent to the old one: same SQL with placeholders, same values in order.
+- The engine does not run the fixed query against a database. Review the pull request.
 
 ## How it works
 
@@ -78,9 +91,7 @@ modes, split into jobs by trust level:
 
 The job that executes pull-request code never holds secrets or write permissions, and nothing
 it produces is applied to the repository: the publishing job checks the patches against digests
-recorded before that code ran. All jobs except `propose` are active in this pre-release.
-
-## Usage
+recorded before that code ran. ## Usage
 
 Add a workflow to the repository you want to analyze:
 
@@ -96,11 +107,17 @@ permissions:
 jobs:
   remediation-engine:
     uses: manicho/remediation-engine/.github/workflows/remediation.yml@<release-sha>
+    secrets:
+      anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }} # optional: SQL injection fixes
 ```
 
 Behavior is tuned with an optional `.github/remediation-engine.yml`, always read from the
 base branch so a pull request cannot loosen the rules that evaluate it. The JSON Schema of
 that file is in [`schemas/config.v1.schema.json`](schemas/config.v1.schema.json).
+
+The default model is `claude-opus-5-5`; `agent.model` changes it, and
+`codeRemediation.sqli.enabled: false` turns SQL injection fixes off. Model calls are billed to
+your API account, and each report shows the tokens used and their estimated cost.
 
 ## Security model
 

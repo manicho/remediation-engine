@@ -91,6 +91,12 @@
     },
     "effectiveConfig": {
       "type": "object"
+    },
+    "sqliContexts": {
+      "type": "array",
+      "items": {
+        "$ref": "common.v1.schema.json#/$defs/sqliContext"
+      }
     }
   }
 }

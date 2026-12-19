@@ -7,6 +7,7 @@ import type {
   Finding,
 } from '../../src/domain/index.ts';
 import { decideDependency } from '../../src/policy/index.ts';
+import type { DependencyPlan } from '../../src/domain/index.ts';
 
 const NOW = Date.parse('2026-12-18T12:00:00Z');
 const daysAgo = (d: number): string => new Date(NOW - d * 86_400_000).toISOString();
@@ -89,12 +90,12 @@ describe('P1 dependency policy', () => {
     ['>=1.0.0', 'in-range'],
   ])('maps the declared specifier %s to the %s style', (declaredSpec, style) => {
     const d = decide(facts({ declaredSpec }));
-    expect(d.action === 'remediate' && d.plan.style).toBe(style);
+    expect(d.action === 'remediate' && (d.plan as DependencyPlan).style).toBe(style);
   });
 
   it('transitive dependencies move inside their ranges', () => {
     const d = decide(facts({ direct: false, group: undefined, declaredSpec: undefined }));
-    expect(d.action === 'remediate' && d.plan.style).toBe('in-range');
+    expect(d.action === 'remediate' && (d.plan as DependencyPlan).style).toBe('in-range');
   });
 
   it('skips vulnerable, prerelease and deprecated releases when choosing the target', () => {
@@ -108,7 +109,7 @@ describe('P1 dependency policy', () => {
         ],
       }),
     );
-    expect(d.action === 'remediate' && d.plan.to).toBe('4.17.24');
+    expect(d.action === 'remediate' && (d.plan as DependencyPlan).to).toBe('4.17.24');
   });
 
   it('a major step is never taken', () => {

@@ -9,9 +9,9 @@ import { EngineError, sha256Hex, stableStringify } from '../shared/index.ts';
  */
 export function expectedDigest(
   env: NodeJS.ProcessEnv,
-  artifact: 'analysis' | 'candidates',
+  artifact: 'analysis' | 'candidates' | 'proposals',
 ): string | undefined {
-  return env[artifact === 'analysis' ? 'RE_ANALYSIS_SHA256' : 'RE_CANDIDATES_SHA256'];
+  return env[`RE_${artifact.toUpperCase()}_SHA256`];
 }
 
 /** The configuration travels in the analysis artifact; it must still match the recorded hash. */

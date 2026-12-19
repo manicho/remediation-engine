@@ -1,3 +1,5 @@
+import type { AgentRecord } from './agent.ts';
+import type { SqliPatternId } from './findings.ts';
 import type { DetectOnlyModeCode } from './modes.ts';
 import type { VersionJump } from './versions.ts';
 
@@ -19,6 +21,17 @@ export const ABSTENTION_CODES = [
   'ABSTAIN_DEV_DEPENDENCY_EXCLUDED',
   'ABSTAIN_UNSUPPORTED_RANGE',
   'ABSTAIN_PATCH_TOO_LARGE',
+  'ABSTAIN_PATTERN_NOT_SUPPORTED',
+  'ABSTAIN_IDENTIFIER_POSITION',
+  'ABSTAIN_MULTIPLE_STATEMENTS',
+  'ABSTAIN_QUERY_BUILT_ELSEWHERE',
+  'ABSTAIN_SECRET_IN_CONTEXT',
+  'ABSTAIN_PROVIDER_NOT_CONFIGURED',
+  'ABSTAIN_AGENT_CAP_REACHED',
+  'ABSTAIN_AGENT_DECLINED',
+  'ABSTAIN_AGENT_REFUSED',
+  'ABSTAIN_AGENT_INVALID_OUTPUT',
+  'ABSTAIN_AGENT_UNAVAILABLE',
 ] as const;
 export type AbstentionCode = (typeof ABSTENTION_CODES)[number];
 
@@ -39,7 +52,7 @@ export type PublishCode = (typeof PUBLISH_CODES)[number];
 
 export type DetectOnlyCode = DetectOnlyModeCode | 'DETECT_ONLY_CATEGORY';
 
-export type RemediatorId = 'npm-dependency';
+export type RemediatorId = 'npm-dependency' | 'sqli-parameterize';
 
 export type DependencyGroup = 'dependencies' | 'devDependencies' | 'optionalDependencies';
 
@@ -61,7 +74,27 @@ export interface DependencyPlan {
   readonly publishedAt: string;
 }
 
-export type RemediationPlan = DependencyPlan;
+export type SqlDriver = 'pg' | 'mysql2';
+
+/** What a SQL injection remediation may touch (docs §13.5). Offsets refer to the analyzed head. */
+export interface SqliPlan {
+  readonly kind: 'sqli';
+  readonly patternId: SqliPatternId;
+  readonly driver: SqlDriver;
+  readonly filePath: string;
+  /** The interpolated call, the only code that may change (ADR-018). */
+  readonly callRange: { readonly start: number; readonly end: number; readonly line: number };
+  readonly callSha256: string;
+  /** Enclosing function, the region the agent sees and rewrites. */
+  readonly functionRange: { readonly startLine: number; readonly endLine: number };
+}
+
+export type RemediationPlan = DependencyPlan | SqliPlan;
+
+/** Directory whose project a remediation belongs to ('' = repository root). */
+export function projectDirOf(plan: RemediationPlan): string {
+  return plan.kind === 'dependency' ? plan.projectDir : '';
+}
 
 export type VerificationId = 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7' | 'V8' | 'V9' | 'V10';
 export type VerificationStatus = 'Passed' | 'Failed' | 'Not Run' | 'Not Applicable';
@@ -137,7 +170,21 @@ export interface Remediation {
   readonly verification: readonly VerificationResult[];
   readonly status: 'candidate' | 'verified' | 'discarded';
   readonly discardCode?: DiscardCode;
+  /** How the agent contributed (SQL injection fixes only, docs §14.1). */
+  readonly agent?: AgentRecord;
 }
+
+export type DependencyRemediation = Remediation & { readonly plan: DependencyPlan };
+export type SqliRemediation = Remediation & { readonly plan: SqliPlan };
+
+export const isDependencyRemediation = (r: Remediation): r is DependencyRemediation =>
+  r.plan.kind === 'dependency';
+export const isSqliRemediation = (r: Remediation): r is SqliRemediation => r.plan.kind === 'sqli';
+
+/** What the P2 pre-checks concluded about one SQL injection finding (docs §8.2). */
+export type SqliFacts =
+  | { readonly ok: true; readonly plan: SqliPlan }
+  | { readonly ok: false; readonly code: AbstentionCode; readonly detail: string };
 
 /** Whether a `scripts.test` entry is a real test command and not the `npm init` placeholder. */
 export function isRealTestScript(script: unknown): boolean {

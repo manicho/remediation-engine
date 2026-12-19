@@ -18,3 +18,21 @@ export {
 } from './masking.ts';
 export { assertSchema, schemaErrors } from './schemas.ts';
 export type { SchemaId } from './schemas.ts';
+export {
+  affixedTemplate,
+  arrayElements,
+  callAt,
+  enclosingLines,
+  findCalls,
+  importsOf,
+  isFunctionExpression,
+  lineOf,
+  literalText,
+  methodOf,
+  onlyCallDiffers,
+  parseSource,
+  printed,
+  queryShape,
+  syntaxError,
+} from './js-ast.ts';
+export type { CallExpression, Expression, QueryShape, SourceFile } from './js-ast.ts';

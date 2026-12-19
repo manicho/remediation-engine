@@ -70,34 +70,6 @@ jobs:
       - name: Integration tests
         run: npm run test:integration
 
-  action-smoke:
-    name: Action no-op (${{ matrix.mode }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        # Every other mode needs the artifacts of a pull request run: covered by the integration tests.
-        mode: [propose]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Run the action locally
-        uses: ./
-        with:
-          mode: ${{ matrix.mode }}
-      - name: An invalid mode must fail
-        id: invalid
-        uses: ./
-        continue-on-error: true
-        with:
-          mode: not-a-mode
-      - name: Assert the invalid mode failed
-        env:
-          OUTCOME: ${{ steps.invalid.outcome }}
-        run: test "$OUTCOME" = "failure"
-
   supply-chain:
     name: Secret scan and vulnerable dependencies
     runs-on: ubuntu-latest

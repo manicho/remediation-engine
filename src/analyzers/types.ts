@@ -11,6 +11,8 @@ export interface AnalyzerInput {
   readonly workspaceDir: string;
   readonly revision: RevisionRef;
   readonly config: EffectiveConfig;
+  /** Files to analyze, relative to the workspace (default: all of it). Code analyzers only. */
+  readonly targets?: readonly string[];
 }
 
 export interface AnalyzerRunResult {

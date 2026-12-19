@@ -34,6 +34,36 @@ export class GitleaksAnalyzer implements Analyzer {
     this.o = options;
   }
 
+  /**
+   * Whether `text` holds something gitleaks reads as a secret; `null` when the scan did not run.
+   * It scans from an empty directory, so no configuration or ignore file of a repository applies,
+   * and `gitleaks:allow` comments are not honoured.
+   */
+  async containsSecret(text: string): Promise<boolean | null> {
+    const tmp = await mkdtemp(join(tmpdir(), 'gitleaks-'));
+    try {
+      const res = await this.o.runner.run({
+        command: this.o.binaryPath,
+        args: [
+          'stdin',
+          '--redact',
+          '--no-banner',
+          '--no-color',
+          '--ignore-gitleaks-allow',
+          '--exit-code',
+          '3',
+        ],
+        cwd: tmp,
+        stdin: text,
+        timeoutMs: 60_000,
+      });
+      if (res.timedOut) return null;
+      return res.exitCode === 3 ? true : res.exitCode === 0 ? false : null;
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  }
+
   async analyze(input: AnalyzerInput): Promise<AnalyzerRunResult> {
     const started = Date.now();
     const base = { analyzerId: this.id, toolVersion: this.o.toolVersion } as const;

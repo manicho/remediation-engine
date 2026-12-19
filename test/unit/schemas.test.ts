@@ -53,7 +53,10 @@ describe('JSON schemas v1', () => {
 
   it('artifacts: require their schemaVersion and key fields', () => {
     expect(validate('analysis', { schemaVersion: '1.0.0', mode: 'FULL' })).toBe(false);
-    expect(validate('proposals', { schemaVersion: '1.0.0', proposals: [] })).toBe(true);
+    expect(validate('proposals', { schemaVersion: '1.0.0', proposals: [] })).toBe(false);
+    expect(
+      validate('proposals', { schemaVersion: '1.0.0', headSha: 'a'.repeat(40), proposals: [] }),
+    ).toBe(true);
     expect(validate('candidates', { schemaVersion: '1.0.0', remediations: [] })).toBe(false);
     expect(
       validate('candidates', {

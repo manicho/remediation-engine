@@ -11,7 +11,7 @@ import type { ChainOutcome, ChainStep } from '../remediation/index.ts';
 export function groupSteps(decisions: readonly Decision[]): ChainStep[] {
   const groups = new Map<string, { plan: DependencyPlan; findingIds: string[] }>();
   for (const d of decisions) {
-    if (d.action !== 'remediate') continue;
+    if (d.action !== 'remediate' || d.plan.kind !== 'dependency') continue;
     const key = `${d.plan.lockfilePath}|${d.plan.packageName}`;
     const g = groups.get(key);
     if (!g) groups.set(key, { plan: d.plan, findingIds: [d.findingId] });
