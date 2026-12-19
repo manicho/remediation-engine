@@ -1,6 +1,6 @@
 # End-to-end acceptance: opens real pull requests in the acceptance repository and verifies the
 # outcome of each scenario (docs §23). It needs a fine-grained token for that repository only
-# (contents: write, pull requests: write, actions: read) stored as the secret E2E_TOKEN.
+# (contents: write, pull requests: write, actions: write, to re-run runs) stored as the secret E2E_TOKEN.
 name: E2E
 
 on:
