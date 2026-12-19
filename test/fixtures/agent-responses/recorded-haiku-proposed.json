@@ -1,0 +1,33 @@
+{
+  "model": "claude-haiku-5-5",
+  "id": "msg_011CiAKWL9tsonzYswTXQFm4",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"status\":\"proposed\",\"replacement\":\"function search(term) {\\n  return db.query('SELECT * FROM products WHERE title LIKE $1', [`%${term}%`]);\\n}\",\"rationale\":\"The interpolated LIKE pattern is replaced by the placeholder $1 with the wildcard-wrapped term passed as a bound parameter in the array.\",\"reason\":\"\"}"
+    }
+  ],
+  "container": null,
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "stop_details": null,
+  "usage": {
+    "input_tokens": 1060,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 126,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "diagnostics": null
+}

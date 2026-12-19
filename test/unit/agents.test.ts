@@ -101,6 +101,19 @@ describe('AnthropicProvider', () => {
     expect(sent[0]?.headers.get('anthropic-beta')).toBeNull();
   });
 
+  it.each([
+    ['recorded-opus-proposed', 'claude-opus-5-5', 'proposed', 1069, 114, 0.006556],
+    ['recorded-opus-declined', 'claude-opus-5-5', 'declined', 1094, 183, 0.008036],
+    ['recorded-haiku-proposed', 'claude-haiku-5-5', 'proposed', 1060, 126, 0.000169],
+  ])(
+    'reads a real response: %s',
+    async (name, model, status, inputTokens, outputTokens, costUsd) => {
+      const out = await provider([name], model).propose();
+      expect(out).toMatchObject({ status, model, usage: { inputTokens, outputTokens } });
+      expect(out.usage.estimatedCostUsd).toBeCloseTo(costUsd, 6);
+    },
+  );
+
   it('returns the proposal for the requested region, with its cost', async () => {
     const out = await provider(['proposed']).propose();
     expect(out).toMatchObject({

@@ -137,6 +137,7 @@ Technical documentation is written in Spanish.
 
 - [Implementation specification](docs/MVP-IMPLEMENTATION.md)
 - [Architecture decision records](docs/adr/)
+- [Model comparison for SQL injection fixes](docs/comparativa-modelos-sqli.md)
 
 ## Development
 
