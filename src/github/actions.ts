@@ -79,6 +79,14 @@ export function parsePullRequestEvent(payload: unknown, repository: string): Pul
   };
 }
 
+/** Whether the pull request of a `closed` event was merged. */
+export function readMerged(env: NodeJS.ProcessEnv = process.env): boolean {
+  const payload = JSON.parse(readFileSync(env['GITHUB_EVENT_PATH'] ?? '', 'utf8')) as {
+    pull_request?: { merged?: boolean };
+  };
+  return payload.pull_request?.merged === true;
+}
+
 export function readPullRequestEvent(
   repository: string,
   env: NodeJS.ProcessEnv = process.env,

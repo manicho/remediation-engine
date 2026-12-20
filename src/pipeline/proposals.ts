@@ -53,17 +53,24 @@ export function withProposals(
   proposals: ProposalsArtifact | undefined,
 ): AnalysisArtifact {
   const outcomes = new Map((proposals?.proposals ?? []).map((p) => [p.findingId, p]));
+  const prompts = new Map(
+    (analysis.sqliContexts ?? []).map((c) => [c.findingId, c.request.promptTemplateVersion]),
+  );
   return {
     ...analysis,
     decisions: analysis.decisions.map((d) => {
       if (d.action !== 'remediate' || d.remediatorId !== 'sqli-parameterize') return d;
       const outcome = outcomes.get(d.findingId);
       if (outcome?.status === 'proposed') return d;
+      const promptTemplateVersion = prompts.get(d.findingId);
       return {
         findingId: d.findingId,
         action: 'abstain',
         code: outcome?.abstention ?? 'ABSTAIN_AGENT_UNAVAILABLE',
         detail: outcome?.detail ?? 'The agent step did not report a result.',
+        ...(outcome?.model && promptTemplateVersion
+          ? { agent: { model: outcome.model, promptTemplateVersion } }
+          : {}),
       };
     }),
   };

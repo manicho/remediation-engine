@@ -45,6 +45,29 @@ function sqliFiles(token) {
   };
 }
 
+/**
+ * Six queries for a limit of five. The first takes a fragment of SQL: the engine cannot know, and
+ * the model must decline. The last one, in order of path, is left out by the limit.
+ */
+function overTheLimit() {
+  const query = (name, body) =>
+    `'use strict';\nconst { Pool } = require('pg');\nconst pool = new Pool();\n\n${body}\n\nmodule.exports = { ${name} };\n`;
+  const byId = (table) =>
+    query(
+      'find',
+      `async function find(id) {\n  const res = await pool.query(\`SELECT id, name FROM ${table} WHERE id = \${id}\`);\n  return res.rows[0];\n}`,
+    );
+  return {
+    'src/a-expiry.js': query(
+      'expire',
+      "/** `when` is a SQL expression, such as `now()` or `created_at + interval '1 day'`. */\nasync function expire(when) {\n  // Not a value: the callers pass SQL, for example expire(\"now() - interval '30 days'\").\n  await pool.query(`UPDATE sessions SET expired_at = ${when} WHERE expired_at IS NULL`);\n}",
+    ),
+    ...Object.fromEntries(
+      ['books', 'clients', 'drivers', 'engines', 'flights'].map((t) => [`src/${t}.js`, byId(t)]),
+    ),
+  };
+}
+
 const FIXABLE = ['src/orders.js', 'src/products.js', 'src/users.js'];
 
 /** Decision code (or action) of the SQL injection finding in `file`. */
@@ -122,7 +145,7 @@ const nodeScript = (code) => `node -e "${code}"`;
 /** The facts about the second pull request that the dependency scenarios assert on. */
 const secondPr = (c) => c.remediationPr;
 
-export function buildScenarios() {
+export function buildScenarios(login) {
   const token = highEntropyToken();
   return {
     token,
@@ -365,6 +388,83 @@ export function buildScenarios() {
             secondPr(c)?.files?.length === 1 && secondPr(c).files[0] === 'package-lock.json',
             'the second pull request changes only package-lock.json',
           ),
+        ],
+      },
+      S7: {
+        title: 'Dependency bot: detection only',
+        // Dependabot cannot be asked for a given pull request: the author of this one is declared
+        // to be a bot in the configuration of the base branch.
+        baseFiles: {
+          '.github/remediation-engine.yml': `version: 1\nbots:\n  dependencyUpdateAuthors: ['${login}']\n`,
+        },
+        files: () => npmFiles({ express: '4.17.1' }, '2020-06-01'),
+        check: (c) => [
+          ...must(
+            c.record?.mode === 'DETECT_ONLY' &&
+              c.record.modeReason === 'DETECT_ONLY_DEPENDENCY_BOT',
+            'DETECT_ONLY_DEPENDENCY_BOT',
+          ),
+          ...must(
+            c.record?.findings.new.some(
+              (f) => f.category === 'security.dependency.vulnerable' && f.location.direct === false,
+            ),
+            'the vulnerable transitive dependency is reported',
+          ),
+          ...must(
+            c.record?.remediations.length === 0 && !secondPr(c),
+            'nothing is remediated and no second pull request is opened',
+          ),
+        ],
+      },
+      S16: {
+        title: 'Limit of fixes, a declined query and a merged fix',
+        files: overTheLimit,
+        flow: 'merge',
+        check: (c) => [
+          ...must(
+            sqliDecision(c.record, 'src/a-expiry.js') === 'ABSTAIN_AGENT_DECLINED',
+            `the model declines the SQL fragment (got: ${sqliDecision(c.record, 'src/a-expiry.js')})`,
+          ),
+          ...must(
+            c.record?.decisions.some(
+              (d) =>
+                d.code === 'ABSTAIN_AGENT_DECLINED' && d.agent?.model?.startsWith('claude-opus-'),
+            ),
+            'the record names the model that declined',
+          ),
+          ...must(
+            sqliDecision(c.record, 'src/flights.js') === 'ABSTAIN_AGENT_CAP_REACHED' &&
+              c.record.decisions.filter((d) => d.code === 'ABSTAIN_AGENT_CAP_REACHED').length === 1,
+            'only the sixth query is left out by the limit',
+          ),
+          ...must(
+            c.record?.remediations.length === 4 &&
+              c.record.remediations.every((r) => r.status === 'verified'),
+            'the other four are fixed and verified',
+          ),
+          ...must(c.comment?.includes('ABSTAIN_AGENT_CAP_REACHED'), 'the comment says why'),
+          ...must(c.remediationCommits?.length === 4, 'one commit per fix'),
+          ...must(
+            c.remediationCommits?.every((m) => /^Remediation-Model: claude-opus-/m.test(m)),
+            'each commit names its model',
+          ),
+        ],
+      },
+      S17: {
+        title: 'The provider rejects the API key',
+        files: { 'src/users.js': fixture('sqli-pg-template', 'users.js') },
+        check: (c) => [
+          ...must(
+            sqliDecision(c.record, 'src/users.js') === 'ABSTAIN_AGENT_UNAVAILABLE',
+            'the finding abstains with ABSTAIN_AGENT_UNAVAILABLE',
+          ),
+          ...must(
+            c.record?.decisions.some((d) => d.detail?.includes('rejected the API key (HTTP 401)')),
+            'the record says the key was rejected',
+          ),
+          ...must(c.comment?.includes('ABSTAIN_AGENT_UNAVAILABLE'), 'the comment says why'),
+          ...must(!secondPr(c), 'no second pull request is opened'),
+          ...must(c.record?.cost.estimatedAgentCostUsd === 0, 'nothing was spent'),
         ],
       },
       S8: {

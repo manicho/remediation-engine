@@ -133,7 +133,7 @@ function decisionText(run: RunRecord, d: Decision | undefined): string {
   if (d.action === 'abstain') {
     return d.code.startsWith('DETECT_ONLY')
       ? `Detection only (${code(d.code)})`
-      : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? '')})`;
+      : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? '')}${d.agent ? `; ${code(d.agent.model)}` : ''})`;
   }
   const r = remediationFor(run, d.findingId);
   if (!r) return 'Fix proposed';

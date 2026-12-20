@@ -98,6 +98,7 @@ async function propose(
     if (!(e instanceof AgentError)) throw e;
     return {
       ...base,
+      model: e.model,
       ...(e.usage ? { usage: e.usage } : {}),
       status: 'abstained',
       abstention:

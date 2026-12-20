@@ -1,0 +1,32 @@
+# Live test of how the engine handles the failures of the model provider. It calls the real API, so
+# it only runs by hand.
+name: Provider errors
+on:
+  workflow_dispatch:
+    inputs:
+      engine_ref:
+        description: Commit of the engine to test
+        required: true
+
+permissions: {}
+
+jobs:
+  provider-errors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: manicho/remediation-engine
+          ref: ${{ inputs.engine_ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Provoke the errors
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node test/live/provider-errors.ts

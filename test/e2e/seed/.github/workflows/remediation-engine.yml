@@ -16,5 +16,6 @@ jobs:
   remediation-engine:
     uses: manicho/remediation-engine/.github/workflows/remediation.yml@__ENGINE_REF__
     secrets:
-      # Scenario S4 runs without the key. A real repository passes the secret unconditionally.
-      anthropic-api-key: ${{ !startsWith(github.head_ref, 'e2e/s4-') && secrets.ANTHROPIC_API_KEY || '' }}
+      # S4 runs without the key and S17 with one the provider rejects. A real repository passes the
+      # secret unconditionally.
+      anthropic-api-key: ${{ startsWith(github.head_ref, 'e2e/s17-') && 'not-a-valid-key' || !startsWith(github.head_ref, 'e2e/s4-') && secrets.ANTHROPIC_API_KEY || '' }}

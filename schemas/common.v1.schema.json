@@ -293,6 +293,19 @@
             },
             "detail": {
               "type": "string"
+            },
+            "agent": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["model", "promptTemplateVersion"],
+              "properties": {
+                "model": {
+                  "type": "string"
+                },
+                "promptTemplateVersion": {
+                  "type": "string"
+                }
+              }
             }
           }
         },

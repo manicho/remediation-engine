@@ -336,6 +336,7 @@ jobs:
           path: engine
           persist-credentials: false
       - name: Clean up
+        id: engine
         uses: ./engine
         with:
           mode: cleanup
@@ -343,3 +344,9 @@ jobs:
         env:
           RE_ENGINE_COMMIT: ${{ job.workflow_sha }}
           GITHUB_TOKEN: ${{ github.token }}
+      - name: Upload the outcome of the remediation pull request
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remediation-engine-outcome-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine/remediation-outcome.json
+          if-no-files-found: ignore

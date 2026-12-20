@@ -1,13 +1,23 @@
-import type { PublishCode, Remediation, RemediationPublication } from '../domain/index.ts';
+import type {
+  PublishCode,
+  PublishedFix,
+  Remediation,
+  RemediationPublication,
+} from '../domain/index.ts';
 import { GitHubApiError } from '../github/index.ts';
 import type { ComparedCommit, GitHubClient } from '../github/index.ts';
 import { EngineError, sha256Hex } from '../shared/index.ts';
 import { applyUnifiedDiff } from './patch.ts';
 import {
   TRAILER_BASE_SHA,
+  TRAILER_ENGINE_VERSION,
+  TRAILER_FINDING_ID,
+  TRAILER_MODEL,
+  TRAILER_PROMPT,
   TRAILER_RUN_ID,
   commitMessageWithTrailers,
   parseTrailers,
+  trailerValues,
 } from './trailers.ts';
 
 /** The slice of the SCM adapter publication needs (Git Data API, pull requests, comments). */
@@ -28,6 +38,7 @@ export type ScmPort = Pick<
   | 'createPullRequest'
   | 'updatePullRequest'
   | 'createComment'
+  | 'listPullRequestCommits'
 >;
 
 export const remediationBranch = (prNumber: number): string => `remediation-engine/pr-${prNumber}`;
@@ -197,6 +208,37 @@ export async function publishRemediations(input: PublishInput): Promise<Remediat
     }
     throw e;
   }
+}
+
+/** Number of the original pull request a remediation branch belongs to. */
+export function originalPullRequest(branch: string): number | undefined {
+  const m = /^remediation-engine\/pr-(\d+)$/.exec(branch);
+  return m ? Number(m[1]) : undefined;
+}
+
+/** The fixes a remediation pull request carries, read from the trailers of its commits. */
+export async function publishedFixes(
+  scm: Pick<ScmPort, 'listPullRequestCommits'>,
+  prNumber: number,
+): Promise<{ fixes: PublishedFix[]; foreignCommits: number }> {
+  const commits = await scm.listPullRequestCommits(prNumber);
+  const own = commits.filter(isEngineCommit);
+  return {
+    foreignCommits: commits.length - own.length,
+    fixes: own.map(({ message }) => {
+      const t = parseTrailers(message);
+      const model = t[TRAILER_MODEL];
+      const prompt = t[TRAILER_PROMPT];
+      return {
+        remediatorId: message.startsWith('fix(deps)') ? 'npm-dependency' : 'sqli-parameterize',
+        findingIds: trailerValues(message, TRAILER_FINDING_ID),
+        runId: t[TRAILER_RUN_ID] as string,
+        engineVersion: t[TRAILER_ENGINE_VERSION] ?? '',
+        ...(model ? { model } : {}),
+        ...(prompt ? { promptTemplateVersion: prompt } : {}),
+      };
+    }),
+  };
 }
 
 /**

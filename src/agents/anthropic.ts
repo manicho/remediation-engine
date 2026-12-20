@@ -58,23 +58,29 @@ export class AnthropicProvider implements AgentProvider {
     return { structuredOutput: true, modelId: this.o.model, maxContextTokens: 1_000_000 };
   }
 
-  /** One request, plus one retry when the answer is not a valid proposal. */
+  /**
+   * One request, plus one retry when the answer is not a valid proposal. An answer cut at the token
+   * limit is not retried: it would be cut, and billed, again.
+   */
   async proposeRemediation(
     request: RemediationRequest,
     options: { timeoutMs: number; maxOutputTokens: number },
   ): Promise<RemediationProposal> {
     let spent: ProviderUsage = NO_USAGE;
     let problem = '';
+    let model = this.o.model;
     for (let attempt = 0; attempt < 2; attempt++) {
       const response = await this.send(request, options, spent);
       const usage = usageOf(response, this.o.model);
       spent = addUsage(spent, usage);
+      model = response.model;
       if (response.stop_reason === 'refusal') {
-        throw new AgentError('refused', 'The provider refused the request.', spent);
+        throw new AgentError('refused', 'The provider refused the request.', model, spent);
       }
       const parsed = parseProposal(response);
       if (typeof parsed === 'string') {
         problem = parsed;
+        if (response.stop_reason === 'max_tokens') break;
         continue;
       }
       if (parsed.status === 'declined') {
@@ -92,7 +98,7 @@ export class AnthropicProvider implements AgentProvider {
         model: response.model,
       };
     }
-    throw new AgentError('invalid-output', problem, spent);
+    throw new AgentError('invalid-output', problem, model, spent);
   }
 
   private async send(
@@ -125,7 +131,10 @@ export class AnthropicProvider implements AgentProvider {
         'unavailable',
         status === undefined
           ? `The provider could not be reached: ${toErrorMessage(e).slice(0, 200)}`
-          : `The provider answered HTTP ${status}.`,
+          : status === 401 || status === 403
+            ? `The provider rejected the API key (HTTP ${status}).`
+            : `The provider answered HTTP ${status}.`,
+        this.o.model,
         spent,
       );
     }
@@ -159,7 +168,9 @@ type Parsed =
 /** The proposal, or why the response is not one. */
 function parseProposal(response: Response): Parsed | string {
   if (response.stop_reason !== 'end_turn') {
-    return `The response stopped with "${String(response.stop_reason)}".`;
+    return response.stop_reason === 'max_tokens'
+      ? 'The response was cut at the token limit.'
+      : `The response stopped with "${String(response.stop_reason)}".`;
   }
   // Text before a `fallback` block belongs to the model that declined.
   const from = response.content.map((b) => b.type).lastIndexOf('fallback') + 1;

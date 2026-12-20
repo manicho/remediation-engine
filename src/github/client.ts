@@ -29,6 +29,19 @@ export interface ComparedCommit {
   readonly authorType: string;
 }
 
+interface ApiCommit {
+  sha: string;
+  commit: { message: string };
+  author?: { login?: string; type?: string } | null;
+}
+
+const comparedCommit = (c: ApiCommit): ComparedCommit => ({
+  sha: c.sha,
+  message: c.commit.message,
+  authorLogin: c.author?.login ?? '',
+  authorType: c.author?.type ?? '',
+});
+
 export interface RemediationPullRequest {
   readonly number: number;
   readonly url: string;
@@ -153,19 +166,25 @@ export class GitHubClient {
 
   /** Commits reachable from `head` but not from `base` (oldest first), with their GitHub author. */
   async compareCommits(base: string, head: string): Promise<ComparedCommit[]> {
-    const r = await this.request<{
-      commits: {
-        sha: string;
-        commit: { message: string };
-        author?: { login?: string; type?: string } | null;
-      }[];
-    }>('GET', `${this.repoPath}/compare/${base}...${head}?per_page=100`);
-    return r.commits.map((c) => ({
-      sha: c.sha,
-      message: c.commit.message,
-      authorLogin: c.author?.login ?? '',
-      authorType: c.author?.type ?? '',
-    }));
+    const r = await this.request<{ commits: ApiCommit[] }>(
+      'GET',
+      `${this.repoPath}/compare/${base}...${head}?per_page=100`,
+    );
+    return r.commits.map(comparedCommit);
+  }
+
+  /** Commits of a pull request, which outlive its branch. GitHub lists at most 250. */
+  async listPullRequestCommits(prNumber: number): Promise<ComparedCommit[]> {
+    const out: ComparedCommit[] = [];
+    for (let page = 1; page <= 3; page++) {
+      const items = await this.request<ApiCommit[]>(
+        'GET',
+        `${this.repoPath}/pulls/${prNumber}/commits?per_page=100&page=${page}`,
+      );
+      out.push(...items.map(comparedCommit));
+      if (items.length < 100) break;
+    }
+    return out;
   }
 
   /** UTF-8 content of a file at a revision (blob API, so files over 1 MB work). */

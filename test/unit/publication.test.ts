@@ -9,8 +9,10 @@ import {
   applyUnifiedDiff,
   cleanupRemediation,
   commitMessageWithTrailers,
+  originalPullRequest,
   parseTrailers,
   publishRemediations,
+  publishedFixes,
 } from '../../src/publication/index.ts';
 import type { PublishInput, ScmPort } from '../../src/publication/index.ts';
 import { sha256Hex } from '../../src/shared/index.ts';
@@ -218,6 +220,10 @@ class FakeScm implements ScmPort {
   ) => {
     Object.assign(this.pulls.find((p) => p.number === n) as object, patch);
   };
+  listPullRequestCommits = async (n: number) => {
+    const head = this.pulls.find((p) => p.number === n)?.head ?? '';
+    return this.compareCommits(HEAD, this.branches.get(head) ?? HEAD);
+  };
   createComment = async (n: number, body: string) => {
     this.comments.push({ n, body });
   };
@@ -408,6 +414,52 @@ describe('publishRemediations', () => {
     const out = await publishRemediations(input(scm, [one()]));
     expect(out).toMatchObject({ status: 'blocked', code: 'PUBLISH_BLOCKED_BY_RULES' });
     expect(out.detail).toContain('Repository rule violations');
+  });
+});
+
+describe('publishedFixes (ADR-024)', () => {
+  it('reads each fix and its model from the commits, and counts foreign ones', async () => {
+    const scm = new FakeScm();
+    const dep = remediation('dep', '{"dep":"^1.0.0"}\n', '{"dep":"^1.0.1"}\n');
+    const agent = {
+      model: 'claude-opus-5-5',
+      promptTemplateVersion: 'sqli-parameterize@2',
+      contextSha256: 'c'.repeat(64),
+      usage: { inputTokens: 1, outputTokens: 1, estimatedCostUsd: 0 },
+      rationale: '',
+    };
+    const sql = {
+      ...remediation('sql', '{"dep":"^1.0.1"}\n', '{"dep":"^1.0.2"}\n'),
+      findingIds: ['e'.repeat(64), 'd'.repeat(64)],
+      commitMessage: 'fix(security): parameterize SQL query in src/a.js',
+      agent,
+    };
+    await publishRemediations(input(scm, [dep, sql]));
+    const tip = scm.branches.get('remediation-engine/pr-7') as string;
+    scm.commits.set(sha('hand'), {
+      message: 'by hand',
+      treeSha: 'x',
+      parents: [tip],
+      authorType: 'User',
+    });
+    scm.branches.set('remediation-engine/pr-7', sha('hand'));
+    const out = await publishedFixes(scm, 100);
+    expect(out.foreignCommits).toBe(1);
+    expect(out.fixes).toHaveLength(2);
+    expect(out.fixes[0]).toMatchObject({ remediatorId: 'npm-dependency' });
+    expect(out.fixes[0]).not.toHaveProperty('model');
+    expect(out.fixes[1]).toMatchObject({
+      remediatorId: 'sqli-parameterize',
+      findingIds: ['d'.repeat(64), 'e'.repeat(64)],
+      model: 'claude-opus-5-5',
+      promptTemplateVersion: 'sqli-parameterize@2',
+    });
+  });
+
+  it('only takes branches named by the engine', () => {
+    expect(originalPullRequest('remediation-engine/pr-12')).toBe(12);
+    expect(originalPullRequest('remediation-engine/pr-12x')).toBeUndefined();
+    expect(originalPullRequest('remediation-engine/other')).toBeUndefined();
   });
 });
 

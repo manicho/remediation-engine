@@ -10,6 +10,8 @@ export interface AbstainDecision {
   readonly action: 'abstain';
   readonly code: DetectOnlyCode | AbstentionCode;
   readonly detail: string;
+  /** Model that was asked and gave no fix (ADR-024). */
+  readonly agent?: { readonly model: string; readonly promptTemplateVersion: string };
 }
 
 export interface RemediateDecision {
