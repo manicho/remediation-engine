@@ -1,7 +1,6 @@
 # Contributing to Remediation Engine
 
-Thanks for your interest in contributing. This project is **pre-release**; the scope and
-design are described in [`docs/MVP-IMPLEMENTATION.md`](docs/MVP-IMPLEMENTATION.md) and the
+Thanks for your interest in contributing. The scope and design are described in [`docs/MVP-IMPLEMENTATION.md`](docs/MVP-IMPLEMENTATION.md) and the
 decisions in [`docs/adr/`](docs/adr/). Technical documentation under `docs/` is written in
 Spanish; code, comments, the README and community files are in English.
 
