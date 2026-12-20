@@ -23,5 +23,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-017](ADR-017-concreciones-de-m3-verificacion-dinamica.md) | Concreciones de M3 (verificación dinámica) | D11, D12, D20 |
 | [ADR-018](ADR-018-v4-estricto-solo-la-llamada-objetivo.md) | V4 estricto: solo puede cambiar la llamada objetivo | D8, D9, D11 |
 | [ADR-019](ADR-019-concreciones-de-m4-remediacion-sqli.md) | Concreciones de M4: remediación de SQLi | D8, D9, D11 |
+| [ADR-020](ADR-020-texto-en-query-de-mysql2.md) | Valores como texto en `query()` de `mysql2` | D8, D9 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.
