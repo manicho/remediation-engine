@@ -4,8 +4,8 @@
  */
 import { createRequire } from 'node:module';
 import mysql from 'mysql2/promise';
-import mysqlLegacy from 'mysql2-legacy/promise';
 import pg from 'pg';
+import SqlString from 'sqlstring';
 import ts from 'typescript';
 import { sourceOf } from '../quality/sqli-cases.ts';
 import type { SqliCase } from '../quality/sqli-cases.ts';
@@ -93,9 +93,21 @@ export async function connect(driver: Driver, url: string): Promise<Server> {
     const run = (sql: string) => pool.query(sql).then((r) => r.rows as unknown[]);
     return server(pool as unknown as Client, run, () => pool.end());
   }
-  const pool = (driver === 'mysql2' ? mysql : mysqlLegacy).createPool({ uri: url });
+  const pool = mysql.createPool(url);
   const run = (sql: string) => pool.query(sql).then(([rows]) => rows as unknown[]);
-  return server(pool as unknown as Client, run, () => pool.end());
+  const client = driver === 'mysql2' ? (pool as unknown as Client) : expanding(pool);
+  return server(client, run, () => pool.end());
+}
+
+/**
+ * `query()` as mysql2 below 3.17 did it: the same escaper (sqlstring), which writes an object as
+ * `key` = value. Reproducing it avoids depending on an old, vulnerable release.
+ */
+function expanding(pool: mysql.Pool): Client {
+  return {
+    query: (sql, values) => pool.query(SqlString.format(sql, values as unknown[], false)),
+    execute: (sql, values) => pool.execute(sql, values as never),
+  };
 }
 
 function server(
@@ -144,7 +156,6 @@ export function load(c: SqliCase, code: string, name: string, client: Client): u
   const real = createRequire(import.meta.url);
   const module = { exports: {} as Record<string, unknown> };
   // The code is the project's own quality set, never external input.
-  // eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
   new Function('require', 'module', 'exports', js)(
     (id: string) => fakes[id] ?? real(id),
     module,
