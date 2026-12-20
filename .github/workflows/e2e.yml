@@ -35,4 +35,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.E2E_TOKEN }}
           SCENARIOS: ${{ inputs.scenarios }}
-        run: node test/e2e/run.mjs run ${SCENARIOS}
+        run: node test/e2e/run.mjs run ${SCENARIOS} --jobs 4
