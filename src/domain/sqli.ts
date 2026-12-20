@@ -25,6 +25,7 @@ export type ExpectedParam =
 export type SqlRejection =
   | 'IDENTIFIER_POSITION'
   | 'MULTIPLE_STATEMENTS'
+  | 'UNSUPPORTED_STATEMENT'
   | 'UNSUPPORTED_CONTEXT'
   | 'UNSUPPORTED_PLACEHOLDERS';
 
@@ -66,6 +67,12 @@ function lex(text: string, state: Lexical): { state: Lexical; marks: number } {
 const IDENTIFIER_BEFORE =
   /(\b(from|join|into|update|table|select|order\s+by|group\s+by)\s+|\.)$|\border\s+by\b[^=()]*$/i;
 
+/**
+ * Statements that accept bound values. `SET`, `SHOW`, DDL and the like take none: a placeholder
+ * there is a syntax error.
+ */
+const DML = /^(\s|\(|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(select|insert|update|delete|replace|with)\b/i;
+
 export const normalizeSql = (sql: string): string => sql.replace(/\s+/g, ' ').trim();
 
 /**
@@ -82,6 +89,7 @@ export function parameterize(
   if (all.includes(';')) return reject('MULTIPLE_STATEMENTS');
   // Backslash escapes change where a literal ends, depending on the server mode.
   if (all.includes('\\') || all.includes('??')) return reject('UNSUPPORTED_CONTEXT');
+  if (!DML.test(parts[0] ?? '')) return reject('UNSUPPORTED_STATEMENT');
   const n = parts.length - 1;
   if (n < 1) return reject('UNSUPPORTED_CONTEXT');
 

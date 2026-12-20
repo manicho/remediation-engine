@@ -9,6 +9,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- No fix is attempted in statements that take no parameters, or for values already escaped for
+  SQL, where binding them would break the query.
 - Fixes of `query()` in `mysql2` pass values as text, so that an object in a request body cannot
   be expanded into SQL by versions below 3.17.
 - The analysis and the verified patches are pinned by SHA-256 job outputs, and the workflow no

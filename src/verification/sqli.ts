@@ -13,6 +13,7 @@ import {
   affixedTemplate,
   arrayElements,
   callAt,
+  escapesForSql,
   isFunctionExpression,
   isStringOf,
   lineOf,
@@ -62,6 +63,9 @@ export function checkParameterization(
   const existing = first ? arrayElements(first) : undefined;
   if (first && !existing && !isFunctionExpression(first)) {
     return no('UNSUPPORTED_QUERY_SHAPE', 'The original parameters are not an array literal.');
+  }
+  if (shape.expressions.some(escapesForSql)) {
+    return no('UNSUPPORTED_INTERPOLATION_CONTEXT', 'A value is already escaped for SQL text.');
   }
   const rules = parameterize(shape.parts, driver, existing?.length ?? 0);
   if (!rules.ok) {
