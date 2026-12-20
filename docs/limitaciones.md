@@ -1,0 +1,29 @@
+# Limitaciones
+
+## Entorno
+
+- Solo GitHub.com, con runners Linux x64 alojados por GitHub.
+- Solo npm, con `package-lock.json` versión 2 o 3. No hay soporte para yarn ni pnpm.
+- Los proyectos con npm workspaces o registros privados se analizan, pero no se arreglan.
+- Build y tests solo se ejecutan si el proyecto está en la raíz del repositorio. Los que necesitan servicios externos, como una base de datos, fallan igual con y sin el arreglo, y así se informa.
+
+## Detección
+
+- El análisis de flujo no sigue datos entre archivos: hay inyecciones que no detecta. No sustituye a una revisión de seguridad.
+- Solo se informa en detalle de lo que introduce el PR. Lo anterior se cuenta, pero no se arregla.
+- Puede haber falsos positivos, sobre todo en XSS y path traversal.
+
+## Arreglos
+
+- XSS, inyección de comandos, path traversal y secretos: solo detección.
+- Dependencias: nunca saltos major, ni minor en paquetes 0.x. Una dependencia transitiva solo se actualiza dentro de los rangos declarados. Si npm necesita resolver una dependencia git, el motor se abstiene.
+- SQLi: solo llamadas `query` y `execute` de `pg` y `mysql2`, con la consulta escrita en la propia llamada. Quedan fuera nombres de tabla o columna, varias sentencias, sentencias que no admiten parámetros y valores ya escapados.
+- En `query()` de `mysql2` cada valor se pasa como `String(valor)`, para que un objeto no se expanda en SQL con versiones anteriores a la 3.17. Un booleano o un `null` sin comillas cambian de significado.
+- La consulta arreglada no se ejecuta contra una base de datos.
+- Solo hay un proveedor de modelos, Anthropic.
+
+## Pull requests
+
+- Los PRs de forks y de bots de dependencias solo reciben detección. En los de forks, el informe está en el resumen del job, porque su token no puede comentar.
+- Con `GITHUB_TOKEN`, los checks del PR de arreglo esperan aprobación. El [modo App](instalacion.md#modo-app) lo evita.
+- El desenlace de un arreglo se guarda en un artefacto que caduca. Que se fusionara no prueba que fuera correcto.

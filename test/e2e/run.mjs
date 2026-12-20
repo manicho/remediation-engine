@@ -500,6 +500,37 @@ async function runScenario(id, def, identity, token) {
   }
 }
 
+/** The engine commit the acceptance repository is seeded with. */
+function seededEngineRef() {
+  const path = '.github/workflows/remediation-engine.yml';
+  const { content } = api(`repos/${REPO}/contents/${path}`);
+  const ref = /remediation\.yml@([0-9a-f]{40})/.exec(
+    Buffer.from(content, 'base64').toString(),
+  )?.[1];
+  if (!ref) throw new Error('The acceptance repository is not seeded with an engine commit');
+  return ref;
+}
+
+/** A commit without parents that holds only `files`. */
+function orphanCommit(files, id, identity) {
+  const { sha: tree } = apiWithBody('POST', `repos/${REPO}/git/trees`, {
+    tree: Object.entries(files).map(([path, content]) => ({
+      path,
+      mode: '100644',
+      type: 'blob',
+      content,
+    })),
+  });
+  const person = { name: identity.name, email: identity.email };
+  return apiWithBody('POST', `repos/${REPO}/git/commits`, {
+    message: `test(e2e): ${id} start\n\nSigned-off-by: ${person.name} <${person.email}>`,
+    tree,
+    parents: [],
+    author: person,
+    committer: person,
+  }).sha;
+}
+
 async function exercise(id, def, identity, token, { stamp, main, mainSha, created }) {
   let base = main;
   const mkBranch = (repo, name, sha) => {
@@ -511,6 +542,10 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
     mkBranch(REPO, base, mainSha);
     for (const [p, c] of Object.entries(def.baseFiles))
       upsertFile(REPO, base, p, c, `test(e2e): ${id} base configuration`, identity);
+  }
+  if (def.fromScratch) {
+    base = `e2e/${id.toLowerCase()}-base-${stamp}`;
+    mkBranch(REPO, base, orphanCommit(def.fromScratch(seededEngineRef()), id, identity));
   }
   const head = `e2e/${id.toLowerCase()}-${stamp}`;
   created.head = head;

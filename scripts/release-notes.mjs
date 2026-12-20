@@ -14,7 +14,10 @@ if (isTag && GITHUB_REF_NAME !== `v${version}`) {
 const sections = readFileSync('CHANGELOG.md', 'utf8').split(/^## /m).slice(1);
 const find = (name) => sections.find((s) => s.startsWith(`[${name}]`));
 const section = find(version) ?? (isTag ? undefined : find('Unreleased'));
-const notes = section?.slice(section.indexOf('\n')).trim();
+const notes = section
+  ?.slice(section.indexOf('\n'))
+  .replace(/^\[[^\]]+\]: .*$/gm, '')
+  .trim();
 if (!notes) {
   console.error(`CHANGELOG.md has no notes for ${version}.`);
   process.exit(1);

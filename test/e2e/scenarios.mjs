@@ -68,6 +68,16 @@ function overTheLimit() {
   };
 }
 
+/** The code block of the README in `lang` whose first line names its file, without indentation. */
+function readmeBlock(lang) {
+  const readme = readFileSync(join(import.meta.dirname, '../../README.md'), 'utf8');
+  const block = new RegExp(`^( *)\`\`\`${lang}\\n( *(?:#|//) \\S+\\n[^]*?)^ *\`\`\`$`, 'm').exec(
+    readme,
+  );
+  if (!block) throw new Error(`README.md has no ${lang} block for the quickstart`);
+  return block[2].replaceAll(new RegExp(`^${block[1]}`, 'gm'), '');
+}
+
 const APP_CONFIG = 'version: 1\npublish:\n  identity: github-app\n';
 
 const FIXABLE = ['src/orders.js', 'src/products.js', 'src/users.js'];
@@ -467,6 +477,29 @@ export function buildScenarios(login) {
           ...must(c.comment?.includes('ABSTAIN_AGENT_UNAVAILABLE'), 'the comment says why'),
           ...must(!secondPr(c), 'no second pull request is opened'),
           ...must(c.record?.cost.estimatedAgentCostUsd === 0, 'nothing was spent'),
+        ],
+      },
+      S20: {
+        title: 'Quickstart of the README, from scratch',
+        // The base is a branch without history that holds only what the quickstart asks for.
+        fromScratch: (engineRef) => ({
+          '.github/workflows/remediation-engine.yml': readmeBlock('yaml').replace(
+            '<release-sha>',
+            engineRef,
+          ),
+          ...npmFiles({ pg: '8.13.1' }, '2024-12-01'),
+        }),
+        files: () => ({ 'src/users.js': readmeBlock('js') }),
+        check: (c) => [
+          ...must(
+            c.record?.remediations.length === 1 && c.record.remediations[0].status === 'verified',
+            'the injection is fixed and verified',
+          ),
+          ...must(
+            secondPr(c) && c.remediationPr?.files.join() === 'src/users.js',
+            'the second pull request changes only src/users.js',
+          ),
+          ...must(c.comments.length === 1, 'the engine comments on the pull request'),
         ],
       },
       S18: {

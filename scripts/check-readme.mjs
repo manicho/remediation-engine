@@ -15,7 +15,10 @@ if (isoDate) problems.push(`dated activity entry: "${isoDate[0]}"`);
 const checklist = readme.match(/^\s*[-*]\s*\[[ xX]\]/m);
 if (checklist) problems.push('task checklist found (progress tracking belongs in issues)');
 
-if (!/pre-release/i.test(readme)) problems.push('README must state the pre-release status');
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+if (/pre-release/i.test(readme) !== version.startsWith('0.')) {
+  problems.push(`README must state the pre-release status only before 1.0.0 (now ${version})`);
+}
 if (!/^# /m.test(readme)) problems.push('README must start with a title');
 
 if (problems.length > 0) {

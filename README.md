@@ -3,39 +3,28 @@
 **Detect, fix, verify and propose: automated security remediation for GitHub pull requests.**
 
 [![CI](https://github.com/manicho/remediation-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/manicho/remediation-engine/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/manicho/remediation-engine)](https://github.com/manicho/remediation-engine/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-![Status: pre-release](https://img.shields.io/badge/status-pre--release-orange.svg)
-
-> [!WARNING]
-> **Pre-release.** Detection, reporting, dependency remediation and SQL injection fixes work
-> end to end. Do not rely on it for production repositories. The design and roadmap live in
-> [`docs/MVP-IMPLEMENTATION.md`](docs/MVP-IMPLEMENTATION.md) (Spanish).
 
 Remediation Engine runs on the pull requests of a JavaScript/TypeScript (npm) project. It finds
 the vulnerabilities **introduced by the pull request**, fixes the ones it can fix safely,
 verifies every fix with reproducible checks, and opens a **second pull request** with the
 verified fixes and a traceable report. It never merges anything: a person always decides.
 
-## Features
-
-- **Delta-only.** Only findings introduced by the pull request are remediated; pre-existing
-  debt is reported separately and left alone.
-- **Evidence before claims.** Every published fix has passed static verification (patch
-  integrity, scope, syntax, lockfile resolution, finding gone, no new findings). Build,
-  typecheck and tests run when the project has them. The report is generated only from verification
-  records.
-- **Deterministic where possible.** Dependency fixes are computed with npm, with no language
-  model involved. A model is used only for a narrow, allow-listed SQL injection pattern, and
-  its output is accepted only if it passes the same verifiers.
-- **Explicit abstention.** When the engine will not fix something, it says why, using stable
-  codes such as `ABSTAIN_MAJOR_UPGRADE`.
-- **No servers.** It runs entirely on GitHub Actions runners of the analyzed repository.
+- **Only what the pull request adds.** Earlier debt is counted, not touched.
+- **Verified or not published.** A fix that fails a mandatory check is discarded, and the report
+  says so.
+- **Deterministic where possible.** npm computes the dependency fixes. A model is used only for
+  one kind of SQL injection, and its answer has to pass the same checks.
+- **Explicit abstention.** What is not fixed is reported with a stable code, such as
+  `ABSTAIN_MAJOR_UPGRADE`.
+- **No servers.** It runs on the GitHub Actions runners of your repository.
 
 ## What it covers
 
-| Category                           | Detection | Automatic remediation                                      |
+| Category                           | Detection | Automatic fix                                              |
 | ---------------------------------- | :-------: | ---------------------------------------------------------- |
-| Vulnerable direct dependencies     |    Yes    | Conditional (patch updates; minor only when tests pass)    |
+| Vulnerable direct dependencies     |    Yes    | Patch upgrades; minor ones only when build and tests pass  |
 | Vulnerable transitive dependencies |    Yes    | Lockfile update within already-declared ranges only        |
 | SQL injection (`pg`, `mysql2`)     |    Yes    | Concatenation or template literal to a parameterized query |
 | Cross-site scripting (XSS)         |    Yes    | No (report only)                                           |
@@ -43,117 +32,146 @@ verified fixes and a traceable report. It never merges anything: a person always
 | Path traversal                     |    Yes    | No (report only)                                           |
 | Exposed secrets                    |    Yes    | Never; values are masked and rotation is recommended       |
 
-The engine detects, computes the delta against the base branch and reports: a single sticky
-pull request comment, the job summary and a schema-validated `remediation-run.json` artifact.
-Vulnerable dependencies and supported SQL injections are fixed in a second pull request. Pull
-requests from forks and from dependency-update bots receive detection and a report
-only (forks: job summary only).
+Pull requests from forks and from dependency-update bots get detection and a report only.
 
-### Verification of dependency fixes
+## Quickstart
 
-The fixes are built and tested together with the Node.js version the project declares:
+You need a GitHub.com repository with an npm project (`package-lock.json` version 2 or 3) at its
+root and, for SQL injection fixes, an [Anthropic API key](https://platform.claude.com/).
 
-- `npm ci` and the build script, `tsc --noEmit` when there is a `tsconfig.json`, and `npm test`
-  (`verification.buildCommand` and `verification.testCommand` override them).
-- A check that fails is run again without the fixes. A regression discards every fix; a check
-  that already failed is reported as such.
-- Minor upgrades are published only when install, build and tests pass. Patch upgrades may be
-  published with checks reported as `Not Run`, for example in a project without tests.
-- Only an npm project at the repository root is built and tested, within
-  `verification.timeoutMinutes` (default 15, maximum 30).
+1. In **Settings → Actions → General → Workflow permissions**, turn on _Allow GitHub Actions to
+   create and approve pull requests_.
 
-### SQL injection fixes
+2. Optional, for SQL injection fixes: store the API key as a repository secret. The command asks
+   for the value without showing it.
 
-A fix needs an Anthropic API key (see [Usage](#usage)). Without one the finding is reported with
+   ```sh
+   gh secret set ANTHROPIC_API_KEY
+   ```
+
+3. Add this workflow to the default branch. Replace `<release-sha>` with the full commit SHA of the
+   [latest release](https://github.com/manicho/remediation-engine/releases/latest).
+
+   ```yaml
+   # .github/workflows/remediation-engine.yml
+   name: Remediation Engine
+   on:
+     pull_request:
+       types: [opened, synchronize, reopened, ready_for_review, closed]
+   permissions:
+     contents: write
+     pull-requests: write
+   concurrency:
+     group: remediation-engine-${{ github.event.pull_request.number }}-${{ github.event.action == 'closed' && 'cleanup' || 'run' }}
+     cancel-in-progress: true
+   jobs:
+     remediation-engine:
+       uses: manicho/remediation-engine/.github/workflows/remediation.yml@<release-sha>
+       secrets:
+         anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+   ```
+
+4. Try it: open a pull request that adds this file.
+
+   ```js
+   // src/users.js
+   const { Pool } = require('pg');
+   const pool = new Pool();
+
+   async function findUser(email) {
+     const result = await pool.query(`SELECT id, name FROM users WHERE email = '${email}'`);
+     return result.rows[0];
+   }
+
+   module.exports = { findUser };
+   ```
+
+The engine comments on the pull request and opens a second one, against your branch, with the
+parameterized query. Without an API key, the comment reports the injection with
 `ABSTAIN_PROVIDER_NOT_CONFIGURED`.
 
-- Supported: `query` or `execute` calls of `pg` and `mysql2` whose query is a template literal or
-  a concatenation written in the call, with values in comparison, assignment or `LIKE` positions.
-  Table and column names, multiple statements, statements that take no parameters (`SET`, DDL),
-  values already escaped for SQL and queries built elsewhere are not fixed.
-- The model receives only the enclosing function and the file's imports. A function that contains
-  a detected secret is never sent.
-- A proposal is accepted only if nothing but the query call changes and the new call is
-  equivalent to the old one: same SQL with placeholders, same values in order.
-- In `query()` of `mysql2` each value is passed as `String(value)`, because versions below 3.17
-  expand an object into SQL. An unquoted boolean or `null` therefore changes meaning.
-- The engine does not run the fixed query against a database. Review the pull request.
+GitHub holds the checks of a pull request opened with the workflow token until somebody approves
+them. To avoid it, open the fixes as a GitHub App of your own: see
+[App mode](docs/instalacion.md#modo-app).
 
 ## How it works
 
-The engine ships as a reusable workflow that runs one bundled JavaScript action in several
-modes, split into jobs by trust level:
+A reusable workflow runs one bundled JavaScript action in jobs separated by trust:
 
 | Job              | Purpose                                             | Runs PR code | Secrets / write access |
 | ---------------- | --------------------------------------------------- | :----------: | ---------------------- |
-| `analyze`        | Detect findings and compute the delta               |      No      | None                   |
-| `propose`        | Ask the model for a bounded SQL injection proposal  |      No      | Model API key only     |
-| `verify-static`  | Build candidate patches and run static verification |      No      | None                   |
+| `analyze`        | Detect findings and compare with the base branch    |      No      | None                   |
+| `propose`        | Ask the model for a bounded SQL injection fix       |      No      | Model API key only     |
+| `verify-static`  | Build the patches and run static verification       |      No      | None                   |
 | `verify-dynamic` | Install, build, typecheck and test the patched code |   **Yes**    | None                   |
-| `publish`        | Create the remediation branch, PR and report        |      No      | Write token only       |
+| `publish`        | Open the pull request with the fixes and report     |      No      | Write token only       |
+| `cleanup`        | Close that pull request when the original one ends  |      No      | Write token only       |
 
-The job that executes pull-request code never holds secrets or write permissions, and nothing
-it produces is applied to the repository: the publishing job checks the patches against digests
-recorded before that code ran. ## Usage
+The job that runs code of the pull request holds no secret and cannot write. The patches that get
+published are checked against digests recorded before that code ran.
 
-Add a workflow to the repository you want to analyze:
+## What to expect from the fixes
+
+- **Dependencies.** The smallest version that resolves every known advisory, published at least
+  three days ago. Never a major upgrade.
+- **SQL injection.** Only the query call changes: same SQL with placeholders, same values in the
+  same order. Table and column names, values already escaped and queries built elsewhere are left
+  alone.
+- **The engine does not run the fixed query against a database**, and it cannot tell whether a value
+  is data or a fragment of SQL: that judgement is the model's. Review every pull request.
+
+## Configuration
+
+Every setting has a safe default. To change one, add `.github/remediation-engine.yml` to the
+default branch; a pull request cannot change the rules that evaluate it.
 
 ```yaml
-# .github/workflows/remediation-engine.yml
-name: Remediation Engine
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, closed]
-permissions:
-  contents: write
-  pull-requests: write
-jobs:
-  remediation-engine:
-    uses: manicho/remediation-engine/.github/workflows/remediation.yml@<release-sha>
-    secrets:
-      anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }} # optional: SQL injection fixes
+version: 1
+dependencies:
+  minSeverity: high
+codeRemediation:
+  sqli:
+    enabled: false
 ```
 
-Behavior is tuned with an optional `.github/remediation-engine.yml`, always read from the
-base branch so a pull request cannot loosen the rules that evaluate it. The JSON Schema of
-that file is in [`schemas/config.v1.schema.json`](schemas/config.v1.schema.json).
+The label `remediation-engine:skip` makes the engine ignore a pull request.
 
-The default model is `claude-opus-5-5`; `agent.model` changes it, and
-`codeRemediation.sqli.enabled: false` turns SQL injection fixes off. Model calls are billed to
-your API account, and each report shows the tokens used and their estimated cost. The checks
-cannot tell whether an interpolated value is data or SQL text; that judgement is the model's,
-and in the project's measurements smaller models got it wrong more often than the default.
+## Costs
 
-## Security model
+Runs without fixes measured about 2 Actions minutes, and 4 to 5 with fixes, in small projects; your
+install, build and tests add to that. With the default model, `claude-opus-5-5`, each SQL injection
+fix measured between USD 0.008 and 0.03, billed to your API account. At most five are requested per
+pull request, and each report shows its cost.
 
-- Configuration comes from the base branch; hard limits (no major upgrades, never remediate
-  secrets, no auto-merge) cannot be configured away.
-- External tools (Opengrep, OSV-Scanner, gitleaks) are pinned and verified by SHA-256 before use.
-- Detected secrets are always redacted, and code regions containing a secret are never sent
-  to a model.
-- Data leaving GitHub is limited to the affected function (model provider), package
-  coordinates (OSV.dev) and package metadata (npm registry).
+## Security
 
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
+- The API key is only in `propose`, which never checks out the pull request. Only the function with
+  the injection and the imports of its file are sent, and never if they hold a secret.
+- External tools (Opengrep, OSV-Scanner, gitleaks) are pinned and verified by SHA-256.
+- The bundle of each release carries a provenance attestation:
+
+  ```sh
+  gh attestation verify dist/index.js --repo manicho/remediation-engine
+  ```
+
+Anyone who can push to your repository can read its Actions secrets. Use a dedicated API key with a
+spending limit. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
 Technical documentation is written in Spanish.
 
-- [Implementation specification](docs/MVP-IMPLEMENTATION.md)
-- [Architecture decision records](docs/adr/)
-- [Model comparison for SQL injection fixes](docs/comparativa-modelos-sqli.md)
+- [Installation and App mode](docs/instalacion.md)
+- [Configuration and operation](docs/configuracion.md)
+- [Security and privacy](docs/seguridad.md)
+- [Costs](docs/costes.md)
+- [Limitations](docs/limitaciones.md)
+- [Specification](docs/MVP-IMPLEMENTATION.md), [decision records](docs/adr/) and
+  [model comparison](docs/comparativa-modelos-sqli.md)
 
-## Development
+## Contributing
 
-```sh
-npm ci
-npm run lint && npm run typecheck && npm test
-npm run build   # bundles the action into dist/ (committed)
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions: Conventional Commits, DCO sign-off
-and module boundaries.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

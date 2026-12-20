@@ -5,8 +5,12 @@ treat reports about it seriously.
 
 ## Supported versions
 
-The project is **pre-release**: there are no stable releases yet. Security fixes land on
-`main`. Once `v1.0.0` ships, this section will list the supported release lines.
+| Version | Supported |
+| ------- | :-------: |
+| 1.x     |    Yes    |
+
+Security fixes are published as a new 1.x release. The tag `v1` follows the latest one; a workflow
+pinned to a commit SHA has to be updated.
 
 ## Reporting a vulnerability
 

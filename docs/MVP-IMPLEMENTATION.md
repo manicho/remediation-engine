@@ -445,7 +445,7 @@ jobs:
     secrets:
       anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}       # optional
       # app-id: ${{ secrets.REMEDIATION_ENGINE_APP_ID }}          # optional (App mode)
-      # app-private-key: ${{ secrets.REMEDIATION_ENGINE_APP_KEY }} # optional (App mode)
+      # app-private-key: ${{ secrets.REMEDIATION_ENGINE_APP_PRIVATE_KEY }} # optional (App mode)
 ```
 
 ### 10.2 Reusable workflow del proyecto (esqueleto) 🟡
@@ -1696,7 +1696,7 @@ Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 ·
 | Comportamiento ante fallo de un analizador | 🟡 | Informe parcial y job fallido | M1 |
 | Estrategia de `dist/` (versionado en git con comprobación) | 🟡 | Adoptar | M0 |
 | Fusión de PRs del proyecto por Claude | ✅ D22 | Autorizada tras CI verde | Resuelto |
-| Etiqueta del segundo PR | ⏳ | Opcional | M2 |
+| Etiqueta del segundo PR | 🚫 | Fuera del MVP: la rama `remediation-engine/pr-<N>` ya lo identifica | Resuelto |
 | Tests de reglas de Opengrep (comando) | 🔍 | Verificar | M1 |
 | Grupo de concurrencia separado para `cleanup` | 🟡 | Adoptar | M2 |
 | Objetivos de duración RNF-08 | 🟡 | Medir y fijar | M1–M3 |
@@ -1747,7 +1747,7 @@ Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 ·
 
 ### A.5 Publicación y errores
 
-`PUBLISH_SKIPPED_STALE_HEAD` · `PUBLISH_SKIPPED_FOREIGN_COMMITS` · `PUBLISH_BLOCKED_BY_RULES` · `CONFIG_INVALID` · `TOOL_INSTALL_FAILED` · `TOOL_CHECKSUM_MISMATCH` · `TOOL_TIMEOUT` · `ANALYZER_FAILED` · `ARTIFACT_SCHEMA_INVALID` · `GITHUB_API_ERROR` · `AGENT_PROVIDER_ERROR` · `INTERNAL_ERROR`
+`PUBLISH_SKIPPED_STALE_HEAD` · `PUBLISH_SKIPPED_FOREIGN_COMMITS` · `PUBLISH_BLOCKED_BY_RULES` · `PUBLISH_APP_UNAVAILABLE` · `CONFIG_INVALID` · `TOOL_INSTALL_FAILED` · `TOOL_CHECKSUM_MISMATCH` · `TOOL_TIMEOUT` · `ANALYZER_FAILED` · `ARTIFACT_SCHEMA_INVALID` · `GITHUB_API_ERROR` · `AGENT_PROVIDER_ERROR` · `INTERNAL_ERROR`
 
 ---
 
