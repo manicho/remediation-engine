@@ -35,6 +35,7 @@ jobs:
       has-sqli-candidates: ${{ steps.engine.outputs.has-sqli-candidates }}
       retention-days: ${{ steps.engine.outputs.retention-days }}
       analysis-sha256: ${{ steps.engine.outputs.analysis-sha256 }}
+      duration-ms: ${{ steps.engine.outputs.duration-ms }}
     # No tool cache in this workflow: an entry written by code of the pull request (verify-dynamic)
     # would be extracted by a later run of a trusted job.
     steps:
@@ -54,6 +55,12 @@ jobs:
           fetch-depth: 0
           path: target
           persist-credentials: false
+      # The npm that builds the patches: it must know `allow-git` (ADR-027).
+      - name: Set up Node.js (deterministic npm)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Analyze
         id: engine
         uses: ./engine
@@ -84,6 +91,7 @@ jobs:
     permissions: {}
     outputs:
       proposals-sha256: ${{ steps.engine.outputs.proposals-sha256 }}
+      duration-ms: ${{ steps.engine.outputs.duration-ms }}
     steps:
       - name: Check out the engine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,6 +139,7 @@ jobs:
     outputs:
       verified-count: ${{ steps.engine.outputs.verified-count }}
       candidates-sha256: ${{ steps.engine.outputs.candidates-sha256 }}
+      duration-ms: ${{ steps.engine.outputs.duration-ms }}
     steps:
       - name: Check out the engine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -322,6 +331,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RE_APP_TOKEN: ${{ steps.app.outputs.token }}
+          RE_ANALYZE_MS: ${{ needs.analyze.outputs.duration-ms }}
+          RE_PROPOSE_MS: ${{ needs.propose.outputs.duration-ms }}
+          RE_VERIFY_STATIC_MS: ${{ needs.verify-static.outputs.duration-ms }}
           RE_ANALYSIS_SHA256: ${{ needs.analyze.outputs.analysis-sha256 }}
           RE_PROPOSALS_SHA256: ${{ needs.propose.outputs.proposals-sha256 }}
           RE_CANDIDATES_SHA256: ${{ needs.verify-static.outputs.candidates-sha256 }}

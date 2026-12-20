@@ -218,6 +218,7 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
     const record = buildRunRecord({
       analysis,
       publication: { status: 'skipped', reason: analysis.modeReason ?? 'SKIP' },
+      actionsMinutesByJob: { analyze: 1 },
       finishedAt: ctx.now().toISOString(),
     });
     await writeArtifact(outDir, ARTIFACT_FILES['remediation-run'], 'remediation-run', record);

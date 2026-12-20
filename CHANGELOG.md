@@ -24,8 +24,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   numbers, names quoted by the driver) are no longer reported. The report says how many were left
   out.
 
+### Fixed
+
+- The report showed zero Actions minutes. It now estimates them from the time of each job.
+
 ### Security
 
+- A `.npmrc` of the pull request could make npm run a program in the jobs that build and verify the
+  patches. Those jobs now refuse git dependencies and keep only a few settings of that file.
+- A pull request can no longer silence its own findings: `nosemgrep` and `gitleaks:allow` comments
+  and the ignore files of the analyzers have no effect. Use `paths.exclude`, read from the base
+  branch.
 - Values escaped for SQL before reaching the query, through a variable, a property or a local
   function, are recognised without asking the model, and no fix is attempted.
 - No fix is attempted in statements that take no parameters, or for values already escaped for

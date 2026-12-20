@@ -162,6 +162,9 @@ export interface FinalizeInput {
   readonly agentUsage?: ProviderUsage;
 }
 
+/** GitHub bills each job by the minute, rounded up. */
+export const billableMinutes = (ms: number): number => Math.max(1, Math.ceil(ms / 60_000));
+
 /** Final `RunRecord`: analysis facts plus the publication outcome (docs §14.3). */
 export function buildRunRecord(input: FinalizeInput): RunRecord {
   const { analysis } = input;

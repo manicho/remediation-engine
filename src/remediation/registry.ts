@@ -1,5 +1,6 @@
 import { compareVersions, isPrerelease, parseVersion } from '../domain/index.ts';
 import type { CandidateVersion } from '../domain/index.ts';
+import { runNpm } from '../execution/index.ts';
 import type { ToolRunner } from '../execution/index.ts';
 import { toErrorMessage } from '../shared/index.ts';
 
@@ -9,16 +10,9 @@ export const OSV_QUERY_BATCH_URL = 'https://api.osv.dev/v1/querybatch';
 const MAX_CANDIDATES = 200;
 const NPM_TIMEOUT_MS = 120_000;
 
-/** Flags every npm call carries: no scripts, no telemetry, the registry the engine trusts. */
+/** Errors only, and the registry the engine trusts. `runNpm` adds what keeps npm from running code. */
 export function npmFlags(registry: string): string[] {
-  return [
-    '--ignore-scripts',
-    '--no-audit',
-    '--no-fund',
-    '--no-update-notifier',
-    '--loglevel=error',
-    `--registry=${registry}`,
-  ];
+  return ['--loglevel=error', `--registry=${registry}`];
 }
 
 /** `npm view --json` yields an object, an array, or a bare string depending on the match count. */
@@ -49,13 +43,12 @@ export class VersionCatalog {
   }
 
   private async npmJson(args: string[]): Promise<unknown> {
-    const res = await this.o.runner.run({
-      command: 'npm',
-      args: [...args, '--json', ...npmFlags(this.o.registry ?? DEFAULT_REGISTRY)],
-      cwd: this.o.neutralDir,
-      timeoutMs: NPM_TIMEOUT_MS,
-      maxOutputBytes: 16 * 1024 * 1024,
-    });
+    const res = await runNpm(
+      this.o.runner,
+      this.o.neutralDir,
+      [...args, '--json', ...npmFlags(this.o.registry ?? DEFAULT_REGISTRY)],
+      { timeoutMs: NPM_TIMEOUT_MS, maxOutputBytes: 16 * 1024 * 1024 },
+    );
     if (res.exitCode !== 0 || res.timedOut) {
       const detail = res.timedOut ? 'timed out' : (res.stderr.trim().split('\n')[0] ?? '');
       throw new Error(`npm ${args[0] ?? ''} failed: ${detail || `exit ${String(res.exitCode)}`}`);

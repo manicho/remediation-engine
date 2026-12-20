@@ -1,4 +1,7 @@
 import { realpathSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { dependencyFingerprint } from '../domain/index.ts';
 import type { AdvisoryRef, Finding, RevisionRef, Severity } from '../domain/index.ts';
 import type { ToolRunner } from '../execution/index.ts';
@@ -87,10 +90,22 @@ export class OsvScannerAnalyzer {
         note: 'no package-lock.json found',
       };
     }
+    const tmp = await mkdtemp(join(tmpdir(), 'osv-'));
     try {
+      // Replaces any `osv-scanner.toml` of the repository, which could ignore vulnerabilities.
+      const config = join(tmp, 'osv-scanner.toml');
+      await writeFile(config, '');
       const res = await this.o.runner.run({
         command: this.o.binaryPath,
-        args: ['scan', 'source', '--format', 'json', ...lockfiles.flatMap((l) => ['-L', l])],
+        args: [
+          'scan',
+          'source',
+          '--format',
+          'json',
+          '--config',
+          config,
+          ...lockfiles.flatMap((l) => ['-L', l]),
+        ],
         cwd: input.workspaceDir,
         timeoutMs: TIMEOUT_MS,
         maxOutputBytes: 32 * 1024 * 1024,
@@ -132,6 +147,8 @@ export class OsvScannerAnalyzer {
       };
     } catch (e) {
       return { ...base, status: 'failed', findings: [], durationMs: 0, note: toErrorMessage(e) };
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
     }
   }
 }

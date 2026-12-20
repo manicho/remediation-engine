@@ -66,10 +66,15 @@ describe('every workflow', () => {
   });
 
   it.each(files)(
-    '%s never grants permissions beyond contents/pull-requests (no workflows, no id-token)',
+    '%s never grants permissions beyond contents/pull-requests (id-token: only to attest a release)',
     (f) => {
       const w = load(f);
-      const all = [w.permissions, ...Object.values(w.jobs).map((j) => j.permissions)];
+      const all = [
+        w.permissions,
+        ...Object.entries(w.jobs)
+          .filter(([name]) => !(f === 'release.yml' && name === 'attest'))
+          .map(([, j]) => j.permissions),
+      ];
       for (const p of all) {
         if (typeof p !== 'object' || p === null) continue;
         for (const key of Object.keys(p)) {
@@ -281,6 +286,15 @@ describe('remediation.yml (the product)', () => {
         (job.steps ?? []).some((s) => s.uses === './engine'),
         name,
       ).toBe(true);
+    }
+  });
+
+  it('pins the npm of the trusted jobs that run it, before the engine (ADR-027)', () => {
+    for (const name of ['analyze', 'verify-static']) {
+      const steps = wf.jobs[name]?.steps ?? [];
+      const setup = steps.findIndex((s) => s.uses?.startsWith('actions/setup-node@'));
+      expect(steps[setup]?.with?.['node-version'], name).toBe(24);
+      expect(setup, name).toBeLessThan(steps.findIndex((s) => s.uses === './engine'));
     }
   });
 

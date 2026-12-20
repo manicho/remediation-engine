@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,6 +63,10 @@ export class OpengrepAnalyzer implements Analyzer {
           `--sarif-output=${out}`,
           '--quiet',
           '--disable-version-check',
+          // A pull request cannot silence its own findings: neither `nosemgrep` comments nor a
+          // `.semgrepignore` apply (a name nobody can foresee; the default exclusions stay).
+          '--disable-nosem',
+          `--semgrepignore-filename=.${randomUUID()}`,
           ...excludes,
           ...(input.targets ?? ['.']),
         ],

@@ -2,6 +2,7 @@ import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ARTIFACT_FILES,
+  billableMinutes,
   buildRunRecord,
   manifestMismatch,
   readArtifact,
@@ -67,7 +68,12 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
   const proposals = await loadProposals(ctx, dir, analysis);
   const agentUsage = totalUsage(proposals);
   const decided = withProposals(analysis, proposals);
-  const candidates = await finalCandidates(ctx, analysis, await loadCandidates(ctx, dir, analysis));
+  const { candidates, dynamicMs } = await finalCandidates(
+    ctx,
+    analysis,
+    await loadCandidates(ctx, dir, analysis),
+  );
+  const actionsMinutesByJob = minutesByJob(ctx.env, dynamicMs);
   const run = readRunInfo(ctx.env);
 
   const client = clientFor(ctx, analysis, run.repository);
@@ -80,7 +86,14 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
   const remediation =
     client && !publisher && candidates?.remediations.some(isVerified)
       ? APP_UNAVAILABLE
-      : await publishBranch(ctx, publisher ?? client, decided, candidates, agentUsage);
+      : await publishBranch(
+          ctx,
+          publisher ?? client,
+          decided,
+          candidates,
+          agentUsage,
+          actionsMinutesByJob,
+        );
   const publication = await publishComment(
     ctx,
     client,
@@ -88,6 +101,7 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
     candidates,
     remediation,
     agentUsage,
+    actionsMinutesByJob,
   );
 
   const record = buildRunRecord({
@@ -95,6 +109,7 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
     agentUsage,
     ...(candidates ? { candidates } : {}),
     publication,
+    actionsMinutesByJob,
     finishedAt: ctx.now().toISOString(),
   });
   await writeArtifact(dir, ARTIFACT_FILES['remediation-run'], 'remediation-run', record);
@@ -147,9 +162,9 @@ async function finalCandidates(
   ctx: PipelineContext,
   analysis: AnalysisArtifact,
   candidates: CandidatesArtifact | undefined,
-): Promise<CandidatesArtifact | undefined> {
+): Promise<{ candidates: CandidatesArtifact | undefined; dynamicMs?: number }> {
   if (analysis.mode !== 'FULL' || !candidates?.remediations.some((r) => r.status === 'verified')) {
-    return candidates;
+    return { candidates };
   }
   const dir = getInput(ctx.env, 'dynamic-dir');
   let results: DynamicResultsArtifact | undefined;
@@ -169,7 +184,29 @@ async function finalCandidates(
       );
     }
   }
-  return { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) };
+  return {
+    candidates: { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) },
+    ...(results ? { dynamicMs: results.checks.reduce((ms, c) => ms + c.durationMs, 0) } : {}),
+  };
+}
+
+/**
+ * Estimated minutes of each job that ran, from the time the engine took in it. GitHub's own count
+ * needs a permission the workflow does not ask for.
+ */
+function minutesByJob(env: NodeJS.ProcessEnv, dynamicMs?: number): Record<string, number> {
+  const reported = {
+    analyze: env['RE_ANALYZE_MS'],
+    propose: env['RE_PROPOSE_MS'],
+    'verify-static': env['RE_VERIFY_STATIC_MS'],
+    'verify-dynamic': dynamicMs,
+    publish: 1,
+  };
+  return Object.fromEntries(
+    Object.entries(reported)
+      .filter(([, ms]) => Number(ms) > 0)
+      .map(([job, ms]) => [job, billableMinutes(Number(ms))]),
+  );
 }
 
 function clientFor(
@@ -198,6 +235,7 @@ async function publishBranch(
   analysis: AnalysisArtifact,
   candidates: CandidatesArtifact | undefined,
   agentUsage: ProviderUsage,
+  actionsMinutesByJob: Record<string, number>,
 ): Promise<RemediationPublication | undefined> {
   if (!client || analysis.mode !== 'FULL') return undefined;
   const verified: Remediation[] = (candidates?.remediations ?? []).filter(isVerified);
@@ -208,6 +246,7 @@ async function publishBranch(
     ...(candidates ? { candidates } : {}),
     publication: { status: 'comment-updated', remediation: { status: 'created' } },
     agentUsage,
+    actionsMinutesByJob,
     finishedAt: analysis.run.finishedAt,
   });
   try {
@@ -236,6 +275,7 @@ async function publishComment(
   candidates: CandidatesArtifact | undefined,
   remediation: RemediationPublication | undefined,
   agentUsage: ProviderUsage,
+  actionsMinutesByJob: Record<string, number>,
 ): Promise<PublicationRecord> {
   const extra = remediation ? { remediation } : {};
   if (analysis.mode === 'SKIP') {
@@ -251,6 +291,7 @@ async function publishComment(
     ...(candidates ? { candidates } : {}),
     publication: { status: 'comment-updated', ...extra },
     agentUsage,
+    actionsMinutesByJob,
     finishedAt: analysis.run.finishedAt,
   });
   try {

@@ -9802,7 +9802,7 @@ var require_typescript = __commonJS({
         walkUpParenthesizedTypesAndGetParentAndChild: () => walkUpParenthesizedTypesAndGetParentAndChild,
         whitespaceOrMapCommentRegExp: () => whitespaceOrMapCommentRegExp,
         writeCommentRange: () => writeCommentRange,
-        writeFile: () => writeFile5,
+        writeFile: () => writeFile8,
         writeFileEnsuringDirectories: () => writeFileEnsuringDirectories,
         zipWith: () => zipWith
       });
@@ -16141,7 +16141,7 @@ ${lanes.join("\n")}
             writeOutputIsTTY() {
               return process.stdout.isTTY;
             },
-            readFile: readFile13,
+            readFile: readFile14,
             writeFile: writeFile22,
             watchFile: watchFile2,
             watchDirectory,
@@ -16347,7 +16347,7 @@ ${lanes.join("\n")}
               callback
             );
           }
-          function readFile13(fileName, _encoding) {
+          function readFile14(fileName, _encoding) {
             let buffer2;
             try {
               buffer2 = _fs.readFileSync(fileName);
@@ -28522,7 +28522,7 @@ ${lanes.join("\n")}
         sourceFilePath = isSourceFileInCommonSourceDirectory ? sourceFilePath.substring(commonSourceDirectory.length) : sourceFilePath;
         return combinePaths(newDirPath, sourceFilePath);
       }
-      function writeFile5(host, diagnostics, fileName, text2, writeByteOrderMark, sourceFiles, data) {
+      function writeFile8(host, diagnostics, fileName, text2, writeByteOrderMark, sourceFiles, data) {
         host.writeFile(
           fileName,
           text2,
@@ -41068,8 +41068,8 @@ ${lanes.join("\n")}
         return void 0;
       }
       function tryRenameExternalModule(factory2, moduleName, sourceFile) {
-        const rename2 = sourceFile.renamedDependencies && sourceFile.renamedDependencies.get(moduleName.text);
-        return rename2 ? factory2.createStringLiteral(rename2) : void 0;
+        const rename3 = sourceFile.renamedDependencies && sourceFile.renamedDependencies.get(moduleName.text);
+        return rename3 ? factory2.createStringLiteral(rename3) : void 0;
       }
       function tryGetModuleNameFromFile(factory2, file, host, options) {
         if (!file) {
@@ -53030,7 +53030,7 @@ ${lanes.join("\n")}
         const possibleOption = getSpellingSuggestion(unknownOption, diagnostics.optionDeclarations, getOptionName);
         return possibleOption ? createDiagnosticForNodeInSourceFileOrCompilerDiagnostic(sourceFile, node, diagnostics.unknownDidYouMeanDiagnostic, unknownOptionErrorText || unknownOption, possibleOption.name) : createDiagnosticForNodeInSourceFileOrCompilerDiagnostic(sourceFile, node, diagnostics.unknownOptionDiagnostic, unknownOptionErrorText || unknownOption);
       }
-      function parseCommandLineWorker(diagnostics, commandLine, readFile13) {
+      function parseCommandLineWorker(diagnostics, commandLine, readFile14) {
         const options = {};
         let watchOptions;
         const fileNames = [];
@@ -53078,7 +53078,7 @@ ${lanes.join("\n")}
           }
         }
         function parseResponseFile(fileName) {
-          const text2 = tryReadFile(fileName, readFile13 || ((fileName2) => sys.readFile(fileName2)));
+          const text2 = tryReadFile(fileName, readFile14 || ((fileName2) => sys.readFile(fileName2)));
           if (!isString(text2)) {
             errors.push(text2);
             return;
@@ -53181,8 +53181,8 @@ ${lanes.join("\n")}
         unknownDidYouMeanDiagnostic: Diagnostics.Unknown_compiler_option_0_Did_you_mean_1,
         optionTypeMismatchDiagnostic: Diagnostics.Compiler_option_0_expects_an_argument
       };
-      function parseCommandLine(commandLine, readFile13) {
-        return parseCommandLineWorker(compilerOptionsDidYouMeanDiagnostics, commandLine, readFile13);
+      function parseCommandLine(commandLine, readFile14) {
+        return parseCommandLineWorker(compilerOptionsDidYouMeanDiagnostics, commandLine, readFile14);
       }
       function getOptionFromName(optionName, allowShort) {
         return getOptionDeclarationFromName(getOptionsNameMap, optionName, allowShort);
@@ -53264,8 +53264,8 @@ ${lanes.join("\n")}
           watchOptionsToExtend
         );
       }
-      function readConfigFile2(fileName, readFile13) {
-        const textOrDiagnostic = tryReadFile(fileName, readFile13);
+      function readConfigFile2(fileName, readFile14) {
+        const textOrDiagnostic = tryReadFile(fileName, readFile14);
         return isString(textOrDiagnostic) ? parseConfigFileTextToJson(fileName, textOrDiagnostic) : { config: {}, error: textOrDiagnostic };
       }
       function parseConfigFileTextToJson(fileName, jsonText) {
@@ -53280,14 +53280,14 @@ ${lanes.join("\n")}
           error: jsonSourceFile.parseDiagnostics.length ? jsonSourceFile.parseDiagnostics[0] : void 0
         };
       }
-      function readJsonConfigFile(fileName, readFile13) {
-        const textOrDiagnostic = tryReadFile(fileName, readFile13);
+      function readJsonConfigFile(fileName, readFile14) {
+        const textOrDiagnostic = tryReadFile(fileName, readFile14);
         return isString(textOrDiagnostic) ? parseJsonText(fileName, textOrDiagnostic) : { fileName, parseDiagnostics: [textOrDiagnostic] };
       }
-      function tryReadFile(fileName, readFile13) {
+      function tryReadFile(fileName, readFile14) {
         let text2;
         try {
-          text2 = readFile13(fileName);
+          text2 = readFile14(fileName);
         } catch (e) {
           return createCompilerDiagnostic(Diagnostics.Cannot_read_file_0_Colon_1, fileName, e.message);
         }
@@ -137780,7 +137780,7 @@ ${lanes.join("\n")}
             return;
           }
           const buildInfo = host.getBuildInfo() || { version };
-          writeFile5(
+          writeFile8(
             host,
             emitterDiagnostics,
             buildInfoPath,
@@ -137992,7 +137992,7 @@ ${lanes.join("\n")}
             }
             if (sourceMapFilePath) {
               const sourceMap = sourceMapGenerator.toString();
-              writeFile5(
+              writeFile8(
                 host,
                 emitterDiagnostics,
                 sourceMapFilePath,
@@ -138007,7 +138007,7 @@ ${lanes.join("\n")}
           }
           const text2 = writer.getText();
           const data = { sourceMapUrlPos, diagnostics: transform2.diagnostics };
-          writeFile5(host, emitterDiagnostics, jsFilePath, text2, !!compilerOptions.emitBOM, sourceFiles, data);
+          writeFile8(host, emitterDiagnostics, jsFilePath, text2, !!compilerOptions.emitBOM, sourceFiles, data);
           writer.clear();
           return !data.skippedDtsWrite;
         }
@@ -143391,12 +143391,12 @@ ${lanes.join("\n")}
       function createCompilerHost(options, setParentNodes) {
         return createCompilerHostWorker(options, setParentNodes);
       }
-      function createGetSourceFile(readFile13, setParentNodes) {
+      function createGetSourceFile(readFile14, setParentNodes) {
         return (fileName, languageVersionOrOptions, onError) => {
           let text2;
           try {
             mark("beforeIORead");
-            text2 = readFile13(fileName);
+            text2 = readFile14(fileName);
             mark("afterIORead");
             measure("I/O Read", "beforeIORead", "afterIORead");
           } catch (e) {
@@ -144300,7 +144300,7 @@ ${lanes.join("\n")}
           getRedirectFromOutput,
           forEachResolvedProjectReference: forEachResolvedProjectReference2
         });
-        const readFile13 = host.readFile.bind(host);
+        const readFile14 = host.readFile.bind(host);
         (_e = tracing) == null ? void 0 : _e.push(tracing.Phase.Program, "shouldProgramCreateNewSourceFiles", { hasOldProgram: !!oldProgram });
         const shouldCreateNewSourceFile = shouldProgramCreateNewSourceFiles(oldProgram, options);
         (_f = tracing) == null ? void 0 : _f.pop();
@@ -144521,7 +144521,7 @@ ${lanes.join("\n")}
           shouldTransformImportCall,
           emitBuildInfo,
           fileExists,
-          readFile: readFile13,
+          readFile: readFile14,
           directoryExists,
           getSymlinkCache,
           realpath: (_o = host.realpath) == null ? void 0 : _o.bind(host),
@@ -175776,19 +175776,19 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
       }
       function convertNamedExport(sourceFile, assignment, changes, exports2) {
         const { text: text2 } = assignment.left.name;
-        const rename2 = exports2.get(text2);
-        if (rename2 !== void 0) {
+        const rename3 = exports2.get(text2);
+        if (rename3 !== void 0) {
           const newNodes = [
             makeConst(
               /*modifiers*/
               void 0,
-              rename2,
+              rename3,
               assignment.right
             ),
             makeExportDeclaration([factory.createExportSpecifier(
               /*isTypeOnly*/
               false,
-              rename2,
+              rename3,
               text2
             )])
           ];
@@ -206059,7 +206059,7 @@ ${options.prefix}` : "\n" : options.prefix
         walkUpParenthesizedTypesAndGetParentAndChild: () => walkUpParenthesizedTypesAndGetParentAndChild,
         whitespaceOrMapCommentRegExp: () => whitespaceOrMapCommentRegExp,
         writeCommentRange: () => writeCommentRange,
-        writeFile: () => writeFile5,
+        writeFile: () => writeFile8,
         writeFileEnsuringDirectories: () => writeFileEnsuringDirectories,
         zipWith: () => zipWith
       });
@@ -235826,7 +235826,7 @@ function translate(e, shown) {
   const code2 = ERRNO_CODES[errno];
   return code2 ? new SecureFSError(code2, shown) : new SecureFSError("io", shown, { errno });
 }
-var _TrustedPath_path, _SubprocessPath_path, _AnchoredDir_handle, _PlainDir_path, fsp, MESSAGES, SecureFSError, TrustedPath, Root, OwnedRoot, SubprocessPath, fold, tempName, startsWith, splitPath, states, stateOf, construct, OLD_DENO, NAMES, anchoring, join10, AnchoredDir, PlainDir, longPath, octal, kindOf, infoOf, ERRNO_CODES, absent, osError, errnoOf, ignore, NOT_ON_THIS_DISK, FILE_MODE, EXECUTABLE_MODE, DIR_MODE, MAX_LINKS, MAX_STEPS2, MAX_PATH_BYTES, MAX_LEVELS, MAX_TRUSTED_LINKS, MAX_CHECKED_BYTES, TEMP_NAME, WINDOWS, SEPARATORS, WINDOWS_ALIAS, UNPRINTABLE;
+var _TrustedPath_path, _SubprocessPath_path, _AnchoredDir_handle, _PlainDir_path, fsp, MESSAGES, SecureFSError, TrustedPath, Root, OwnedRoot, SubprocessPath, fold, tempName, startsWith, splitPath, states, stateOf, construct, OLD_DENO, NAMES, anchoring, join12, AnchoredDir, PlainDir, longPath, octal, kindOf, infoOf, ERRNO_CODES, absent, osError, errnoOf, ignore, NOT_ON_THIS_DISK, FILE_MODE, EXECUTABLE_MODE, DIR_MODE, MAX_LINKS, MAX_STEPS2, MAX_PATH_BYTES, MAX_LEVELS, MAX_TRUSTED_LINKS, MAX_CHECKED_BYTES, TEMP_NAME, WINDOWS, SEPARATORS, WINDOWS_ALIAS, UNPRINTABLE;
 var init_node3 = __esm({
   "node_modules/@anthropic-ai/sdk/internal/secure-fs/node.mjs"() {
     init_tslib();
@@ -236175,7 +236175,7 @@ var init_node3 = __esm({
     construct = /* @__PURE__ */ Symbol("construct");
     OLD_DENO = /^(1\.|2\.[0-7]\.|2\.8\.[0-2]$)/.test(process.versions["deno"] ?? "");
     NAMES = OLD_DENO ? {} : { encoding: "buffer" };
-    join10 = (dir, name) => typeof dir === "string" && typeof name === "string" ? dir + path2.sep + name : Buffer.concat([Buffer.from(dir), Buffer.from(path2.sep), Buffer.from(name)]);
+    join12 = (dir, name) => typeof dir === "string" && typeof name === "string" ? dir + path2.sep + name : Buffer.concat([Buffer.from(dir), Buffer.from(path2.sep), Buffer.from(name)]);
     AnchoredDir = /* @__PURE__ */ (() => {
       class AnchoredDir2 {
         constructor(handle) {
@@ -236186,7 +236186,7 @@ var init_node3 = __esm({
           return "/proc/self/fd/" + __classPrivateFieldGet(this, _AnchoredDir_handle, "f").fd;
         }
         at(name) {
-          return join10(this.self(), name);
+          return join12(this.self(), name);
         }
         async open(name) {
           try {
@@ -236217,7 +236217,7 @@ var init_node3 = __esm({
           return __classPrivateFieldGet(this, _PlainDir_path, "f");
         }
         at(name) {
-          return join10(__classPrivateFieldGet(this, _PlainDir_path, "f"), name);
+          return join12(__classPrivateFieldGet(this, _PlainDir_path, "f"), name);
         }
         async open(name) {
           const st = await fsp.lstat(this.at(name));
@@ -268173,6 +268173,50 @@ var ToolInstaller = class {
   }
 };
 
+// src/execution/npm.ts
+import { randomUUID } from "node:crypto";
+import { lstat, readFile as readFile2, rename as rename2, rm as rm2, writeFile as writeFile2 } from "node:fs/promises";
+import { join as join3 } from "node:path";
+var TRUSTED_FLAGS = [
+  "--ignore-scripts",
+  "--allow-git=none",
+  "--workspaces=false",
+  "--no-audit",
+  "--no-fund",
+  "--no-update-notifier"
+];
+var SAFE_SETTING = /^\s*(?:(?:legacy-peer-deps|strict-peer-deps|install-links|prefer-dedupe)\s*=\s*(?:true|false)|@[\w.-]+:registry\s*=\s*https:\/\/[^\s$"']+)\s*$/;
+function safeNpmrc(text2) {
+  return text2.split(/\r?\n/).filter((line) => SAFE_SETTING.test(line)).map((line) => `${line}
+`).join("");
+}
+async function runNpm(runner, projectDir, args2, limits2) {
+  const npmrc = join3(projectDir, ".npmrc");
+  const aside = `${npmrc}.${randomUUID()}`;
+  const exists3 = await lstat(npmrc).then(
+    () => true,
+    () => false
+  );
+  if (exists3) await rename2(npmrc, aside);
+  try {
+    if (exists3) {
+      const text2 = await readFile2(aside, "utf8").catch(() => "");
+      await writeFile2(npmrc, safeNpmrc(text2), { flag: "wx" });
+    }
+    return await runner.run({
+      command: "npm",
+      args: [...args2, ...TRUSTED_FLAGS],
+      cwd: projectDir,
+      ...limits2
+    });
+  } finally {
+    if (exists3) {
+      await rm2(npmrc, { force: true });
+      await rename2(aside, npmrc);
+    }
+  }
+}
+
 // src/execution/tool-runner.ts
 import { spawn } from "node:child_process";
 var ENV_ALLOWLIST = [
@@ -268467,936 +268511,13 @@ var Workspace = class _Workspace {
   }
 };
 
-// src/pipeline/analyze.ts
-import { mkdir as mkdir3, readFile as readFile8, rm as rm4, writeFile as writeFile3 } from "node:fs/promises";
-import { tmpdir as tmpdir3 } from "node:os";
-import { join as join9 } from "node:path";
-
-// src/analyzers/gitleaks.ts
-import { mkdtemp, readFile as readFile2, rm as rm2 } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join as join3 } from "node:path";
-
-// src/analyzers/sarif.ts
-import { isAbsolute, relative } from "node:path";
-function normalizeSarifPath(uri, workspaceDir) {
-  let path3 = uri.replace(/^file:\/\//, "");
-  try {
-    path3 = decodeURIComponent(path3);
-  } catch {
-    return void 0;
-  }
-  if (isAbsolute(path3)) path3 = relative(workspaceDir, path3);
-  path3 = path3.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
-  if (path3 === "" || path3.startsWith("../") || path3 === ".." || isAbsolute(path3)) return void 0;
-  return path3;
-}
-function parseSarif(text2, workspaceDir) {
-  let doc;
-  try {
-    doc = JSON.parse(text2);
-  } catch {
-    throw new EngineError("ANALYZER_FAILED", "The analyzer produced invalid SARIF (not JSON).");
-  }
-  if (doc.version !== "2.1.0" || !Array.isArray(doc.runs)) {
-    throw new EngineError(
-      "ANALYZER_FAILED",
-      "The analyzer produced an unsupported SARIF document."
-    );
-  }
-  const results = [];
-  let toolName2 = "unknown";
-  for (const run2 of doc.runs) {
-    toolName2 = run2.tool?.driver?.name ?? toolName2;
-    for (const r of run2.results ?? []) {
-      const loc = r.locations?.[0]?.physicalLocation;
-      const uri = loc?.artifactLocation?.uri;
-      const region = loc?.region;
-      if (!r.ruleId || !uri || !region?.startLine) continue;
-      const filePath = normalizeSarifPath(uri, workspaceDir);
-      if (filePath === void 0) continue;
-      results.push({
-        ruleId: r.ruleId,
-        ...r.level !== void 0 ? { level: r.level } : {},
-        message: r.message?.text ?? "",
-        filePath,
-        region: {
-          startLine: region.startLine,
-          endLine: region.endLine ?? region.startLine,
-          ...region.startColumn !== void 0 ? { startColumn: region.startColumn } : {},
-          ...region.endColumn !== void 0 ? { endColumn: region.endColumn } : {},
-          ...region.snippet?.text !== void 0 ? { snippet: region.snippet.text } : {}
-        },
-        partialFingerprints: r.partialFingerprints ?? {}
-      });
-    }
-  }
-  return { toolName: toolName2, results };
-}
-
-// src/analyzers/gitleaks.ts
-var TIMEOUT_MS = 8 * 6e4;
-var GitleaksAnalyzer = class {
-  id = "gitleaks";
-  categories = ["security.secret"];
-  o;
-  constructor(options) {
-    this.o = options;
-  }
-  /**
-   * Whether `text` holds something gitleaks reads as a secret; `null` when the scan did not run.
-   * It scans from an empty directory, so no configuration or ignore file of a repository applies,
-   * and `gitleaks:allow` comments are not honoured.
-   */
-  async containsSecret(text2) {
-    const tmp = await mkdtemp(join3(tmpdir(), "gitleaks-"));
-    try {
-      const res = await this.o.runner.run({
-        command: this.o.binaryPath,
-        args: [
-          "stdin",
-          "--redact",
-          "--no-banner",
-          "--no-color",
-          "--ignore-gitleaks-allow",
-          "--exit-code",
-          "3"
-        ],
-        cwd: tmp,
-        stdin: text2,
-        timeoutMs: 6e4
-      });
-      if (res.timedOut) return null;
-      return res.exitCode === 3 ? true : res.exitCode === 0 ? false : null;
-    } finally {
-      await rm2(tmp, { recursive: true, force: true });
-    }
-  }
-  async analyze(input) {
-    const started = Date.now();
-    const base = { analyzerId: this.id, toolVersion: this.o.toolVersion };
-    const range = input.commitRange;
-    const tmp = await mkdtemp(join3(tmpdir(), "gitleaks-"));
-    try {
-      const out = join3(tmp, "report.sarif");
-      const res = await this.o.runner.run({
-        command: this.o.binaryPath,
-        args: [
-          "git",
-          "--redact",
-          "--no-banner",
-          "--no-color",
-          "--exit-code",
-          "0",
-          "--report-format",
-          "sarif",
-          "--report-path",
-          out,
-          "--log-opts",
-          `${range.from}..${range.to}`,
-          "."
-        ],
-        cwd: input.workspaceDir,
-        timeoutMs: TIMEOUT_MS
-      });
-      if (res.timedOut) {
-        return {
-          ...base,
-          status: "timed_out",
-          findings: [],
-          durationMs: res.durationMs,
-          note: "timed out"
-        };
-      }
-      if (res.exitCode !== 0) {
-        return {
-          ...base,
-          status: "failed",
-          findings: [],
-          durationMs: res.durationMs,
-          note: `exit code ${String(res.exitCode)}`
-        };
-      }
-      const raw = await readFile2(out, "utf8");
-      const findings = mapGitleaksSarif(
-        raw,
-        input.workspaceDir,
-        input.revision,
-        this.o.toolVersion
-      );
-      return {
-        ...base,
-        status: "completed",
-        findings,
-        durationMs: Date.now() - started,
-        rawOutput: raw
-      };
-    } catch (e) {
-      return {
-        ...base,
-        status: "failed",
-        findings: [],
-        durationMs: Date.now() - started,
-        note: toErrorMessage(e)
-      };
-    } finally {
-      await rm2(tmp, { recursive: true, force: true });
-    }
-  }
-};
-function mapGitleaksSarif(sarifText, workspaceDir, revision, toolVersion) {
-  const log = parseSarif(sarifText, workspaceDir);
-  return log.results.map((r) => {
-    const commitSha = r.partialFingerprints["commitSha"] ?? "unknown";
-    const id = secretFingerprint({
-      ruleId: r.ruleId,
-      filePath: r.filePath,
-      commitSha,
-      locationKey: `${r.region.startLine}:${r.region.startColumn ?? 0}-${r.region.endLine}:${r.region.endColumn ?? 0}`
-    });
-    return {
-      id,
-      category: "security.secret",
-      severity: "high",
-      source: { analyzerId: "gitleaks", ruleId: r.ruleId, toolVersion },
-      location: {
-        filePath: r.filePath,
-        startLine: r.region.startLine,
-        endLine: r.region.endLine,
-        ...r.region.startColumn !== void 0 ? { startColumn: r.region.startColumn } : {},
-        ...r.region.endColumn !== void 0 ? { endColumn: r.region.endColumn } : {}
-      },
-      title: "Exposed secret",
-      message: `A possible secret (${r.ruleId}) was committed in ${commitSha.slice(0, 7)}. The value is not shown; rotate it.`,
-      // Never carry the snippet: even redacted output is dropped on purpose.
-      evidence: { redacted: true },
-      remediable: null,
-      deltaStatus: "new",
-      revision
-    };
-  });
-}
-
-// src/analyzers/lockfile.ts
-function nameFromKey(key) {
-  const idx = key.lastIndexOf("node_modules/");
-  return idx === -1 ? key : key.slice(idx + "node_modules/".length);
-}
-function parseLockfile(content) {
-  const doc = JSON.parse(content);
-  const lockfileVersion = doc.lockfileVersion ?? 1;
-  const packages = /* @__PURE__ */ new Map();
-  const root = /* @__PURE__ */ new Set();
-  if (doc.packages) {
-    for (const [key, raw] of Object.entries(doc.packages)) {
-      if (key === "") {
-        for (const group of [raw.dependencies, raw.devDependencies, raw.optionalDependencies]) {
-          for (const n of Object.keys(group ?? {})) root.add(n);
-        }
-        continue;
-      }
-      if (raw.link || typeof raw.version !== "string" || !key.includes("node_modules/")) continue;
-      packages.set(key, {
-        key,
-        name: nameFromKey(key),
-        version: raw.version,
-        ...raw.resolved !== void 0 ? { resolved: raw.resolved } : {},
-        dependencies: [
-          ...Object.keys(raw.dependencies ?? {}),
-          ...Object.keys(raw.optionalDependencies ?? {})
-        ]
-      });
-    }
-  } else if (doc.dependencies) {
-    const walk = (deps, prefix) => {
-      for (const [name, d] of Object.entries(deps)) {
-        const key = `${prefix}node_modules/${name}`;
-        if (typeof d.version === "string") {
-          packages.set(key, {
-            key,
-            name,
-            version: d.version,
-            ...d.resolved !== void 0 ? { resolved: d.resolved } : {},
-            dependencies: Object.keys(d.requires ?? {})
-          });
-        }
-        if (d.dependencies) walk(d.dependencies, `${key}/`);
-      }
-    };
-    walk(doc.dependencies, "");
-  }
-  return { lockfileVersion, packages, rootDependencies: root };
-}
-function resolveDependency(lock, fromKey, depName) {
-  let scope = fromKey;
-  for (; ; ) {
-    const found = lock.packages.get(`${scope}${scope === "" ? "" : "/"}node_modules/${depName}`);
-    if (found) return found;
-    if (scope === "") return void 0;
-    const idx = scope.lastIndexOf("/node_modules/");
-    scope = idx === -1 ? "" : scope.slice(0, idx);
-  }
-}
-function dependencyPaths(lock) {
-  const paths = /* @__PURE__ */ new Map();
-  const queue = [];
-  for (const name of lock.rootDependencies) {
-    const pkg = resolveDependency(lock, "", name);
-    if (pkg && !paths.has(pkg.key)) {
-      paths.set(pkg.key, [pkg.name]);
-      queue.push(pkg);
-    }
-  }
-  while (queue.length > 0) {
-    const current = queue.shift();
-    const here = paths.get(current.key);
-    for (const depName of current.dependencies) {
-      const child = resolveDependency(lock, current.key, depName);
-      if (child && !paths.has(child.key)) {
-        paths.set(child.key, [...here, child.name]);
-        queue.push(child);
-      }
-    }
-  }
-  return paths;
-}
-function computeLockfileDelta(lockfilePath, baseContent, headContent) {
-  const head = parseLockfile(headContent);
-  const base = baseContent === null ? void 0 : parseLockfile(baseContent);
-  const baseVersions = /* @__PURE__ */ new Set();
-  for (const p of base?.packages.values() ?? []) baseVersions.add(`${p.name}@${p.version}`);
-  const paths = dependencyPaths(head);
-  const all = /* @__PURE__ */ new Map();
-  const changed = /* @__PURE__ */ new Map();
-  for (const pkg of head.packages.values()) {
-    const id = `${pkg.name}@${pkg.version}`;
-    const path3 = paths.get(pkg.key) ?? [pkg.name];
-    const direct = pkg.key === `node_modules/${pkg.name}` && head.rootDependencies.has(pkg.name);
-    const info = {
-      name: pkg.name,
-      version: pkg.version,
-      direct,
-      dependencyPath: path3
-    };
-    const previous = all.get(id);
-    if (!previous || !previous.direct && direct) all.set(id, info);
-    if (!baseVersions.has(id)) changed.set(id, all.get(id));
-  }
-  return { lockfilePath, lockfileVersion: head.lockfileVersion, changed, head: all };
-}
-var LOCKFILE_DELTA_ANALYZER_ID = "lockfile-delta";
-
-// src/analyzers/opengrep.ts
-import { mkdtemp as mkdtemp2, readFile as readFile4, rm as rm3 } from "node:fs/promises";
-import { tmpdir as tmpdir2 } from "node:os";
-import { join as join5 } from "node:path";
-
-// src/analyzers/rule-catalog.ts
-var import_yaml = __toESM(require_dist(), 1);
-import { readFile as readFile3, readdir } from "node:fs/promises";
-import { join as join4 } from "node:path";
-var PATTERN_IDS = [
-  "sqli.pg.template-literal",
-  "sqli.pg.string-concat",
-  "sqli.mysql2.template-literal",
-  "sqli.mysql2.string-concat"
-];
-var RuleCatalog = class _RuleCatalog {
-  byId;
-  constructor(rules) {
-    this.byId = new Map(rules.map((r) => [r.id, r]));
-  }
-  static async load(rulesDir) {
-    const files = (await readdir(rulesDir)).filter((f) => /\.ya?ml$/.test(f)).sort();
-    const rules = [];
-    for (const file of files) {
-      const doc = (0, import_yaml.parse)(await readFile3(join4(rulesDir, file), "utf8"));
-      for (const raw of doc.rules ?? []) {
-        const meta = raw["metadata"] ?? {};
-        const id = String(raw["id"]);
-        const { category, severity, patternId } = meta;
-        if (!isCategory(category) || !isSeverity(severity)) {
-          throw new EngineError(
-            "ANALYZER_FAILED",
-            `Rule ${id}: invalid category or severity metadata.`
-          );
-        }
-        const remediable = meta["remediable"] === true;
-        if (remediable && (typeof patternId !== "string" || !PATTERN_IDS.includes(patternId))) {
-          throw new EngineError(
-            "ANALYZER_FAILED",
-            `Rule ${id}: remediable rules need a known patternId.`
-          );
-        }
-        rules.push({
-          id,
-          message: String(raw["message"] ?? ""),
-          category,
-          severity,
-          ...typeof meta["cwe"] === "string" ? { cwe: meta["cwe"] } : {},
-          remediable,
-          ...remediable ? { patternId } : {}
-        });
-      }
-    }
-    return new _RuleCatalog(rules);
-  }
-  /** Opengrep prefixes rule ids with the path of the rules directory; match by suffix. */
-  resolve(sarifRuleId) {
-    const direct = this.byId.get(sarifRuleId);
-    if (direct) return direct;
-    for (const [id, meta] of this.byId) {
-      if (sarifRuleId.endsWith(`.${id}`)) return meta;
-    }
-    return void 0;
-  }
-  get size() {
-    return this.byId.size;
-  }
-};
-
-// src/analyzers/opengrep.ts
-var TIMEOUT_MS2 = 8 * 6e4;
-var TITLES = {
-  "security.sqli": "SQL injection",
-  "security.xss": "Cross-site scripting (XSS)",
-  "security.command-injection": "Command injection",
-  "security.path-traversal": "Path traversal"
-};
-var OpengrepAnalyzer = class {
-  id = "opengrep";
-  categories = [
-    "security.sqli",
-    "security.xss",
-    "security.command-injection",
-    "security.path-traversal"
-  ];
-  o;
-  constructor(options) {
-    this.o = options;
-  }
-  async analyze(input) {
-    const started = Date.now();
-    const base = { analyzerId: this.id, toolVersion: this.o.toolVersion };
-    const tmp = await mkdtemp2(join5(tmpdir2(), "opengrep-"));
-    try {
-      const out = join5(tmp, "results.sarif");
-      const excludes = input.config.paths.exclude.flatMap((p) => ["--exclude", p]);
-      const res = await this.o.runner.run({
-        command: this.o.binaryPath,
-        args: [
-          "scan",
-          "--config",
-          this.o.rulesDir,
-          `--sarif-output=${out}`,
-          "--quiet",
-          "--disable-version-check",
-          ...excludes,
-          ...input.targets ?? ["."]
-        ],
-        cwd: input.workspaceDir,
-        timeoutMs: TIMEOUT_MS2
-      });
-      if (res.timedOut) {
-        return {
-          ...base,
-          status: "timed_out",
-          findings: [],
-          durationMs: res.durationMs,
-          note: "timed out"
-        };
-      }
-      if (res.exitCode !== 0) {
-        return {
-          ...base,
-          status: "failed",
-          findings: [],
-          durationMs: res.durationMs,
-          note: `exit code ${String(res.exitCode)}: ${res.stderr.trim().split("\n").slice(-1)[0] ?? ""}`
-        };
-      }
-      const raw = await readFile4(out, "utf8");
-      const { findings, omitted } = await withoutFixedQueries(
-        await this.map(raw, input),
-        input.workspaceDir
-      );
-      return {
-        ...base,
-        status: "completed",
-        findings,
-        durationMs: Date.now() - started,
-        rawOutput: raw,
-        ...omitted > 0 ? {
-          note: `${omitted} SQL ${omitted === 1 ? "query" : "queries"} built only from fixed text not reported`
-        } : {}
-      };
-    } catch (e) {
-      return {
-        ...base,
-        status: "failed",
-        findings: [],
-        durationMs: Date.now() - started,
-        note: toErrorMessage(e)
-      };
-    } finally {
-      await rm3(tmp, { recursive: true, force: true });
-    }
-  }
-  /** Exposed for contract tests with recorded SARIF. */
-  async map(sarifText, input) {
-    const catalog = await RuleCatalog.load(this.o.rulesDir);
-    return mapOpengrepSarif(sarifText, input, catalog, this.o.toolVersion);
-  }
-};
-async function withoutFixedQueries(findings, workspaceDir) {
-  const sources = /* @__PURE__ */ new Map();
-  const kept = [];
-  for (const f of findings) {
-    if (f.category === "security.sqli" && "filePath" in f.location) {
-      const { filePath, startLine, startColumn } = f.location;
-      let sf = sources.get(filePath);
-      if (sf === void 0) {
-        const text2 = await readFile4(join5(workspaceDir, filePath), "utf8").catch(() => null);
-        sf = text2 === null ? null : parseSource(filePath, text2);
-        sources.set(filePath, sf);
-      }
-      const call = sf ? locateCall(sf, startLine, startColumn) : void 0;
-      const nameQuote = f.source.ruleId.startsWith("re.sqli.mysql2.") ? "`" : '"';
-      if (call && hasFixedText(call, nameQuote)) continue;
-    }
-    kept.push(f);
-  }
-  return { findings: kept, omitted: findings.length - kept.length };
-}
-function mapOpengrepSarif(sarifText, input, catalog, toolVersion) {
-  const log = parseSarif(sarifText, input.workspaceDir);
-  const enabled = {
-    "security.xss": input.config.detection.xss,
-    "security.command-injection": input.config.detection.commandInjection,
-    "security.path-traversal": input.config.detection.pathTraversal
-  };
-  const occurrences = /* @__PURE__ */ new Map();
-  const findings = [];
-  const sorted = [...log.results].sort(
-    (a, b) => a.filePath.localeCompare(b.filePath) || a.region.startLine - b.region.startLine
-  );
-  for (const r of sorted) {
-    const rule = catalog.resolve(r.ruleId);
-    if (!rule) {
-      throw new EngineError("ANALYZER_FAILED", `Opengrep reported an unknown rule: ${r.ruleId}`);
-    }
-    if (enabled[rule.category] === false) continue;
-    const snippet = r.region.snippet ?? "";
-    const key = `${rule.id}|${r.filePath}|${snippet.replace(/\s+/g, " ").trim()}`;
-    const occurrenceIndex = occurrences.get(key) ?? 0;
-    occurrences.set(key, occurrenceIndex + 1);
-    const id = codeFingerprint({ ruleId: rule.id, filePath: r.filePath, snippet, occurrenceIndex });
-    findings.push({
-      id,
-      category: rule.category,
-      severity: rule.severity,
-      source: { analyzerId: "opengrep", ruleId: rule.id, toolVersion },
-      location: {
-        filePath: r.filePath,
-        startLine: r.region.startLine,
-        endLine: r.region.endLine,
-        ...r.region.startColumn !== void 0 ? { startColumn: r.region.startColumn } : {},
-        ...r.region.endColumn !== void 0 ? { endColumn: r.region.endColumn } : {}
-      },
-      title: TITLES[rule.category] ?? rule.category,
-      message: rule.message || r.message,
-      evidence: { ...snippet ? { snippet: snippet.trim() } : {}, redacted: false },
-      remediable: rule.remediable && rule.patternId ? { patternId: rule.patternId } : null,
-      deltaStatus: "new",
-      revision: input.revision
-    });
-  }
-  return findings;
-}
-
-// src/analyzers/osv-scanner.ts
-import { realpathSync } from "node:fs";
-var TIMEOUT_MS3 = 8 * 6e4;
-var OK_EXIT_CODES = /* @__PURE__ */ new Set([0, 1, 128]);
-function severityFromScore(score) {
-  if (score >= 9) return "critical";
-  if (score >= 7) return "high";
-  if (score >= 4) return "medium";
-  return score > 0 ? "low" : "info";
-}
-function severityFromLabel(label) {
-  switch (label?.toUpperCase()) {
-    case "CRITICAL":
-      return "critical";
-    case "HIGH":
-      return "high";
-    case "MODERATE":
-    case "MEDIUM":
-      return "medium";
-    case "LOW":
-      return "low";
-    default:
-      return void 0;
-  }
-}
-var SEVERITY_ORDER = ["info", "low", "medium", "high", "critical"];
-var maxSeverity = (a, b) => SEVERITY_ORDER.indexOf(a) >= SEVERITY_ORDER.indexOf(b) ? a : b;
-var OsvScannerAnalyzer = class {
-  id = "osv-scanner";
-  o;
-  constructor(options) {
-    this.o = options;
-  }
-  async analyze(input, lockfiles, delta) {
-    const base = { analyzerId: this.id, toolVersion: this.o.toolVersion };
-    if (lockfiles.length === 0) {
-      return {
-        ...base,
-        status: "completed",
-        findings: [],
-        durationMs: 0,
-        note: "no package-lock.json found"
-      };
-    }
-    try {
-      const res = await this.o.runner.run({
-        command: this.o.binaryPath,
-        args: ["scan", "source", "--format", "json", ...lockfiles.flatMap((l) => ["-L", l])],
-        cwd: input.workspaceDir,
-        timeoutMs: TIMEOUT_MS3,
-        maxOutputBytes: 32 * 1024 * 1024
-      });
-      if (res.timedOut) {
-        return {
-          ...base,
-          status: "timed_out",
-          findings: [],
-          durationMs: res.durationMs,
-          note: "timed out"
-        };
-      }
-      if (res.exitCode === null || !OK_EXIT_CODES.has(res.exitCode) || res.truncated) {
-        return {
-          ...base,
-          status: "failed",
-          findings: [],
-          durationMs: res.durationMs,
-          note: `exit code ${String(res.exitCode)}: ${res.stderr.trim().split("\n").slice(-1)[0] ?? ""}`
-        };
-      }
-      const findings = res.exitCode === 128 ? [] : (
-        // OSV-Scanner prints real paths; resolve symlinks (e.g. /var -> /private/var on macOS).
-        mapOsvJson(
-          res.stdout,
-          { ...input, workspaceDir: realpathSync(input.workspaceDir) },
-          delta,
-          this.o.toolVersion
-        )
-      );
-      return {
-        ...base,
-        status: "completed",
-        findings,
-        durationMs: res.durationMs,
-        ...res.exitCode === 128 ? {} : { rawOutput: res.stdout }
-      };
-    } catch (e) {
-      return { ...base, status: "failed", findings: [], durationMs: 0, note: toErrorMessage(e) };
-    }
-  }
-};
-function mapOsvJson(jsonText, input, delta, toolVersion) {
-  let doc;
-  try {
-    doc = JSON.parse(jsonText);
-  } catch {
-    throw new EngineError("ANALYZER_FAILED", "OSV-Scanner produced invalid JSON.");
-  }
-  const findings = [];
-  for (const result3 of doc.results ?? []) {
-    const lockfilePath = normalizeSarifPath(result3.source?.path ?? "", input.workspaceDir);
-    if (lockfilePath === void 0) continue;
-    const info = delta.get(lockfilePath);
-    for (const pkg of result3.packages ?? []) {
-      if (pkg.package.ecosystem !== "npm") continue;
-      const vulns = new Map((pkg.vulnerabilities ?? []).map((v) => [v.id, v]));
-      const groups = pkg.groups?.length ? pkg.groups : [...vulns.keys()].map((id2) => ({
-        ids: [id2],
-        aliases: [],
-        max_severity: void 0
-      }));
-      const advisories = [];
-      let severity = "info";
-      for (const g of groups) {
-        const representative = g.ids.find((i) => i.startsWith("GHSA-")) ?? g.ids[0] ?? "";
-        const members = g.ids.map((i) => vulns.get(i)).filter((v) => v !== void 0);
-        const fixed = /* @__PURE__ */ new Set();
-        for (const v of members) {
-          for (const a of v.affected ?? []) {
-            if (a.package?.name !== pkg.package.name) continue;
-            for (const r of a.ranges ?? [])
-              for (const e of r.events ?? []) if (e.fixed) fixed.add(e.fixed);
-          }
-        }
-        const score = Number(g.max_severity);
-        const sev = (Number.isFinite(score) && g.max_severity !== "" && g.max_severity !== void 0 ? severityFromScore(score) : void 0) ?? members.map((m) => severityFromLabel(m.database_specific?.severity)).find((s) => s !== void 0) ?? "medium";
-        severity = maxSeverity(severity, sev);
-        advisories.push({
-          id: representative,
-          aliases: [.../* @__PURE__ */ new Set([...g.aliases ?? [], ...g.ids])].filter((a) => a !== representative).sort(),
-          url: `https://osv.dev/${representative}`,
-          fixedVersions: [...fixed].sort(),
-          severity: sev
-        });
-      }
-      if (advisories.length === 0) continue;
-      advisories.sort((a, b) => a.id.localeCompare(b.id));
-      const known = info?.head.get(`${pkg.package.name}@${pkg.package.version}`);
-      const id = dependencyFingerprint({
-        lockfilePath,
-        packageName: pkg.package.name,
-        version: pkg.package.version,
-        advisoryIds: advisories.map((a) => a.id)
-      });
-      const via = known && known.dependencyPath.length > 1 ? ` (via ${known.dependencyPath.join(" > ")})` : "";
-      findings.push({
-        id,
-        category: "security.dependency.vulnerable",
-        severity,
-        source: { analyzerId: "osv-scanner", ruleId: advisories[0]?.id ?? "osv", toolVersion },
-        location: {
-          lockfilePath,
-          packageName: pkg.package.name,
-          version: pkg.package.version,
-          direct: known?.direct ?? false,
-          ...known ? { dependencyPath: known.dependencyPath } : {}
-        },
-        title: `Vulnerable ${known?.direct === false ? "transitive " : known?.direct ? "direct " : ""}dependency`,
-        message: `${pkg.package.name}@${pkg.package.version} is affected by ${advisories.map((a) => a.id).join(", ")}${via}.`,
-        evidence: { advisories, redacted: false },
-        remediable: null,
-        deltaStatus: "new",
-        revision: input.revision
-      });
-    }
-  }
-  return findings.sort((a, b) => a.id.localeCompare(b.id));
-}
-
-// src/audit/index.ts
-import { mkdir as mkdir2, readFile as readFile5, writeFile as writeFile2 } from "node:fs/promises";
-import { join as join6 } from "node:path";
-var MAX_ARTIFACT_BYTES = 2 * 1024 * 1024;
-var ARTIFACT_FILES = {
-  analysis: "analysis.json",
-  candidates: "candidates.json",
-  proposals: "proposals.json",
-  "dynamic-results": "dynamic-results.json",
-  "remediation-run": "remediation-run.json",
-  "remediation-outcome": "remediation-outcome.json"
-};
-function buildManifest(remediations) {
-  const verified = remediations.filter((r) => r.status === "verified");
-  return {
-    patches: Object.fromEntries(remediations.map((r) => [r.id, r.patch.sha256])),
-    combinedPatchSha256: sha256Hex(verified.map((r) => r.patch.unifiedDiff).join("\n"))
-  };
-}
-function manifestMismatch(candidates) {
-  for (const r of candidates.remediations) {
-    if (sha256Hex(r.patch.unifiedDiff) !== r.patch.sha256) {
-      return `The patch of ${r.id} does not match its recorded hash.`;
-    }
-    if (candidates.manifest.patches[r.id] !== r.patch.sha256) {
-      return `The patch of ${r.id} does not match the manifest.`;
-    }
-  }
-  return buildManifest(candidates.remediations).combinedPatchSha256 === candidates.manifest.combinedPatchSha256 ? null : "The combined patch does not match the manifest.";
-}
-async function writeArtifact(dir, fileName, schemaId, value) {
-  assertSchema(schemaId, value);
-  const text2 = maskText(JSON.stringify(value, null, 2));
-  if (Buffer.byteLength(text2, "utf8") > MAX_ARTIFACT_BYTES) {
-    throw new Error(`Artifact ${fileName} exceeds ${MAX_ARTIFACT_BYTES} bytes.`);
-  }
-  await mkdir2(dir, { recursive: true });
-  const path3 = join6(dir, fileName);
-  await writeFile2(path3, `${text2}
-`, "utf8");
-  return path3;
-}
-async function fileSha256(path3) {
-  return sha256Hex(await readFile5(path3));
-}
-async function readArtifact(dir, fileName, schemaId, expectedSha256) {
-  const bytes = await readFile5(join6(dir, fileName));
-  if (expectedSha256 !== void 0 && sha256Hex(bytes) !== expectedSha256) {
-    throw new EngineError(
-      "ARTIFACT_SCHEMA_INVALID",
-      `${fileName} is not the file the job that produced it wrote.`
-    );
-  }
-  const text2 = bytes.toString("utf8");
-  return assertSchema(schemaId, JSON.parse(text2));
-}
-function buildRunRecord(input) {
-  const { analysis } = input;
-  return {
-    schemaVersion: "1.0.0",
-    engine: analysis.engine,
-    run: { ...analysis.run, finishedAt: input.finishedAt },
-    repository: analysis.repository,
-    pullRequest: analysis.pullRequest,
-    mode: analysis.mode,
-    ...analysis.modeReason ? { modeReason: analysis.modeReason } : {},
-    config: analysis.config,
-    analyzers: analysis.analyzers,
-    findings: analysis.findings,
-    decisions: analysis.decisions,
-    remediations: input.candidates?.remediations ?? [],
-    combinedVerification: input.candidates?.combinedVerification ?? [],
-    publication: input.publication,
-    cost: {
-      actionsMinutesByJob: input.actionsMinutesByJob ?? {},
-      agentTokens: {
-        input: (input.agentUsage?.inputTokens ?? 0) + (input.agentUsage?.cacheReadInputTokens ?? 0) + (input.agentUsage?.cacheCreationInputTokens ?? 0),
-        output: input.agentUsage?.outputTokens ?? 0
-      },
-      estimatedAgentCostUsd: input.agentUsage?.estimatedCostUsd ?? 0
-    },
-    errors: [...analysis.errors, ...input.candidates?.errors ?? []]
-  };
-}
-
-// src/config/defaults.ts
-var DEFAULT_PATH_EXCLUDES = [
-  "node_modules",
-  "vendor",
-  "dist",
-  "build",
-  "coverage",
-  "test",
-  "tests",
-  "__tests__",
-  "*.test.*",
-  "*.spec.*",
-  "*.min.js",
-  "generated"
-];
-var DEFAULT_CONFIG = {
-  version: 1,
-  dependencies: {
-    remediate: true,
-    allowMinor: true,
-    minReleaseAgeDays: 3,
-    minSeverity: "low",
-    includeDevDependencies: true,
-    allowedRegistryHosts: ["registry.npmjs.org"]
-  },
-  codeRemediation: { sqli: { enabled: true, maxChangedLines: 30, maxPerPullRequest: 5 } },
-  detection: { xss: true, commandInjection: true, pathTraversal: true, secrets: true },
-  paths: { exclude: DEFAULT_PATH_EXCLUDES },
-  verification: { timeoutMinutes: 15 },
-  agent: { provider: "anthropic", model: "claude-opus-5-5", effort: "low" },
-  bots: { dependencyUpdateAuthors: ["dependabot[bot]", "renovate[bot]"] },
-  evidence: { artifactRetentionDays: 90 },
-  publish: { identity: "github-token" },
-  debug: { logPrompts: false }
-};
-
-// src/config/load.ts
-var import_yaml2 = __toESM(require_dist(), 1);
-var CONFIG_PATH = ".github/remediation-engine.yml";
-var MAX_CONFIG_BYTES = 64 * 1024;
-var PUBLIC_MAX_RETENTION_DAYS = 90;
-function withDefaults(user) {
-  const d = DEFAULT_CONFIG;
-  const merged = { ...d };
-  for (const [key, value] of Object.entries(user)) {
-    const base = d[key];
-    if (value !== null && typeof value === "object" && !Array.isArray(value) && base !== null && typeof base === "object") {
-      merged[key] = deepMerge(base, value);
-    } else {
-      merged[key] = value;
-    }
-  }
-  return merged;
-}
-function deepMerge(base, over) {
-  const out = { ...base };
-  for (const [k, v] of Object.entries(over)) {
-    const b = base[k];
-    out[k] = v !== null && typeof v === "object" && !Array.isArray(v) && b !== null && typeof b === "object" && !Array.isArray(b) ? deepMerge(b, v) : v;
-  }
-  return out;
-}
-function result(config, status, sourceSha, errors) {
-  return {
-    config,
-    status: { status, sourceSha, errors },
-    effectiveHash: `sha256:${sha256Hex(stableStringify(config))}`
-  };
-}
-function loadConfig(content, sourceSha, options = {}) {
-  if (content === null) return result(DEFAULT_CONFIG, "default", sourceSha, []);
-  const invalid2 = (errors2) => result(DEFAULT_CONFIG, "invalid", sourceSha, errors2);
-  if (Buffer.byteLength(content, "utf8") > MAX_CONFIG_BYTES) {
-    return invalid2([`file exceeds ${MAX_CONFIG_BYTES} bytes`]);
-  }
-  let doc;
-  try {
-    doc = (0, import_yaml2.parse)(content, { schema: "core", maxAliasCount: 20, strict: true });
-  } catch (e) {
-    return invalid2([`YAML syntax error: ${toErrorMessage(e).split("\n")[0] ?? ""}`]);
-  }
-  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) {
-    return invalid2(["the document must be a mapping with `version: 1`"]);
-  }
-  const errors = schemaErrors("config", doc);
-  if (errors.length > 0) return invalid2(errors);
-  const config = withDefaults(doc);
-  if (options.repositoryIsPrivate === false && config.evidence.artifactRetentionDays > PUBLIC_MAX_RETENTION_DAYS) {
-    return invalid2([
-      `/evidence/artifactRetentionDays must be <= ${PUBLIC_MAX_RETENTION_DAYS} in public repositories`
-    ]);
-  }
-  return result(config, "valid", sourceSha, []);
-}
-
-// src/delta/index.ts
-function packageKey(lockfilePath, name, version) {
-  return `${lockfilePath}|${name}@${version}`;
-}
-function computeDelta(baseFindings, headFindings, options = {}) {
-  const baseIds = new Set(baseFindings.map((f) => f.id));
-  const headIds = new Set(headFindings.map((f) => f.id));
-  const added = [];
-  const preexisting2 = [];
-  for (const f of headFindings) {
-    let isNew = !baseIds.has(f.id);
-    if (isNew && options.changedPackages && isDependencyLocation(f.location)) {
-      const { lockfilePath, packageName, version } = f.location;
-      isNew = options.changedPackages.has(packageKey(lockfilePath, packageName, version));
-    }
-    if (isNew) added.push({ ...f, deltaStatus: "new" });
-    else preexisting2.push({ ...f, deltaStatus: "preexisting" });
-  }
-  const resolved = baseFindings.filter((f) => !headIds.has(f.id));
-  return { new: added, preexisting: preexisting2, resolved };
-}
-function summarizePreexisting(preexisting2) {
-  const byCategory = {};
-  for (const f of preexisting2) byCategory[f.category] = (byCategory[f.category] ?? 0) + 1;
-  return { count: preexisting2.length, byCategory };
-}
-
 // src/github/actions.ts
 import { appendFileSync, readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomUUID as randomUUID2 } from "node:crypto";
 function setOutput(name, value, env = process.env) {
   const file = env["GITHUB_OUTPUT"];
   if (!file) return;
-  const delimiter = `ghadelimiter_${randomUUID()}`;
+  const delimiter = `ghadelimiter_${randomUUID2()}`;
   appendFileSync(file, `${name}<<${delimiter}
 ${value}
 ${delimiter}
@@ -269715,6 +268836,958 @@ async function errorMessage(res) {
   }
 }
 
+// src/pipeline/analyze.ts
+import { mkdir as mkdir3, readFile as readFile9, rm as rm6, writeFile as writeFile6 } from "node:fs/promises";
+import { tmpdir as tmpdir4 } from "node:os";
+import { join as join11 } from "node:path";
+
+// src/analyzers/gitleaks.ts
+import { mkdtemp, readFile as readFile3, rm as rm3, writeFile as writeFile3 } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join as join4 } from "node:path";
+
+// src/analyzers/sarif.ts
+import { isAbsolute, relative } from "node:path";
+function normalizeSarifPath(uri, workspaceDir) {
+  let path3 = uri.replace(/^file:\/\//, "");
+  try {
+    path3 = decodeURIComponent(path3);
+  } catch {
+    return void 0;
+  }
+  if (isAbsolute(path3)) path3 = relative(workspaceDir, path3);
+  path3 = path3.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+  if (path3 === "" || path3.startsWith("../") || path3 === ".." || isAbsolute(path3)) return void 0;
+  return path3;
+}
+function parseSarif(text2, workspaceDir) {
+  let doc;
+  try {
+    doc = JSON.parse(text2);
+  } catch {
+    throw new EngineError("ANALYZER_FAILED", "The analyzer produced invalid SARIF (not JSON).");
+  }
+  if (doc.version !== "2.1.0" || !Array.isArray(doc.runs)) {
+    throw new EngineError(
+      "ANALYZER_FAILED",
+      "The analyzer produced an unsupported SARIF document."
+    );
+  }
+  const results = [];
+  let toolName2 = "unknown";
+  for (const run2 of doc.runs) {
+    toolName2 = run2.tool?.driver?.name ?? toolName2;
+    for (const r of run2.results ?? []) {
+      const loc = r.locations?.[0]?.physicalLocation;
+      const uri = loc?.artifactLocation?.uri;
+      const region = loc?.region;
+      if (!r.ruleId || !uri || !region?.startLine) continue;
+      const filePath = normalizeSarifPath(uri, workspaceDir);
+      if (filePath === void 0) continue;
+      results.push({
+        ruleId: r.ruleId,
+        ...r.level !== void 0 ? { level: r.level } : {},
+        message: r.message?.text ?? "",
+        filePath,
+        region: {
+          startLine: region.startLine,
+          endLine: region.endLine ?? region.startLine,
+          ...region.startColumn !== void 0 ? { startColumn: region.startColumn } : {},
+          ...region.endColumn !== void 0 ? { endColumn: region.endColumn } : {},
+          ...region.snippet?.text !== void 0 ? { snippet: region.snippet.text } : {}
+        },
+        partialFingerprints: r.partialFingerprints ?? {}
+      });
+    }
+  }
+  return { toolName: toolName2, results };
+}
+
+// src/analyzers/gitleaks.ts
+var TIMEOUT_MS = 8 * 6e4;
+var GitleaksAnalyzer = class {
+  id = "gitleaks";
+  categories = ["security.secret"];
+  o;
+  constructor(options) {
+    this.o = options;
+  }
+  /**
+   * Whether `text` holds something gitleaks reads as a secret; `null` when the scan did not run.
+   * It scans from an empty directory, so no configuration or ignore file of a repository applies,
+   * and `gitleaks:allow` comments are not honoured.
+   */
+  async containsSecret(text2) {
+    const tmp = await mkdtemp(join4(tmpdir(), "gitleaks-"));
+    try {
+      const res = await this.o.runner.run({
+        command: this.o.binaryPath,
+        args: [
+          "stdin",
+          "--redact",
+          "--no-banner",
+          "--no-color",
+          "--ignore-gitleaks-allow",
+          "--exit-code",
+          "3"
+        ],
+        cwd: tmp,
+        stdin: text2,
+        timeoutMs: 6e4
+      });
+      if (res.timedOut) return null;
+      return res.exitCode === 3 ? true : res.exitCode === 0 ? false : null;
+    } finally {
+      await rm3(tmp, { recursive: true, force: true });
+    }
+  }
+  async analyze(input) {
+    const started = Date.now();
+    const base = { analyzerId: this.id, toolVersion: this.o.toolVersion };
+    const range = input.commitRange;
+    const tmp = await mkdtemp(join4(tmpdir(), "gitleaks-"));
+    try {
+      const out = join4(tmp, "report.sarif");
+      const config = join4(tmp, "gitleaks.toml");
+      await writeFile3(config, "[extend]\nuseDefault = true\n");
+      const res = await this.o.runner.run({
+        command: this.o.binaryPath,
+        args: [
+          "git",
+          "--redact",
+          "--no-banner",
+          "--no-color",
+          "--ignore-gitleaks-allow",
+          "--config",
+          config,
+          "--gitleaks-ignore-path",
+          tmp,
+          "--exit-code",
+          "0",
+          "--report-format",
+          "sarif",
+          "--report-path",
+          out,
+          "--log-opts",
+          `${range.from}..${range.to}`,
+          ".git"
+        ],
+        cwd: input.workspaceDir,
+        timeoutMs: TIMEOUT_MS
+      });
+      if (res.timedOut) {
+        return {
+          ...base,
+          status: "timed_out",
+          findings: [],
+          durationMs: res.durationMs,
+          note: "timed out"
+        };
+      }
+      if (res.exitCode !== 0) {
+        return {
+          ...base,
+          status: "failed",
+          findings: [],
+          durationMs: res.durationMs,
+          note: `exit code ${String(res.exitCode)}`
+        };
+      }
+      const raw = await readFile3(out, "utf8");
+      const findings = mapGitleaksSarif(
+        raw,
+        input.workspaceDir,
+        input.revision,
+        this.o.toolVersion
+      );
+      return {
+        ...base,
+        status: "completed",
+        findings,
+        durationMs: Date.now() - started,
+        rawOutput: raw
+      };
+    } catch (e) {
+      return {
+        ...base,
+        status: "failed",
+        findings: [],
+        durationMs: Date.now() - started,
+        note: toErrorMessage(e)
+      };
+    } finally {
+      await rm3(tmp, { recursive: true, force: true });
+    }
+  }
+};
+function mapGitleaksSarif(sarifText, workspaceDir, revision, toolVersion) {
+  const log = parseSarif(sarifText, workspaceDir);
+  return log.results.map((r) => {
+    const commitSha = r.partialFingerprints["commitSha"] ?? "unknown";
+    const id = secretFingerprint({
+      ruleId: r.ruleId,
+      filePath: r.filePath,
+      commitSha,
+      locationKey: `${r.region.startLine}:${r.region.startColumn ?? 0}-${r.region.endLine}:${r.region.endColumn ?? 0}`
+    });
+    return {
+      id,
+      category: "security.secret",
+      severity: "high",
+      source: { analyzerId: "gitleaks", ruleId: r.ruleId, toolVersion },
+      location: {
+        filePath: r.filePath,
+        startLine: r.region.startLine,
+        endLine: r.region.endLine,
+        ...r.region.startColumn !== void 0 ? { startColumn: r.region.startColumn } : {},
+        ...r.region.endColumn !== void 0 ? { endColumn: r.region.endColumn } : {}
+      },
+      title: "Exposed secret",
+      message: `A possible secret (${r.ruleId}) was committed in ${commitSha.slice(0, 7)}. The value is not shown; rotate it.`,
+      // Never carry the snippet: even redacted output is dropped on purpose.
+      evidence: { redacted: true },
+      remediable: null,
+      deltaStatus: "new",
+      revision
+    };
+  });
+}
+
+// src/analyzers/lockfile.ts
+function nameFromKey(key) {
+  const idx = key.lastIndexOf("node_modules/");
+  return idx === -1 ? key : key.slice(idx + "node_modules/".length);
+}
+function parseLockfile(content) {
+  const doc = JSON.parse(content);
+  const lockfileVersion = doc.lockfileVersion ?? 1;
+  const packages = /* @__PURE__ */ new Map();
+  const root = /* @__PURE__ */ new Set();
+  if (doc.packages) {
+    for (const [key, raw] of Object.entries(doc.packages)) {
+      if (key === "") {
+        for (const group of [raw.dependencies, raw.devDependencies, raw.optionalDependencies]) {
+          for (const n of Object.keys(group ?? {})) root.add(n);
+        }
+        continue;
+      }
+      if (raw.link || typeof raw.version !== "string" || !key.includes("node_modules/")) continue;
+      packages.set(key, {
+        key,
+        name: nameFromKey(key),
+        version: raw.version,
+        ...raw.resolved !== void 0 ? { resolved: raw.resolved } : {},
+        dependencies: [
+          ...Object.keys(raw.dependencies ?? {}),
+          ...Object.keys(raw.optionalDependencies ?? {})
+        ]
+      });
+    }
+  } else if (doc.dependencies) {
+    const walk = (deps, prefix) => {
+      for (const [name, d] of Object.entries(deps)) {
+        const key = `${prefix}node_modules/${name}`;
+        if (typeof d.version === "string") {
+          packages.set(key, {
+            key,
+            name,
+            version: d.version,
+            ...d.resolved !== void 0 ? { resolved: d.resolved } : {},
+            dependencies: Object.keys(d.requires ?? {})
+          });
+        }
+        if (d.dependencies) walk(d.dependencies, `${key}/`);
+      }
+    };
+    walk(doc.dependencies, "");
+  }
+  return { lockfileVersion, packages, rootDependencies: root };
+}
+function resolveDependency(lock, fromKey, depName) {
+  let scope = fromKey;
+  for (; ; ) {
+    const found = lock.packages.get(`${scope}${scope === "" ? "" : "/"}node_modules/${depName}`);
+    if (found) return found;
+    if (scope === "") return void 0;
+    const idx = scope.lastIndexOf("/node_modules/");
+    scope = idx === -1 ? "" : scope.slice(0, idx);
+  }
+}
+function dependencyPaths(lock) {
+  const paths = /* @__PURE__ */ new Map();
+  const queue = [];
+  for (const name of lock.rootDependencies) {
+    const pkg = resolveDependency(lock, "", name);
+    if (pkg && !paths.has(pkg.key)) {
+      paths.set(pkg.key, [pkg.name]);
+      queue.push(pkg);
+    }
+  }
+  while (queue.length > 0) {
+    const current = queue.shift();
+    const here = paths.get(current.key);
+    for (const depName of current.dependencies) {
+      const child = resolveDependency(lock, current.key, depName);
+      if (child && !paths.has(child.key)) {
+        paths.set(child.key, [...here, child.name]);
+        queue.push(child);
+      }
+    }
+  }
+  return paths;
+}
+function computeLockfileDelta(lockfilePath, baseContent, headContent) {
+  const head = parseLockfile(headContent);
+  const base = baseContent === null ? void 0 : parseLockfile(baseContent);
+  const baseVersions = /* @__PURE__ */ new Set();
+  for (const p of base?.packages.values() ?? []) baseVersions.add(`${p.name}@${p.version}`);
+  const paths = dependencyPaths(head);
+  const all = /* @__PURE__ */ new Map();
+  const changed = /* @__PURE__ */ new Map();
+  for (const pkg of head.packages.values()) {
+    const id = `${pkg.name}@${pkg.version}`;
+    const path3 = paths.get(pkg.key) ?? [pkg.name];
+    const direct = pkg.key === `node_modules/${pkg.name}` && head.rootDependencies.has(pkg.name);
+    const info = {
+      name: pkg.name,
+      version: pkg.version,
+      direct,
+      dependencyPath: path3
+    };
+    const previous = all.get(id);
+    if (!previous || !previous.direct && direct) all.set(id, info);
+    if (!baseVersions.has(id)) changed.set(id, all.get(id));
+  }
+  return { lockfilePath, lockfileVersion: head.lockfileVersion, changed, head: all };
+}
+var LOCKFILE_DELTA_ANALYZER_ID = "lockfile-delta";
+
+// src/analyzers/opengrep.ts
+import { randomUUID as randomUUID3 } from "node:crypto";
+import { mkdtemp as mkdtemp2, readFile as readFile5, rm as rm4 } from "node:fs/promises";
+import { tmpdir as tmpdir2 } from "node:os";
+import { join as join6 } from "node:path";
+
+// src/analyzers/rule-catalog.ts
+var import_yaml = __toESM(require_dist(), 1);
+import { readFile as readFile4, readdir } from "node:fs/promises";
+import { join as join5 } from "node:path";
+var PATTERN_IDS = [
+  "sqli.pg.template-literal",
+  "sqli.pg.string-concat",
+  "sqli.mysql2.template-literal",
+  "sqli.mysql2.string-concat"
+];
+var RuleCatalog = class _RuleCatalog {
+  byId;
+  constructor(rules) {
+    this.byId = new Map(rules.map((r) => [r.id, r]));
+  }
+  static async load(rulesDir) {
+    const files = (await readdir(rulesDir)).filter((f) => /\.ya?ml$/.test(f)).sort();
+    const rules = [];
+    for (const file of files) {
+      const doc = (0, import_yaml.parse)(await readFile4(join5(rulesDir, file), "utf8"));
+      for (const raw of doc.rules ?? []) {
+        const meta = raw["metadata"] ?? {};
+        const id = String(raw["id"]);
+        const { category, severity, patternId } = meta;
+        if (!isCategory(category) || !isSeverity(severity)) {
+          throw new EngineError(
+            "ANALYZER_FAILED",
+            `Rule ${id}: invalid category or severity metadata.`
+          );
+        }
+        const remediable = meta["remediable"] === true;
+        if (remediable && (typeof patternId !== "string" || !PATTERN_IDS.includes(patternId))) {
+          throw new EngineError(
+            "ANALYZER_FAILED",
+            `Rule ${id}: remediable rules need a known patternId.`
+          );
+        }
+        rules.push({
+          id,
+          message: String(raw["message"] ?? ""),
+          category,
+          severity,
+          ...typeof meta["cwe"] === "string" ? { cwe: meta["cwe"] } : {},
+          remediable,
+          ...remediable ? { patternId } : {}
+        });
+      }
+    }
+    return new _RuleCatalog(rules);
+  }
+  /** Opengrep prefixes rule ids with the path of the rules directory; match by suffix. */
+  resolve(sarifRuleId) {
+    const direct = this.byId.get(sarifRuleId);
+    if (direct) return direct;
+    for (const [id, meta] of this.byId) {
+      if (sarifRuleId.endsWith(`.${id}`)) return meta;
+    }
+    return void 0;
+  }
+  get size() {
+    return this.byId.size;
+  }
+};
+
+// src/analyzers/opengrep.ts
+var TIMEOUT_MS2 = 8 * 6e4;
+var TITLES = {
+  "security.sqli": "SQL injection",
+  "security.xss": "Cross-site scripting (XSS)",
+  "security.command-injection": "Command injection",
+  "security.path-traversal": "Path traversal"
+};
+var OpengrepAnalyzer = class {
+  id = "opengrep";
+  categories = [
+    "security.sqli",
+    "security.xss",
+    "security.command-injection",
+    "security.path-traversal"
+  ];
+  o;
+  constructor(options) {
+    this.o = options;
+  }
+  async analyze(input) {
+    const started = Date.now();
+    const base = { analyzerId: this.id, toolVersion: this.o.toolVersion };
+    const tmp = await mkdtemp2(join6(tmpdir2(), "opengrep-"));
+    try {
+      const out = join6(tmp, "results.sarif");
+      const excludes = input.config.paths.exclude.flatMap((p) => ["--exclude", p]);
+      const res = await this.o.runner.run({
+        command: this.o.binaryPath,
+        args: [
+          "scan",
+          "--config",
+          this.o.rulesDir,
+          `--sarif-output=${out}`,
+          "--quiet",
+          "--disable-version-check",
+          // A pull request cannot silence its own findings: neither `nosemgrep` comments nor a
+          // `.semgrepignore` apply (a name nobody can foresee; the default exclusions stay).
+          "--disable-nosem",
+          `--semgrepignore-filename=.${randomUUID3()}`,
+          ...excludes,
+          ...input.targets ?? ["."]
+        ],
+        cwd: input.workspaceDir,
+        timeoutMs: TIMEOUT_MS2
+      });
+      if (res.timedOut) {
+        return {
+          ...base,
+          status: "timed_out",
+          findings: [],
+          durationMs: res.durationMs,
+          note: "timed out"
+        };
+      }
+      if (res.exitCode !== 0) {
+        return {
+          ...base,
+          status: "failed",
+          findings: [],
+          durationMs: res.durationMs,
+          note: `exit code ${String(res.exitCode)}: ${res.stderr.trim().split("\n").slice(-1)[0] ?? ""}`
+        };
+      }
+      const raw = await readFile5(out, "utf8");
+      const { findings, omitted } = await withoutFixedQueries(
+        await this.map(raw, input),
+        input.workspaceDir
+      );
+      return {
+        ...base,
+        status: "completed",
+        findings,
+        durationMs: Date.now() - started,
+        rawOutput: raw,
+        ...omitted > 0 ? {
+          note: `${omitted} SQL ${omitted === 1 ? "query" : "queries"} built only from fixed text not reported`
+        } : {}
+      };
+    } catch (e) {
+      return {
+        ...base,
+        status: "failed",
+        findings: [],
+        durationMs: Date.now() - started,
+        note: toErrorMessage(e)
+      };
+    } finally {
+      await rm4(tmp, { recursive: true, force: true });
+    }
+  }
+  /** Exposed for contract tests with recorded SARIF. */
+  async map(sarifText, input) {
+    const catalog = await RuleCatalog.load(this.o.rulesDir);
+    return mapOpengrepSarif(sarifText, input, catalog, this.o.toolVersion);
+  }
+};
+async function withoutFixedQueries(findings, workspaceDir) {
+  const sources = /* @__PURE__ */ new Map();
+  const kept = [];
+  for (const f of findings) {
+    if (f.category === "security.sqli" && "filePath" in f.location) {
+      const { filePath, startLine, startColumn } = f.location;
+      let sf = sources.get(filePath);
+      if (sf === void 0) {
+        const text2 = await readFile5(join6(workspaceDir, filePath), "utf8").catch(() => null);
+        sf = text2 === null ? null : parseSource(filePath, text2);
+        sources.set(filePath, sf);
+      }
+      const call = sf ? locateCall(sf, startLine, startColumn) : void 0;
+      const nameQuote = f.source.ruleId.startsWith("re.sqli.mysql2.") ? "`" : '"';
+      if (call && hasFixedText(call, nameQuote)) continue;
+    }
+    kept.push(f);
+  }
+  return { findings: kept, omitted: findings.length - kept.length };
+}
+function mapOpengrepSarif(sarifText, input, catalog, toolVersion) {
+  const log = parseSarif(sarifText, input.workspaceDir);
+  const enabled = {
+    "security.xss": input.config.detection.xss,
+    "security.command-injection": input.config.detection.commandInjection,
+    "security.path-traversal": input.config.detection.pathTraversal
+  };
+  const occurrences = /* @__PURE__ */ new Map();
+  const findings = [];
+  const sorted = [...log.results].sort(
+    (a, b) => a.filePath.localeCompare(b.filePath) || a.region.startLine - b.region.startLine
+  );
+  for (const r of sorted) {
+    const rule = catalog.resolve(r.ruleId);
+    if (!rule) {
+      throw new EngineError("ANALYZER_FAILED", `Opengrep reported an unknown rule: ${r.ruleId}`);
+    }
+    if (enabled[rule.category] === false) continue;
+    const snippet = r.region.snippet ?? "";
+    const key = `${rule.id}|${r.filePath}|${snippet.replace(/\s+/g, " ").trim()}`;
+    const occurrenceIndex = occurrences.get(key) ?? 0;
+    occurrences.set(key, occurrenceIndex + 1);
+    const id = codeFingerprint({ ruleId: rule.id, filePath: r.filePath, snippet, occurrenceIndex });
+    findings.push({
+      id,
+      category: rule.category,
+      severity: rule.severity,
+      source: { analyzerId: "opengrep", ruleId: rule.id, toolVersion },
+      location: {
+        filePath: r.filePath,
+        startLine: r.region.startLine,
+        endLine: r.region.endLine,
+        ...r.region.startColumn !== void 0 ? { startColumn: r.region.startColumn } : {},
+        ...r.region.endColumn !== void 0 ? { endColumn: r.region.endColumn } : {}
+      },
+      title: TITLES[rule.category] ?? rule.category,
+      message: rule.message || r.message,
+      evidence: { ...snippet ? { snippet: snippet.trim() } : {}, redacted: false },
+      remediable: rule.remediable && rule.patternId ? { patternId: rule.patternId } : null,
+      deltaStatus: "new",
+      revision: input.revision
+    });
+  }
+  return findings;
+}
+
+// src/analyzers/osv-scanner.ts
+import { realpathSync } from "node:fs";
+import { mkdtemp as mkdtemp3, rm as rm5, writeFile as writeFile4 } from "node:fs/promises";
+import { tmpdir as tmpdir3 } from "node:os";
+import { join as join7 } from "node:path";
+var TIMEOUT_MS3 = 8 * 6e4;
+var OK_EXIT_CODES = /* @__PURE__ */ new Set([0, 1, 128]);
+function severityFromScore(score) {
+  if (score >= 9) return "critical";
+  if (score >= 7) return "high";
+  if (score >= 4) return "medium";
+  return score > 0 ? "low" : "info";
+}
+function severityFromLabel(label) {
+  switch (label?.toUpperCase()) {
+    case "CRITICAL":
+      return "critical";
+    case "HIGH":
+      return "high";
+    case "MODERATE":
+    case "MEDIUM":
+      return "medium";
+    case "LOW":
+      return "low";
+    default:
+      return void 0;
+  }
+}
+var SEVERITY_ORDER = ["info", "low", "medium", "high", "critical"];
+var maxSeverity = (a, b) => SEVERITY_ORDER.indexOf(a) >= SEVERITY_ORDER.indexOf(b) ? a : b;
+var OsvScannerAnalyzer = class {
+  id = "osv-scanner";
+  o;
+  constructor(options) {
+    this.o = options;
+  }
+  async analyze(input, lockfiles, delta) {
+    const base = { analyzerId: this.id, toolVersion: this.o.toolVersion };
+    if (lockfiles.length === 0) {
+      return {
+        ...base,
+        status: "completed",
+        findings: [],
+        durationMs: 0,
+        note: "no package-lock.json found"
+      };
+    }
+    const tmp = await mkdtemp3(join7(tmpdir3(), "osv-"));
+    try {
+      const config = join7(tmp, "osv-scanner.toml");
+      await writeFile4(config, "");
+      const res = await this.o.runner.run({
+        command: this.o.binaryPath,
+        args: [
+          "scan",
+          "source",
+          "--format",
+          "json",
+          "--config",
+          config,
+          ...lockfiles.flatMap((l) => ["-L", l])
+        ],
+        cwd: input.workspaceDir,
+        timeoutMs: TIMEOUT_MS3,
+        maxOutputBytes: 32 * 1024 * 1024
+      });
+      if (res.timedOut) {
+        return {
+          ...base,
+          status: "timed_out",
+          findings: [],
+          durationMs: res.durationMs,
+          note: "timed out"
+        };
+      }
+      if (res.exitCode === null || !OK_EXIT_CODES.has(res.exitCode) || res.truncated) {
+        return {
+          ...base,
+          status: "failed",
+          findings: [],
+          durationMs: res.durationMs,
+          note: `exit code ${String(res.exitCode)}: ${res.stderr.trim().split("\n").slice(-1)[0] ?? ""}`
+        };
+      }
+      const findings = res.exitCode === 128 ? [] : (
+        // OSV-Scanner prints real paths; resolve symlinks (e.g. /var -> /private/var on macOS).
+        mapOsvJson(
+          res.stdout,
+          { ...input, workspaceDir: realpathSync(input.workspaceDir) },
+          delta,
+          this.o.toolVersion
+        )
+      );
+      return {
+        ...base,
+        status: "completed",
+        findings,
+        durationMs: res.durationMs,
+        ...res.exitCode === 128 ? {} : { rawOutput: res.stdout }
+      };
+    } catch (e) {
+      return { ...base, status: "failed", findings: [], durationMs: 0, note: toErrorMessage(e) };
+    } finally {
+      await rm5(tmp, { recursive: true, force: true });
+    }
+  }
+};
+function mapOsvJson(jsonText, input, delta, toolVersion) {
+  let doc;
+  try {
+    doc = JSON.parse(jsonText);
+  } catch {
+    throw new EngineError("ANALYZER_FAILED", "OSV-Scanner produced invalid JSON.");
+  }
+  const findings = [];
+  for (const result3 of doc.results ?? []) {
+    const lockfilePath = normalizeSarifPath(result3.source?.path ?? "", input.workspaceDir);
+    if (lockfilePath === void 0) continue;
+    const info = delta.get(lockfilePath);
+    for (const pkg of result3.packages ?? []) {
+      if (pkg.package.ecosystem !== "npm") continue;
+      const vulns = new Map((pkg.vulnerabilities ?? []).map((v) => [v.id, v]));
+      const groups = pkg.groups?.length ? pkg.groups : [...vulns.keys()].map((id2) => ({
+        ids: [id2],
+        aliases: [],
+        max_severity: void 0
+      }));
+      const advisories = [];
+      let severity = "info";
+      for (const g of groups) {
+        const representative = g.ids.find((i) => i.startsWith("GHSA-")) ?? g.ids[0] ?? "";
+        const members = g.ids.map((i) => vulns.get(i)).filter((v) => v !== void 0);
+        const fixed = /* @__PURE__ */ new Set();
+        for (const v of members) {
+          for (const a of v.affected ?? []) {
+            if (a.package?.name !== pkg.package.name) continue;
+            for (const r of a.ranges ?? [])
+              for (const e of r.events ?? []) if (e.fixed) fixed.add(e.fixed);
+          }
+        }
+        const score = Number(g.max_severity);
+        const sev = (Number.isFinite(score) && g.max_severity !== "" && g.max_severity !== void 0 ? severityFromScore(score) : void 0) ?? members.map((m) => severityFromLabel(m.database_specific?.severity)).find((s) => s !== void 0) ?? "medium";
+        severity = maxSeverity(severity, sev);
+        advisories.push({
+          id: representative,
+          aliases: [.../* @__PURE__ */ new Set([...g.aliases ?? [], ...g.ids])].filter((a) => a !== representative).sort(),
+          url: `https://osv.dev/${representative}`,
+          fixedVersions: [...fixed].sort(),
+          severity: sev
+        });
+      }
+      if (advisories.length === 0) continue;
+      advisories.sort((a, b) => a.id.localeCompare(b.id));
+      const known = info?.head.get(`${pkg.package.name}@${pkg.package.version}`);
+      const id = dependencyFingerprint({
+        lockfilePath,
+        packageName: pkg.package.name,
+        version: pkg.package.version,
+        advisoryIds: advisories.map((a) => a.id)
+      });
+      const via = known && known.dependencyPath.length > 1 ? ` (via ${known.dependencyPath.join(" > ")})` : "";
+      findings.push({
+        id,
+        category: "security.dependency.vulnerable",
+        severity,
+        source: { analyzerId: "osv-scanner", ruleId: advisories[0]?.id ?? "osv", toolVersion },
+        location: {
+          lockfilePath,
+          packageName: pkg.package.name,
+          version: pkg.package.version,
+          direct: known?.direct ?? false,
+          ...known ? { dependencyPath: known.dependencyPath } : {}
+        },
+        title: `Vulnerable ${known?.direct === false ? "transitive " : known?.direct ? "direct " : ""}dependency`,
+        message: `${pkg.package.name}@${pkg.package.version} is affected by ${advisories.map((a) => a.id).join(", ")}${via}.`,
+        evidence: { advisories, redacted: false },
+        remediable: null,
+        deltaStatus: "new",
+        revision: input.revision
+      });
+    }
+  }
+  return findings.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+// src/audit/index.ts
+import { mkdir as mkdir2, readFile as readFile6, writeFile as writeFile5 } from "node:fs/promises";
+import { join as join8 } from "node:path";
+var MAX_ARTIFACT_BYTES = 2 * 1024 * 1024;
+var ARTIFACT_FILES = {
+  analysis: "analysis.json",
+  candidates: "candidates.json",
+  proposals: "proposals.json",
+  "dynamic-results": "dynamic-results.json",
+  "remediation-run": "remediation-run.json",
+  "remediation-outcome": "remediation-outcome.json"
+};
+function buildManifest(remediations) {
+  const verified = remediations.filter((r) => r.status === "verified");
+  return {
+    patches: Object.fromEntries(remediations.map((r) => [r.id, r.patch.sha256])),
+    combinedPatchSha256: sha256Hex(verified.map((r) => r.patch.unifiedDiff).join("\n"))
+  };
+}
+function manifestMismatch(candidates) {
+  for (const r of candidates.remediations) {
+    if (sha256Hex(r.patch.unifiedDiff) !== r.patch.sha256) {
+      return `The patch of ${r.id} does not match its recorded hash.`;
+    }
+    if (candidates.manifest.patches[r.id] !== r.patch.sha256) {
+      return `The patch of ${r.id} does not match the manifest.`;
+    }
+  }
+  return buildManifest(candidates.remediations).combinedPatchSha256 === candidates.manifest.combinedPatchSha256 ? null : "The combined patch does not match the manifest.";
+}
+async function writeArtifact(dir, fileName, schemaId, value) {
+  assertSchema(schemaId, value);
+  const text2 = maskText(JSON.stringify(value, null, 2));
+  if (Buffer.byteLength(text2, "utf8") > MAX_ARTIFACT_BYTES) {
+    throw new Error(`Artifact ${fileName} exceeds ${MAX_ARTIFACT_BYTES} bytes.`);
+  }
+  await mkdir2(dir, { recursive: true });
+  const path3 = join8(dir, fileName);
+  await writeFile5(path3, `${text2}
+`, "utf8");
+  return path3;
+}
+async function fileSha256(path3) {
+  return sha256Hex(await readFile6(path3));
+}
+async function readArtifact(dir, fileName, schemaId, expectedSha256) {
+  const bytes = await readFile6(join8(dir, fileName));
+  if (expectedSha256 !== void 0 && sha256Hex(bytes) !== expectedSha256) {
+    throw new EngineError(
+      "ARTIFACT_SCHEMA_INVALID",
+      `${fileName} is not the file the job that produced it wrote.`
+    );
+  }
+  const text2 = bytes.toString("utf8");
+  return assertSchema(schemaId, JSON.parse(text2));
+}
+var billableMinutes = (ms) => Math.max(1, Math.ceil(ms / 6e4));
+function buildRunRecord(input) {
+  const { analysis } = input;
+  return {
+    schemaVersion: "1.0.0",
+    engine: analysis.engine,
+    run: { ...analysis.run, finishedAt: input.finishedAt },
+    repository: analysis.repository,
+    pullRequest: analysis.pullRequest,
+    mode: analysis.mode,
+    ...analysis.modeReason ? { modeReason: analysis.modeReason } : {},
+    config: analysis.config,
+    analyzers: analysis.analyzers,
+    findings: analysis.findings,
+    decisions: analysis.decisions,
+    remediations: input.candidates?.remediations ?? [],
+    combinedVerification: input.candidates?.combinedVerification ?? [],
+    publication: input.publication,
+    cost: {
+      actionsMinutesByJob: input.actionsMinutesByJob ?? {},
+      agentTokens: {
+        input: (input.agentUsage?.inputTokens ?? 0) + (input.agentUsage?.cacheReadInputTokens ?? 0) + (input.agentUsage?.cacheCreationInputTokens ?? 0),
+        output: input.agentUsage?.outputTokens ?? 0
+      },
+      estimatedAgentCostUsd: input.agentUsage?.estimatedCostUsd ?? 0
+    },
+    errors: [...analysis.errors, ...input.candidates?.errors ?? []]
+  };
+}
+
+// src/config/defaults.ts
+var DEFAULT_PATH_EXCLUDES = [
+  "node_modules",
+  "vendor",
+  "dist",
+  "build",
+  "coverage",
+  "test",
+  "tests",
+  "__tests__",
+  "*.test.*",
+  "*.spec.*",
+  "*.min.js",
+  "generated"
+];
+var DEFAULT_CONFIG = {
+  version: 1,
+  dependencies: {
+    remediate: true,
+    allowMinor: true,
+    minReleaseAgeDays: 3,
+    minSeverity: "low",
+    includeDevDependencies: true,
+    allowedRegistryHosts: ["registry.npmjs.org"]
+  },
+  codeRemediation: { sqli: { enabled: true, maxChangedLines: 30, maxPerPullRequest: 5 } },
+  detection: { xss: true, commandInjection: true, pathTraversal: true, secrets: true },
+  paths: { exclude: DEFAULT_PATH_EXCLUDES },
+  verification: { timeoutMinutes: 15 },
+  agent: { provider: "anthropic", model: "claude-opus-5-5", effort: "low" },
+  bots: { dependencyUpdateAuthors: ["dependabot[bot]", "renovate[bot]"] },
+  evidence: { artifactRetentionDays: 90 },
+  publish: { identity: "github-token" },
+  debug: { logPrompts: false }
+};
+
+// src/config/load.ts
+var import_yaml2 = __toESM(require_dist(), 1);
+var CONFIG_PATH = ".github/remediation-engine.yml";
+var MAX_CONFIG_BYTES = 64 * 1024;
+var PUBLIC_MAX_RETENTION_DAYS = 90;
+function withDefaults(user) {
+  const d = DEFAULT_CONFIG;
+  const merged = { ...d };
+  for (const [key, value] of Object.entries(user)) {
+    const base = d[key];
+    if (value !== null && typeof value === "object" && !Array.isArray(value) && base !== null && typeof base === "object") {
+      merged[key] = deepMerge(base, value);
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+function deepMerge(base, over) {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over)) {
+    const b = base[k];
+    out[k] = v !== null && typeof v === "object" && !Array.isArray(v) && b !== null && typeof b === "object" && !Array.isArray(b) ? deepMerge(b, v) : v;
+  }
+  return out;
+}
+function result(config, status, sourceSha, errors) {
+  return {
+    config,
+    status: { status, sourceSha, errors },
+    effectiveHash: `sha256:${sha256Hex(stableStringify(config))}`
+  };
+}
+function loadConfig(content, sourceSha, options = {}) {
+  if (content === null) return result(DEFAULT_CONFIG, "default", sourceSha, []);
+  const invalid2 = (errors2) => result(DEFAULT_CONFIG, "invalid", sourceSha, errors2);
+  if (Buffer.byteLength(content, "utf8") > MAX_CONFIG_BYTES) {
+    return invalid2([`file exceeds ${MAX_CONFIG_BYTES} bytes`]);
+  }
+  let doc;
+  try {
+    doc = (0, import_yaml2.parse)(content, { schema: "core", maxAliasCount: 20, strict: true });
+  } catch (e) {
+    return invalid2([`YAML syntax error: ${toErrorMessage(e).split("\n")[0] ?? ""}`]);
+  }
+  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) {
+    return invalid2(["the document must be a mapping with `version: 1`"]);
+  }
+  const errors = schemaErrors("config", doc);
+  if (errors.length > 0) return invalid2(errors);
+  const config = withDefaults(doc);
+  if (options.repositoryIsPrivate === false && config.evidence.artifactRetentionDays > PUBLIC_MAX_RETENTION_DAYS) {
+    return invalid2([
+      `/evidence/artifactRetentionDays must be <= ${PUBLIC_MAX_RETENTION_DAYS} in public repositories`
+    ]);
+  }
+  return result(config, "valid", sourceSha, []);
+}
+
+// src/delta/index.ts
+function packageKey(lockfilePath, name, version) {
+  return `${lockfilePath}|${name}@${version}`;
+}
+function computeDelta(baseFindings, headFindings, options = {}) {
+  const baseIds = new Set(baseFindings.map((f) => f.id));
+  const headIds = new Set(headFindings.map((f) => f.id));
+  const added = [];
+  const preexisting2 = [];
+  for (const f of headFindings) {
+    let isNew = !baseIds.has(f.id);
+    if (isNew && options.changedPackages && isDependencyLocation(f.location)) {
+      const { lockfilePath, packageName, version } = f.location;
+      isNew = options.changedPackages.has(packageKey(lockfilePath, packageName, version));
+    }
+    if (isNew) added.push({ ...f, deltaStatus: "new" });
+    else preexisting2.push({ ...f, deltaStatus: "preexisting" });
+  }
+  const resolved = baseFindings.filter((f) => !headIds.has(f.id));
+  return { new: added, preexisting: preexisting2, resolved };
+}
+function summarizePreexisting(preexisting2) {
+  const byCategory = {};
+  for (const f of preexisting2) byCategory[f.category] = (byCategory[f.category] ?? 0) + 1;
+  return { count: preexisting2.length, byCategory };
+}
+
 // src/policy/dependencies.ts
 var DAY_MS = 864e5;
 var abstain = (f, code2, detail) => ({
@@ -269932,8 +270005,8 @@ function decideFindings(findings, mode, input) {
 }
 
 // src/remediation/dependency.ts
-import { readFile as readFile6 } from "node:fs/promises";
-import { join as join7, posix } from "node:path";
+import { readFile as readFile7 } from "node:fs/promises";
+import { join as join9, posix } from "node:path";
 
 // src/remediation/registry.ts
 var DEFAULT_REGISTRY = "https://registry.npmjs.org/";
@@ -269941,14 +270014,7 @@ var OSV_QUERY_BATCH_URL = "https://api.osv.dev/v1/querybatch";
 var MAX_CANDIDATES = 200;
 var NPM_TIMEOUT_MS = 12e4;
 function npmFlags(registry2) {
-  return [
-    "--ignore-scripts",
-    "--no-audit",
-    "--no-fund",
-    "--no-update-notifier",
-    "--loglevel=error",
-    `--registry=${registry2}`
-  ];
+  return ["--loglevel=error", `--registry=${registry2}`];
 }
 function asList(value) {
   return Array.isArray(value) ? value : value === void 0 || value === null ? [] : [value];
@@ -269960,13 +270026,12 @@ var VersionCatalog = class {
     this.o = options;
   }
   async npmJson(args2) {
-    const res = await this.o.runner.run({
-      command: "npm",
-      args: [...args2, "--json", ...npmFlags(this.o.registry ?? DEFAULT_REGISTRY)],
-      cwd: this.o.neutralDir,
-      timeoutMs: NPM_TIMEOUT_MS,
-      maxOutputBytes: 16 * 1024 * 1024
-    });
+    const res = await runNpm(
+      this.o.runner,
+      this.o.neutralDir,
+      [...args2, "--json", ...npmFlags(this.o.registry ?? DEFAULT_REGISTRY)],
+      { timeoutMs: NPM_TIMEOUT_MS, maxOutputBytes: 16 * 1024 * 1024 }
+    );
     if (res.exitCode !== 0 || res.timedOut) {
       const detail = res.timedOut ? "timed out" : res.stderr.trim().split("\n")[0] ?? "";
       throw new Error(`npm ${args2[0] ?? ""} failed: ${detail || `exit ${String(res.exitCode)}`}`);
@@ -270106,7 +270171,7 @@ var DependencyRemediator = class {
     let manifest = {};
     try {
       manifest = JSON.parse(
-        await readFile6(join7(input.checkoutDir, projectDir, "package.json"), "utf8")
+        await readFile7(join9(input.checkoutDir, projectDir, "package.json"), "utf8")
       );
     } catch {
       return {
@@ -270178,7 +270243,7 @@ var DependencyRemediator = class {
   }
   async applyStep(scratch, step) {
     const plan = step.plan;
-    const cwd = join7(scratch.dir, plan.projectDir);
+    const cwd = join9(scratch.dir, plan.projectDir);
     const fail = (code2, detail) => ({
       ok: false,
       step,
@@ -270186,10 +270251,7 @@ var DependencyRemediator = class {
       detail
     });
     const notResolvable = plan.direct ? "ABSTAIN_NO_ELIGIBLE_VERSION" : "ABSTAIN_TRANSITIVE_NOT_RESOLVABLE";
-    const res = await this.o.runner.run({
-      command: "npm",
-      args: this.npmArgs(plan),
-      cwd,
+    const res = await runNpm(this.o.runner, cwd, this.npmArgs(plan), {
       timeoutMs: NPM_TIMEOUT_MS2,
       maxOutputBytes: 4 * 1024 * 1024
     });
@@ -270204,8 +270266,8 @@ var DependencyRemediator = class {
         `npm could not carry out the update${line ? `: ${line}` : res.timedOut ? ": timed out" : ""}.`
       );
     }
-    const lock = join7(cwd, "package-lock.json");
-    const resolved = lockVersions(await readFile6(lock, "utf8"), plan.packageName);
+    const lock = join9(cwd, "package-lock.json");
+    const resolved = lockVersions(await readFile7(lock, "utf8"), plan.packageName);
     if (!resolved.has(plan.to)) {
       await scratch.reset();
       return fail(
@@ -270651,6 +270713,10 @@ function renderComment(run2) {
   );
   return lines.join("\n");
 }
+function actionsMinutes(run2) {
+  const minutes = Object.values(run2.cost.actionsMinutesByJob).reduce((s, m) => s + m, 0);
+  return `\u2248 ${minutes} Actions minute${minutes === 1 ? "" : "s"}`;
+}
 function renderJobSummary(run2) {
   const lines = [
     "## \u{1F512} Remediation Engine",
@@ -270677,10 +270743,9 @@ function renderJobSummary(run2) {
       );
     }
   }
-  const minutes = Object.values(run2.cost.actionsMinutesByJob).reduce((s, m) => s + m, 0);
   lines.push(
     "",
-    `<sub>Cost: ${minutes.toFixed(1)} Actions minutes \xB7 ${run2.cost.agentTokens.input + run2.cost.agentTokens.output} model tokens (~$${run2.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
+    `<sub>Cost: ${actionsMinutes(run2)} \xB7 ${run2.cost.agentTokens.input + run2.cost.agentTokens.output} model tokens (~$${run2.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
     "",
     footer(run2)
   );
@@ -270792,9 +270857,7 @@ function renderPullRequestBody(run2, originalPr) {
     "### Traceability",
     `Run record: \`remediation-run.json\` (artifact of run ${link}). Every commit carries \`Remediation-*\` trailers (run, finding, analyzed revision, engine version).`,
     "",
-    `<sub>Cost of this run: ${Object.values(run2.cost.actionsMinutesByJob).reduce((a, b) => a + b, 0).toFixed(
-      1
-    )} Actions minutes \xB7 ${run2.cost.agentTokens.input + run2.cost.agentTokens.output} model tokens (~$${run2.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
+    `<sub>Cost of this run: ${actionsMinutes(run2)} \xB7 ${run2.cost.agentTokens.input + run2.cost.agentTokens.output} model tokens (~$${run2.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
     metadataBlock(run2)
   );
   return lines.join("\n");
@@ -270838,16 +270901,16 @@ function applyChainOutcomes(decisions, outcomes) {
 }
 
 // src/pipeline/tools.ts
-import { readFile as readFile7 } from "node:fs/promises";
+import { readFile as readFile8 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join as join8 } from "node:path";
+import { join as join10 } from "node:path";
 async function installTools(ctx) {
   const lock = parseToolsLock(
-    await readFile7(join8(ctx.engineRoot, "tools", "tools.lock.json"), "utf8")
+    await readFile8(join10(ctx.engineRoot, "tools", "tools.lock.json"), "utf8")
   );
   return new ToolInstaller({
     lock,
-    cacheDir: ctx.env["RE_TOOLS_DIR"] ?? join8(homedir(), ".cache", "remediation-engine", "tools"),
+    cacheDir: ctx.env["RE_TOOLS_DIR"] ?? join10(homedir(), ".cache", "remediation-engine", "tools"),
     platform: currentPlatform(),
     runner: ctx.runner,
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
@@ -270940,7 +271003,7 @@ var summarize = (r, side) => ({
   note: r.note ? `${side}: ${r.note}` : side
 });
 function artifactDir(ctx) {
-  return getInput(ctx.env, "artifact-dir") ?? join9(ctx.env["RUNNER_TEMP"] ?? tmpdir3(), "remediation-engine");
+  return getInput(ctx.env, "artifact-dir") ?? join11(ctx.env["RUNNER_TEMP"] ?? tmpdir4(), "remediation-engine");
 }
 function targetDir(ctx) {
   return getInput(ctx.env, "target-dir") ?? ctx.env["GITHUB_WORKSPACE"] ?? process.cwd();
@@ -271083,6 +271146,7 @@ async function runAnalyze(ctx) {
     const record = buildRunRecord({
       analysis,
       publication: { status: "skipped", reason: analysis.modeReason ?? "SKIP" },
+      actionsMinutesByJob: { analyze: 1 },
       finishedAt: ctx.now().toISOString()
     });
     await writeArtifact(outDir, ARTIFACT_FILES["remediation-run"], "remediation-run", record);
@@ -271100,8 +271164,8 @@ async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
     installer.install("osv-scanner"),
     installer.install("gitleaks")
   ]);
-  const baseDir = join9(ctx.env["RUNNER_TEMP"] ?? tmpdir3(), `re-merge-base-${process.pid}`);
-  await rm4(baseDir, { recursive: true, force: true });
+  const baseDir = join11(ctx.env["RUNNER_TEMP"] ?? tmpdir4(), `re-merge-base-${process.pid}`);
+  await rm6(baseDir, { recursive: true, force: true });
   const baseWs = await ws.addWorktree(baseDir, mergeBaseSha);
   const headRev = { sha: headSha, role: "head" };
   const baseRev = { sha: mergeBaseSha, role: "merge-base" };
@@ -271110,7 +271174,7 @@ async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
   const opengrep = new OpengrepAnalyzer({
     binaryPath: opengrepBin.path,
     toolVersion: opengrepBin.version,
-    rulesDir: join9(ctx.engineRoot, "rules", "javascript-typescript"),
+    rulesDir: join11(ctx.engineRoot, "rules", "javascript-typescript"),
     runner: ctx.runner
   });
   const osv = new OsvScannerAnalyzer({
@@ -271130,8 +271194,8 @@ async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
   const deltas = /* @__PURE__ */ new Map();
   const changed = /* @__PURE__ */ new Set();
   for (const path3 of headLocks) {
-    const headContent = await readFile8(join9(ws.dir, path3), "utf8");
-    const baseContent = baseLocks.includes(path3) ? await readFile8(join9(baseWs.dir, path3), "utf8") : null;
+    const headContent = await readFile9(join11(ws.dir, path3), "utf8");
+    const baseContent = baseLocks.includes(path3) ? await readFile9(join11(baseWs.dir, path3), "utf8") : null;
     try {
       const d = computeLockfileDelta(path3, baseContent, headContent);
       deltas.set(path3, d);
@@ -271217,9 +271281,9 @@ async function analyzeRevisions(ctx, ws, config, headSha, mergeBaseSha) {
 }
 async function writeEvidence(dir, raw) {
   if (raw.size === 0) return;
-  const evidence = join9(dir, "evidence");
+  const evidence = join11(dir, "evidence");
   await mkdir3(evidence, { recursive: true });
-  for (const [name, content] of raw) await writeFile3(join9(evidence, name), content, "utf8");
+  for (const [name, content] of raw) await writeFile6(join11(evidence, name), content, "utf8");
 }
 async function planRemediations(ctx, ws, config, headSha, mode, findings, lockfileVersions, checkoutDir) {
   const deps = findings.filter((f) => f.category === "security.dependency.vulnerable");
@@ -271232,8 +271296,8 @@ async function planRemediations(ctx, ws, config, headSha, mode, findings, lockfi
       errors: []
     };
   }
-  const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir3();
-  const neutralDir = join9(tmp, `re-neutral-${process.pid}`);
+  const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir4();
+  const neutralDir = join11(tmp, `re-neutral-${process.pid}`);
   await mkdir3(neutralDir, { recursive: true });
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
@@ -271272,8 +271336,8 @@ async function planRemediations(ctx, ws, config, headSha, mode, findings, lockfi
   if (steps.length === 0) {
     return { decisions: decided, candidates: [], sqliContexts, errors: [] };
   }
-  const scratch = join9(tmp, `re-chain-${process.pid}`);
-  await rm4(scratch, { recursive: true, force: true });
+  const scratch = join11(tmp, `re-chain-${process.pid}`);
+  await rm6(scratch, { recursive: true, force: true });
   const outcomes = await remediator.buildChain(ws, scratch, headSha, steps);
   const applied = applyChainOutcomes(decided, outcomes);
   ctx.log.info(
@@ -272001,11 +272065,11 @@ async function propose(provider, { findingId, request }) {
 
 // src/pipeline/publish.ts
 import { access as access3 } from "node:fs/promises";
-import { join as join16 } from "node:path";
+import { join as join18 } from "node:path";
 
 // src/verification/checks.ts
-import { readFile as readFile9 } from "node:fs/promises";
-import { join as join11 } from "node:path";
+import { readFile as readFile10 } from "node:fs/promises";
+import { join as join13 } from "node:path";
 function result2(checkId, remediationId2, status, reasonCode, summary3, startedAt, mandatory = true) {
   return {
     checkId,
@@ -272092,23 +272156,11 @@ function checkScope(remediation, allowedHosts, startedAt = Date.now()) {
 }
 async function hashResults(dir, paths) {
   const out = {};
-  for (const p of paths) out[p] = sha256Hex(await readFile9(join11(dir, p)));
+  for (const p of paths) out[p] = sha256Hex(await readFile10(join13(dir, p)));
   return out;
 }
 async function lockProblems(runner, projectDir) {
-  const res = await runner.run({
-    command: "npm",
-    args: [
-      "ls",
-      "--package-lock-only",
-      "--all",
-      "--json",
-      "--ignore-scripts",
-      "--no-audit",
-      "--no-fund",
-      "--no-update-notifier"
-    ],
-    cwd: projectDir,
+  const res = await runNpm(runner, projectDir, ["ls", "--package-lock-only", "--all", "--json"], {
     timeoutMs: 12e4,
     maxOutputBytes: 64 * 1024 * 1024
   });
@@ -272132,7 +272184,7 @@ function httpsHost(resolved) {
 }
 
 // src/verification/static.ts
-import { join as join12 } from "node:path";
+import { join as join14 } from "node:path";
 function tuples(findings) {
   const out = /* @__PURE__ */ new Set();
   for (const f of findings) {
@@ -272166,7 +272218,7 @@ async function verifyStaticRound(input) {
     for (const r of input.remediations) {
       const dir = r.plan.projectDir;
       if (baseProblems.has(dir)) continue;
-      const p = await lockProblems(runner, join12(head.dir, dir));
+      const p = await lockProblems(runner, join14(head.dir, dir));
       baseProblems.set(dir, p.ok ? p.problems : /* @__PURE__ */ new Set(["__unavailable__"]));
     }
     const headTuples = tuples(baselineScan.findings);
@@ -272208,7 +272260,7 @@ async function verifyStaticRound(input) {
           scratch.dir,
           parseDiffFiles(r.patch.unifiedDiff).map((f) => f.path)
         );
-        const dir = join12(scratch.dir, r.plan.projectDir);
+        const dir = join14(scratch.dir, r.plan.projectDir);
         const after = await lockProblems(runner, dir);
         const base = baseProblems.get(r.plan.projectDir) ?? /* @__PURE__ */ new Set();
         if (!after.ok) {
@@ -272331,8 +272383,8 @@ function judge(checks) {
 }
 
 // src/verification/sqli.ts
-import { readFile as readFile10 } from "node:fs/promises";
-import { join as join13 } from "node:path";
+import { readFile as readFile11 } from "node:fs/promises";
+import { join as join15 } from "node:path";
 function checkParameterization(fileName, before, after, callStart, driver) {
   const no = (reason, detail) => ({
     ok: false,
@@ -272413,7 +272465,7 @@ function checkParameterization(fileName, before, after, callStart, driver) {
 async function verifySqli(input) {
   const { scratch, remediation: r } = input;
   const { plan } = r;
-  const file = join13(scratch.dir, plan.filePath);
+  const file = join15(scratch.dir, plan.filePath);
   const checks = [];
   const add = (checkId, failure, passed, startedAt) => {
     checks.push(
@@ -272423,7 +272475,7 @@ async function verifySqli(input) {
   const notRun3 = (ids, reason) => {
     for (const id of ids) checks.push(result2(id, r.id, "Not Run", reason, "Not run.", Date.now()));
   };
-  const before = await readFile10(file, "utf8");
+  const before = await readFile11(file, "utf8");
   const baseline = await input.scan(plan.filePath);
   const t1 = Date.now();
   const applyError = r.patch.unifiedDiff === "" ? "the proposal changes nothing" : await scratch.applyPatch(r.patch.unifiedDiff);
@@ -272437,7 +272489,7 @@ async function verifySqli(input) {
   if (applyError !== null) {
     notRun3(["V2", "V3", "V4", "V6", "V7"], "PATCH_DOES_NOT_APPLY");
   } else {
-    const after = await readFile10(file, "utf8");
+    const after = await readFile11(file, "utf8");
     results = await hashResults(scratch.dir, [plan.filePath]);
     const t2 = Date.now();
     add("V2", scopeFailure(r, before, after, input.maxChangedLines), scopePassed(r), t2);
@@ -272547,8 +272599,8 @@ function stillPresent(filePath, after, callStart, before, scanned) {
 }
 
 // src/verification/dynamic.ts
-import { access, readFile as readFile11 } from "node:fs/promises";
-import { join as join14 } from "node:path";
+import { access, readFile as readFile12 } from "node:fs/promises";
+import { join as join16 } from "node:path";
 var CHECKS = ["V8", "V9", "V10"];
 var TAIL_LINES = 40;
 var exists = (path3) => access(path3).then(
@@ -272561,15 +272613,15 @@ function quoteUntrusted(text2) {
 }
 async function verifyDynamic(input) {
   const rooted = input.remediations.some((r) => projectDirOf(r.plan) === "");
-  if (!rooted || !await exists(join14(input.head.dir, "package-lock.json"))) {
+  if (!rooted || !await exists(join16(input.head.dir, "package-lock.json"))) {
     return notRun2("NON_ROOT_PROJECT");
   }
   const commands = await readCommands(input.head.dir, input.config);
   const now = input.now ?? Date.now;
   const budget = input.config.verification.timeoutMinutes * 6e4;
   const start = now();
-  const patched = await input.head.addWorktree(join14(input.scratchDir, "patched"), input.headSha);
-  const baseline = await input.head.addWorktree(join14(input.scratchDir, "baseline"), input.headSha);
+  const patched = await input.head.addWorktree(join16(input.scratchDir, "patched"), input.headSha);
+  const baseline = await input.head.addWorktree(join16(input.scratchDir, "baseline"), input.headSha);
   await applyVerified(patched, input.remediations);
   const first = await runPass(input, patched.dir, commands, start + budget / 2, "patched", {
     typecheck: true,
@@ -272621,7 +272673,7 @@ function judgeCheck(checkId, patched, baseline, durationMs) {
 async function readCommands(dir, config) {
   let scripts = {};
   try {
-    const manifest = JSON.parse(await readFile11(join14(dir, "package.json"), "utf8"));
+    const manifest = JSON.parse(await readFile12(join16(dir, "package.json"), "utf8"));
     scripts = manifest.scripts ?? {};
   } catch {
   }
@@ -272681,9 +272733,9 @@ ${res.stderr}`)) input.log(line);
     return { install: install2, build: blocked2, typecheck: blocked2, test: blocked2, ms };
   }
   const build = commands.build === void 0 ? { kind: "passed", note: "NO_BUILD_SCRIPT" } : await exec("build", "sh", ["-c", commands.build]);
-  const tsc = join14(dir, "node_modules", ".bin", "tsc");
+  const tsc = join16(dir, "node_modules", ".bin", "tsc");
   let typecheck = { kind: "absent", status: "Not Applicable", reason: "NO_TSCONFIG" };
-  if (wanted.typecheck && await exists(join14(dir, "tsconfig.json")) && await exists(tsc)) {
+  if (wanted.typecheck && await exists(join16(dir, "tsconfig.json")) && await exists(tsc)) {
     typecheck = await exec("typecheck", tsc, ["--noEmit"]);
   }
   let test = { kind: "absent", status: "Not Run", reason: "NO_TEST_SCRIPT" };
@@ -272789,11 +272841,11 @@ function applyDynamicRules(remediations, checks = unavailable) {
 
 // src/pipeline/proposals.ts
 import { access as access2 } from "node:fs/promises";
-import { join as join15 } from "node:path";
+import { join as join17 } from "node:path";
 async function loadProposals(ctx, dir, analysis) {
   const digest = expectedDigest(ctx.env, "proposals");
   if (!analysis.hasSqliCandidates || digest === "") return void 0;
-  const path3 = join15(dir, ARTIFACT_FILES.proposals);
+  const path3 = join17(dir, ARTIFACT_FILES.proposals);
   const present = await access2(path3).then(
     () => true,
     () => false
@@ -272868,24 +272920,38 @@ async function runPublish(ctx) {
   const proposals = await loadProposals(ctx, dir, analysis);
   const agentUsage = totalUsage(proposals);
   const decided = withProposals(analysis, proposals);
-  const candidates = await finalCandidates(ctx, analysis, await loadCandidates(ctx, dir, analysis));
+  const { candidates, dynamicMs } = await finalCandidates(
+    ctx,
+    analysis,
+    await loadCandidates(ctx, dir, analysis)
+  );
+  const actionsMinutesByJob = minutesByJob(ctx.env, dynamicMs);
   const run2 = readRunInfo(ctx.env);
   const client = clientFor(ctx, analysis, run2.repository);
   const publisher = analysis.effectiveConfig?.publish.identity === "github-app" ? clientFor(ctx, analysis, run2.repository, "RE_APP_TOKEN") : client;
-  const remediation = client && !publisher && candidates?.remediations.some(isVerified) ? APP_UNAVAILABLE : await publishBranch(ctx, publisher ?? client, decided, candidates, agentUsage);
+  const remediation = client && !publisher && candidates?.remediations.some(isVerified) ? APP_UNAVAILABLE : await publishBranch(
+    ctx,
+    publisher ?? client,
+    decided,
+    candidates,
+    agentUsage,
+    actionsMinutesByJob
+  );
   const publication = await publishComment(
     ctx,
     client,
     decided,
     candidates,
     remediation,
-    agentUsage
+    agentUsage,
+    actionsMinutesByJob
   );
   const record = buildRunRecord({
     analysis: decided,
     agentUsage,
     ...candidates ? { candidates } : {},
     publication,
+    actionsMinutesByJob,
     finishedAt: ctx.now().toISOString()
   });
   await writeArtifact(dir, ARTIFACT_FILES["remediation-run"], "remediation-run", record);
@@ -272896,7 +272962,7 @@ async function runPublish(ctx) {
   return { mode: "publish", status: record.errors.length > 0 ? "failed" : "completed" };
 }
 async function loadCandidates(ctx, dir, analysis) {
-  const path3 = join16(dir, ARTIFACT_FILES.candidates);
+  const path3 = join18(dir, ARTIFACT_FILES.candidates);
   if (!await exists2(path3)) {
     if (analysis.hasCandidates || analysis.hasSqliCandidates) {
       throw new EngineError(
@@ -272923,11 +272989,11 @@ async function loadCandidates(ctx, dir, analysis) {
 }
 async function finalCandidates(ctx, analysis, candidates) {
   if (analysis.mode !== "FULL" || !candidates?.remediations.some((r) => r.status === "verified")) {
-    return candidates;
+    return { candidates };
   }
   const dir = getInput(ctx.env, "dynamic-dir");
   let results;
-  if (dir && await exists2(join16(dir, ARTIFACT_FILES["dynamic-results"]))) {
+  if (dir && await exists2(join18(dir, ARTIFACT_FILES["dynamic-results"]))) {
     results = await readArtifact(
       dir,
       ARTIFACT_FILES["dynamic-results"],
@@ -272940,7 +273006,22 @@ async function finalCandidates(ctx, analysis, candidates) {
       );
     }
   }
-  return { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) };
+  return {
+    candidates: { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) },
+    ...results ? { dynamicMs: results.checks.reduce((ms, c) => ms + c.durationMs, 0) } : {}
+  };
+}
+function minutesByJob(env, dynamicMs) {
+  const reported = {
+    analyze: env["RE_ANALYZE_MS"],
+    propose: env["RE_PROPOSE_MS"],
+    "verify-static": env["RE_VERIFY_STATIC_MS"],
+    "verify-dynamic": dynamicMs,
+    publish: 1
+  };
+  return Object.fromEntries(
+    Object.entries(reported).filter(([, ms]) => Number(ms) > 0).map(([job, ms]) => [job, billableMinutes(Number(ms))])
+  );
 }
 function clientFor(ctx, analysis, repository, tokenName = "GITHUB_TOKEN") {
   if (analysis.mode === "SKIP") return void 0;
@@ -272954,7 +273035,7 @@ function clientFor(ctx, analysis, repository, tokenName = "GITHUB_TOKEN") {
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
   });
 }
-async function publishBranch(ctx, client, analysis, candidates, agentUsage) {
+async function publishBranch(ctx, client, analysis, candidates, agentUsage, actionsMinutesByJob) {
   if (!client || analysis.mode !== "FULL") return void 0;
   const verified = (candidates?.remediations ?? []).filter(isVerified);
   const n = analysis.pullRequest.number;
@@ -272964,6 +273045,7 @@ async function publishBranch(ctx, client, analysis, candidates, agentUsage) {
     ...candidates ? { candidates } : {},
     publication: { status: "comment-updated", remediation: { status: "created" } },
     agentUsage,
+    actionsMinutesByJob,
     finishedAt: analysis.run.finishedAt
   });
   try {
@@ -272983,7 +273065,7 @@ async function publishBranch(ctx, client, analysis, candidates, agentUsage) {
     throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
   }
 }
-async function publishComment(ctx, client, analysis, candidates, remediation, agentUsage) {
+async function publishComment(ctx, client, analysis, candidates, remediation, agentUsage, actionsMinutesByJob) {
   const extra = remediation ? { remediation } : {};
   if (analysis.mode === "SKIP") {
     return { status: "skipped", reason: analysis.modeReason ?? "SKIP", ...extra };
@@ -272997,6 +273079,7 @@ async function publishComment(ctx, client, analysis, candidates, remediation, ag
     ...candidates ? { candidates } : {},
     publication: { status: "comment-updated", ...extra },
     agentUsage,
+    actionsMinutesByJob,
     finishedAt: analysis.run.finishedAt
   });
   try {
@@ -273026,9 +273109,9 @@ async function publishComment(ctx, client, analysis, candidates, remediation, ag
 }
 
 // src/pipeline/verify-dynamic.ts
-import { mkdtemp as mkdtemp3 } from "node:fs/promises";
-import { tmpdir as tmpdir4 } from "node:os";
-import { join as join17 } from "node:path";
+import { mkdtemp as mkdtemp4 } from "node:fs/promises";
+import { tmpdir as tmpdir5 } from "node:os";
+import { join as join19 } from "node:path";
 async function runVerifyDynamic(ctx) {
   registerSecretsFromEnv(ctx.env);
   const dir = artifactDir(ctx);
@@ -273057,7 +273140,7 @@ async function runVerifyDynamic(ctx) {
     return { mode: "verify-dynamic", status: "noop" };
   }
   const config = configOf(analysis);
-  const scratchDir = await mkdtemp3(join17(ctx.env["RUNNER_TEMP"] ?? tmpdir4(), "re-dynamic-"));
+  const scratchDir = await mkdtemp4(join19(ctx.env["RUNNER_TEMP"] ?? tmpdir5(), "re-dynamic-"));
   const checks = await ctx.log.group(
     "Verify (dynamic)",
     () => verifyDynamic({
@@ -273084,13 +273167,13 @@ async function runVerifyDynamic(ctx) {
 }
 
 // src/pipeline/verify-static.ts
-import { tmpdir as tmpdir6 } from "node:os";
-import { join as join19 } from "node:path";
+import { tmpdir as tmpdir7 } from "node:os";
+import { join as join21 } from "node:path";
 
 // src/pipeline/sqli.ts
-import { readFile as readFile12, writeFile as writeFile4 } from "node:fs/promises";
-import { tmpdir as tmpdir5 } from "node:os";
-import { join as join18 } from "node:path";
+import { readFile as readFile13, writeFile as writeFile7 } from "node:fs/promises";
+import { tmpdir as tmpdir6 } from "node:os";
+import { join as join20 } from "node:path";
 async function verifySqliProposals(ctx, analysis, config, proposals) {
   const codes = new Map(
     proposals.proposals.flatMap((p) => p.status === "proposed" ? [[p.findingId, p]] : [])
@@ -273107,12 +273190,12 @@ async function verifySqliProposals(ctx, analysis, config, proposals) {
   const opengrep = new OpengrepAnalyzer({
     binaryPath: opengrepBin.path,
     toolVersion: opengrepBin.version,
-    rulesDir: join18(ctx.engineRoot, "rules", "javascript-typescript"),
+    rulesDir: join20(ctx.engineRoot, "rules", "javascript-typescript"),
     runner: ctx.runner
   });
   const head = new Workspace(targetDir(ctx), ctx.runner);
   const headSha = analysis.pullRequest.headSha;
-  const dir = join18(ctx.env["RUNNER_TEMP"] ?? tmpdir5(), `re-sqli-${process.pid}`);
+  const dir = join20(ctx.env["RUNNER_TEMP"] ?? tmpdir6(), `re-sqli-${process.pid}`);
   const scratch = await head.addWorktree(dir, headSha);
   const scan = async (filePath) => {
     const res = await opengrep.analyze({
@@ -273127,9 +273210,9 @@ async function verifySqliProposals(ctx, analysis, config, proposals) {
   try {
     for (const { plan, proposal } of planned) {
       const original = await head.showFile(headSha, plan.filePath);
-      const file = join18(scratch.dir, plan.filePath);
-      const current = await readFile12(file, "utf8");
-      await writeFile4(file, applyProposal(original ?? "", current, plan, proposal.code), "utf8");
+      const file = join20(scratch.dir, plan.filePath);
+      const current = await readFile13(file, "utf8");
+      await writeFile7(file, applyProposal(original ?? "", current, plan, proposal.code), "utf8");
       const unifiedDiff = await scratch.diff();
       await scratch.reset();
       const changed = parseDiffFiles(unifiedDiff);
@@ -273222,8 +273305,8 @@ async function verifyChain(ctx, analysis, initial) {
     runner: ctx.runner
   });
   const head = new Workspace(targetDir(ctx), ctx.runner);
-  const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir6();
-  const neutralDir = join19(tmp, `re-neutral-${process.pid}`);
+  const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir7();
+  const neutralDir = join21(tmp, `re-neutral-${process.pid}`);
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
     neutralDir,
@@ -273235,7 +273318,7 @@ async function verifyChain(ctx, analysis, initial) {
     const res = await verifyStaticRound({
       head,
       headSha,
-      scratchDir: join19(tmp, `re-verify-${process.pid}-${round}`),
+      scratchDir: join21(tmp, `re-verify-${process.pid}-${round}`),
       config: configOf(analysis),
       runner: ctx.runner,
       osv,
@@ -273250,7 +273333,7 @@ async function verifyChain(ctx, analysis, initial) {
     const steps = res.remediations.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
     const outcomes = await remediator.buildChain(
       head,
-      join19(tmp, `re-rebuild-${process.pid}-${round}`),
+      join21(tmp, `re-rebuild-${process.pid}-${round}`),
       headSha,
       steps
     );
@@ -273265,6 +273348,14 @@ async function verifyChain(ctx, analysis, initial) {
 
 // src/pipeline/index.ts
 async function runMode(mode, ctx) {
+  const started = performance.now();
+  try {
+    return await dispatch(mode, ctx);
+  } finally {
+    setOutput("duration-ms", String(Math.round(performance.now() - started)), ctx.env);
+  }
+}
+function dispatch(mode, ctx) {
   switch (mode) {
     case "analyze":
       return runAnalyze(ctx);
