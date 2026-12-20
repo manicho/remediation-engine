@@ -136,7 +136,7 @@ export const SQLI_CASES: readonly SqliCase[] = [
     'mysql-template',
     'async function byId(id) {\n  const [rows] = await db.query(`SELECT * FROM users WHERE id = ${id}`);\n  return rows[0];\n}',
     'db.query(`SELECT * FROM users WHERE id = ${id}`)',
-    "db.query('SELECT * FROM users WHERE id = ?', [id])",
+    "db.query('SELECT * FROM users WHERE id = ?', [String(id)])",
   ),
   my(
     'mysql-like',
@@ -154,7 +154,7 @@ export const SQLI_CASES: readonly SqliCase[] = [
     'mysql-mixed-params',
     "function filter(country, plan) {\n  return db.query(`SELECT * FROM customers WHERE country = '${country}' AND plan = ?`, [plan]);\n}",
     "db.query(`SELECT * FROM customers WHERE country = '${country}' AND plan = ?`, [plan])",
-    "db.query('SELECT * FROM customers WHERE country = ? AND plan = ?', [country, plan])",
+    "db.query('SELECT * FROM customers WHERE country = ? AND plan = ?', [String(country), plan])",
   ),
   my(
     'mysql-insert-update',
@@ -167,14 +167,14 @@ export const SQLI_CASES: readonly SqliCase[] = [
       'mysql-typescript-method',
       "export class Repo {\n  async find(code: string) {\n    const [rows] = await db.query(`SELECT * FROM coupons WHERE code = '${code}'`);\n    return rows;\n  }\n}",
       "db.query(`SELECT * FROM coupons WHERE code = '${code}'`)",
-      "db.query('SELECT * FROM coupons WHERE code = ?', [code])",
+      "db.query('SELECT * FROM coupons WHERE code = ?', [String(code)])",
     ),
   ),
   my(
     'mysql-route-handler',
     'function register(app) {\n  app.get(\'/posts/:slug\', async (req, res) => {\n    const [rows] = await db.query("SELECT * FROM posts WHERE slug = \'" + req.params.slug + "\'");\n    res.json(rows);\n  });\n}',
     'db.query("SELECT * FROM posts WHERE slug = \'" + req.params.slug + "\'")',
-    "db.query('SELECT * FROM posts WHERE slug = ?', [req.params.slug])",
+    "db.query('SELECT * FROM posts WHERE slug = ?', [String(req.params.slug)])",
   ),
   declined(
     'declined-column-name',

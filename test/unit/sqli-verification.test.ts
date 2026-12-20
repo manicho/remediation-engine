@@ -21,7 +21,7 @@ describe('V4 parameterization equivalence', () => {
       'R2 concat',
       'mysql2',
       '"SELECT * FROM t WHERE a = \'" + a + "\'"',
-      "'SELECT * FROM t WHERE a = ?', [a]",
+      "'SELECT * FROM t WHERE a = ?', [String(a)]",
     ],
     [
       'R3',
@@ -39,7 +39,7 @@ describe('V4 parameterization equivalence', () => {
       'existing mysql2',
       'mysql2',
       '`SELECT * FROM t WHERE b = ? AND a = ${a}`, [b]',
-      "'SELECT * FROM t WHERE b = ? AND a = ?', [b, a]",
+      "'SELECT * FROM t WHERE b = ? AND a = ?', [b, String(a)]",
     ],
     [
       'callback kept',
@@ -104,6 +104,20 @@ describe('V4 parameterization equivalence', () => {
       q,
       "'SELECT * FROM t WHERE a = ? AND b = ?', [a, b]",
       'PLACEHOLDER_MISMATCH',
+    ],
+    [
+      'mysql2 query value left raw',
+      'mysql2',
+      "`SELECT * FROM t WHERE a = '${a}'`",
+      "'SELECT * FROM t WHERE a = ?', [a]",
+      'PARAMETER_MISMATCH',
+    ],
+    [
+      'mysql2 query value coerced to something else',
+      'mysql2',
+      "`SELECT * FROM t WHERE a = '${a}'`",
+      "'SELECT * FROM t WHERE a = ?', [Number(a)]",
+      'PARAMETER_MISMATCH',
     ],
     ['pg style for mysql2', 'mysql2', q, `'${good}', [a, b]`, 'PLACEHOLDER_MISMATCH'],
     ['no parameters', 'pg', q, `'${good}'`, 'PARAMETER_MISMATCH'],

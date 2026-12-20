@@ -265031,7 +265031,7 @@ var init_sdk = __esm({
 import { fileURLToPath } from "node:url";
 
 // src/domain/agent.ts
-var PROMPT_TEMPLATE_VERSION = "sqli-parameterize@1";
+var PROMPT_TEMPLATE_VERSION = "sqli-parameterize@2";
 
 // src/domain/findings.ts
 import { createHash } from "node:crypto";
@@ -266340,7 +266340,7 @@ var common_v1_schema_default = {
               ]
             },
             promptTemplateVersion: {
-              const: "sqli-parameterize@1"
+              const: "sqli-parameterize@2"
             },
             driver: {
               enum: ["pg", "mysql2"]
@@ -267117,6 +267117,12 @@ function arrayElements(e) {
   return import_typescript.default.isArrayLiteralExpression(e) ? e.elements : void 0;
 }
 var isFunctionExpression = (e) => import_typescript.default.isArrowFunction(e) || import_typescript.default.isFunctionExpression(e);
+function isStringOf(e, value) {
+  const wrapped = (n) => import_typescript.default.isCallExpression(n) && import_typescript.default.isIdentifier(n.expression) && n.expression.text === "String" && n.arguments.length === 1 ? n.arguments[0] : void 0;
+  if (wrapped(value)) return printed(e) === printed(value);
+  const inner = wrapped(e);
+  return inner !== void 0 && printed(inner) === printed(value);
+}
 function affixedTemplate(e) {
   if (!import_typescript.default.isTemplateExpression(e) || e.templateSpans.length !== 1) return void 0;
   const span = e.templateSpans[0];
@@ -269899,15 +269905,21 @@ var package_default = {
     "check:commits": "node scripts/check-commits.mjs",
     "check:dist": "node scripts/check-dist.mjs",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:rules": "node scripts/test-rules.mjs"
+    "test:rules": "node scripts/test-rules.mjs",
+    "test:db": "vitest run --config vitest.db.config.ts"
   },
   devDependencies: {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "@types/sqlstring": "^2.3.2",
     esbuild: "^0.28.2",
     eslint: "^10.17.0",
     "eslint-plugin-boundaries": "^7.4.5",
+    mysql2: "^3.27.0",
+    pg: "^8.23.1",
     prettier: "^3.10.3",
+    sqlstring: "^2.3.3",
     "typescript-eslint": "^8.76.0",
     vitest: "^5.1.2"
   },
@@ -270638,7 +270650,8 @@ Rules for the rewritten call:
 2. Placeholder style: for pg use $1, $2, ... (continue after the placeholders that already exist); for mysql2 use ?.
 3. The second argument is an array literal written inside the call, holding the interpolated expressions exactly as written, in placeholder order. Keep any parameters that already existed.
 4. When quotes wrapped a value ('\${x}'), drop the quotes. When a LIKE pattern had literal text around the value (LIKE '%\${x}%'), the placeholder replaces the whole quoted pattern and the parameter is the template literal \`%\${x}%\`.
-5. Keep the receiver, the method and every other argument (callbacks, options) unchanged.
+5. For mysql2 .query() only (not .execute(), not pg): write every value you move out of the SQL text as String(value), for example [String(req.params.id)], so that an object can never be expanded into SQL. LIKE template literals and parameters that already existed stay as they are.
+6. Keep the receiver, the method and every other argument (callbacks, options) unchanged.
 
 Do not change anything else: every other line of the function stays exactly as it is. Do not introduce new variables (write the array inside the call), do not add imports, do not change the function signature, do not add comments.
 
@@ -271272,6 +271285,7 @@ function checkParameterization(fileName, before, after, callStart, driver) {
       "The new query is not the original with placeholders in place of the values."
     );
   }
+  const coerce = driver === "mysql2" && methodOf(original) === "query";
   const elements = newParams ? arrayElements(newParams) : void 0;
   if (!elements || elements.length !== rules.value.params.length) {
     return no(
@@ -271288,7 +271302,7 @@ function checkParameterization(fileName, before, after, callStart, driver) {
     } else {
       const value = shape.expressions[expected.index];
       if (expected.prefix === "" && expected.suffix === "") {
-        matches = printed(element) === printed(value);
+        matches = coerce ? isStringOf(element, value) : printed(element) === printed(value);
       } else {
         const t = affixedTemplate(element);
         matches = t !== void 0 && t.prefix === expected.prefix && t.suffix === expected.suffix && printed(t.expression) === printed(value);
@@ -272037,7 +272051,7 @@ async function verifySqliProposals(ctx, analysis, config, proposals) {
             status: "candidate",
             agent: {
               model: proposal.model ?? config.agent.model,
-              promptTemplateVersion: "sqli-parameterize@1",
+              promptTemplateVersion: PROMPT_TEMPLATE_VERSION,
               contextSha256: proposal.contextSha256 ?? "",
               usage: proposal.usage ?? { inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 },
               rationale: proposal.rationale

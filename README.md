@@ -74,6 +74,8 @@ A fix needs an Anthropic API key (see [Usage](#usage)). Without one the finding 
   a detected secret is never sent.
 - A proposal is accepted only if nothing but the query call changes and the new call is
   equivalent to the old one: same SQL with placeholders, same values in order.
+- In `query()` of `mysql2` each value is passed as `String(value)`, because versions below 3.17
+  expand an object into SQL. An unquoted boolean or `null` therefore changes meaning.
 - The engine does not run the fixed query against a database. Review the pull request.
 
 ## How it works

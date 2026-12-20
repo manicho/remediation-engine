@@ -9,6 +9,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Fixes of `query()` in `mysql2` pass values as text, so that an object in a request body cannot
+  be expanded into SQL by versions below 3.17.
 - The analysis and the verified patches are pinned by SHA-256 job outputs, and the workflow no
   longer restores a tool cache, so that code of a pull request cannot alter what gets published.
 

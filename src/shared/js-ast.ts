@@ -158,6 +158,20 @@ export function arrayElements(e: ts.Expression): readonly ts.Expression[] | unde
 export const isFunctionExpression = (e: ts.Expression): boolean =>
   ts.isArrowFunction(e) || ts.isFunctionExpression(e);
 
+/** Whether `e` is `String(value)`, or `value` itself when that is already such a call. */
+export function isStringOf(e: ts.Expression, value: ts.Expression): boolean {
+  const wrapped = (n: ts.Expression): ts.Expression | undefined =>
+    ts.isCallExpression(n) &&
+    ts.isIdentifier(n.expression) &&
+    n.expression.text === 'String' &&
+    n.arguments.length === 1
+      ? n.arguments[0]
+      : undefined;
+  if (wrapped(value)) return printed(e) === printed(value);
+  const inner = wrapped(e);
+  return inner !== undefined && printed(inner) === printed(value);
+}
+
 /** `` `prefix${expression}suffix` `` as its three pieces. */
 export function affixedTemplate(
   e: ts.Expression,

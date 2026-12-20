@@ -1,3 +1,4 @@
+import { PROMPT_TEMPLATE_VERSION } from '../domain/index.ts';
 import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -92,7 +93,7 @@ export async function verifySqliProposals(
             status: 'candidate',
             agent: {
               model: proposal.model ?? config.agent.model,
-              promptTemplateVersion: 'sqli-parameterize@1',
+              promptTemplateVersion: PROMPT_TEMPLATE_VERSION,
               contextSha256: proposal.contextSha256 ?? '',
               usage: proposal.usage ?? { inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 },
               rationale: proposal.rationale,

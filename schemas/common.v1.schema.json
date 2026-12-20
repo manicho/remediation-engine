@@ -917,7 +917,7 @@
               ]
             },
             "promptTemplateVersion": {
-              "const": "sqli-parameterize@1"
+              "const": "sqli-parameterize@2"
             },
             "driver": {
               "enum": ["pg", "mysql2"]
