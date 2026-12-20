@@ -52,6 +52,8 @@ const CODE_TEXT: Record<string, string> = {
   PUBLISH_SKIPPED_FOREIGN_COMMITS: 'the remediation branch has commits the engine did not make',
   PUBLISH_BLOCKED_BY_RULES:
     'repository rules or settings block the remediation branch or pull request',
+  PUBLISH_APP_UNAVAILABLE:
+    '`publish.identity` is `github-app`, but no token of the GitHub App could be created',
 };
 
 /** Inline code that cannot break out of its span nor trigger @mentions or links. */

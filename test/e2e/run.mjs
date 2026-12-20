@@ -243,6 +243,7 @@ function collect(run, { prNumber, headBranch, headSha }) {
     out.remediationPr = {
       number: rem.number,
       state: rem.state,
+      user: { login: rem.user.login, type: rem.user.type },
       base: rem.base.ref,
       body: rem.body,
       files: api(`repos/${REPO}/pulls/${rem.number}/files?per_page=100`).map((f) => f.filename),
@@ -348,6 +349,26 @@ function outcomeFailures(run, expected) {
   return Object.entries(expected)
     .filter(([k, v]) => outcome[k] !== v)
     .map(([k, v]) => `FAILED: outcome.${k} is ${outcome[k]}, expected ${v}`);
+}
+
+/** The repository's own checks run on the pull request of the App without anybody's approval. */
+async function appFlow(base0, ctx) {
+  if (!ctx.remediationTip) return ['FAILED: there is no second pull request'];
+  const deadline = Date.now() + 10 * 60_000;
+  let ci;
+  while (Date.now() < deadline && ci?.status !== 'completed') {
+    await sleep(10_000);
+    ci = api(
+      `repos/${REPO}/actions/runs?head_sha=${ctx.remediationTip}&event=pull_request&per_page=20`,
+    ).workflow_runs.find((r) => r.name === 'CI');
+  }
+  if (ci?.conclusion !== 'success') {
+    return [
+      `FAILED: the CI of the second pull request is ${ci?.conclusion ?? ci?.status ?? 'missing'}`,
+    ];
+  }
+  log(`S18: CI of the second pull request: ${ci.html_url}`);
+  return closeFlow(base0, ctx);
 }
 
 /** A person merges the second pull request: its outcome, with the models, must be recorded. */
@@ -539,6 +560,9 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
 
   if (def.flow === 'idempotency') {
     failures.push(...(await idempotencyFlow(run, base0, ctx, identity)));
+  }
+  if (def.flow === 'app') {
+    failures.push(...(await appFlow(base0, ctx)));
   }
   if (def.flow === 'merge') {
     failures.push(...(await mergeFlow(base0, ctx)));

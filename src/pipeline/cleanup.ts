@@ -4,7 +4,7 @@ import type { RemediationOutcome } from '../domain/index.ts';
 import {
   GitHubClient,
   appendStepSummary,
-  readMerged,
+  readClosing,
   readPullRequestEvent,
   readRunInfo,
 } from '../github/index.ts';
@@ -71,7 +71,13 @@ export async function runCleanup(ctx: PipelineContext): Promise<RunOutcome> {
 
   try {
     if (isRemediation && original !== undefined) {
-      const outcome = readMerged(ctx.env) ? 'merged' : 'closed';
+      const { merged, closedByAuthor } = readClosing(ctx.env);
+      if (!merged && closedByAuthor) {
+        // The run in which the engine closed it already recorded why.
+        ctx.log.info('Cleanup: the engine closed this pull request itself.');
+        return done;
+      }
+      const outcome = merged ? 'merged' : 'closed';
       await record({
         originalPullRequest: original,
         remediationPullRequest: pr.number,

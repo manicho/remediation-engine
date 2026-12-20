@@ -718,7 +718,8 @@
           "enum": [
             "PUBLISH_SKIPPED_STALE_HEAD",
             "PUBLISH_SKIPPED_FOREIGN_COMMITS",
-            "PUBLISH_BLOCKED_BY_RULES"
+            "PUBLISH_BLOCKED_BY_RULES",
+            "PUBLISH_APP_UNAVAILABLE"
           ]
         },
         "detail": {

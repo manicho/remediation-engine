@@ -37,6 +37,13 @@ import { expectedDigest } from './inputs.ts';
 import { loadProposals, totalUsage, withProposals } from './proposals.ts';
 import { ENGINE_VERSION } from './version.ts';
 
+/** Fails closed: the fixes are never published under an identity the configuration did not ask for. */
+const APP_UNAVAILABLE: RemediationPublication = {
+  status: 'blocked',
+  code: 'PUBLISH_APP_UNAVAILABLE',
+  detail: 'Check the app-id and app-private-key secrets and that the App is installed here.',
+};
+
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
     () => true,
@@ -64,7 +71,16 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
   const run = readRunInfo(ctx.env);
 
   const client = clientFor(ctx, analysis, run.repository);
-  const remediation = await publishBranch(ctx, client, decided, candidates, agentUsage);
+  // App mode (ADR-025): the App opens the pull request with the fixes, so that its checks run
+  // without approval. The comment never depends on the App, and can thus report its failures.
+  const publisher =
+    analysis.effectiveConfig?.publish.identity === 'github-app'
+      ? clientFor(ctx, analysis, run.repository, 'RE_APP_TOKEN')
+      : client;
+  const remediation =
+    client && !publisher && candidates?.remediations.some(isVerified)
+      ? APP_UNAVAILABLE
+      : await publishBranch(ctx, publisher ?? client, decided, candidates, agentUsage);
   const publication = await publishComment(
     ctx,
     client,
@@ -160,11 +176,12 @@ function clientFor(
   ctx: PipelineContext,
   analysis: AnalysisArtifact,
   repository: string,
+  tokenName: 'GITHUB_TOKEN' | 'RE_APP_TOKEN' = 'GITHUB_TOKEN',
 ): GitHubClient | undefined {
   if (analysis.mode === 'SKIP') return undefined;
   // Forks run with a read-only token: the job summary is their only channel (D2).
   if (analysis.pullRequest.origin === 'fork') return undefined;
-  const token = ctx.env['GITHUB_TOKEN'];
+  const token = ctx.env[tokenName];
   if (!token) return undefined;
   return new GitHubClient({
     token,

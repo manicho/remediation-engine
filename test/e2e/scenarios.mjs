@@ -68,6 +68,8 @@ function overTheLimit() {
   };
 }
 
+const APP_CONFIG = 'version: 1\npublish:\n  identity: github-app\n';
+
 const FIXABLE = ['src/orders.js', 'src/products.js', 'src/users.js'];
 
 /** Decision code (or action) of the SQL injection finding in `file`. */
@@ -465,6 +467,39 @@ export function buildScenarios(login) {
           ...must(c.comment?.includes('ABSTAIN_AGENT_UNAVAILABLE'), 'the comment says why'),
           ...must(!secondPr(c), 'no second pull request is opened'),
           ...must(c.record?.cost.estimatedAgentCostUsd === 0, 'nothing was spent'),
+        ],
+      },
+      S18: {
+        title: 'GitHub App: the checks of the fixes run without approval',
+        baseFiles: { '.github/remediation-engine.yml': APP_CONFIG },
+        files: () => npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01'),
+        flow: 'app',
+        check: (c) => [
+          ...must(
+            c.record?.publication.remediation?.status === 'created' && secondPr(c),
+            `the App opens the second pull request (got: ${c.record?.publication.remediation?.code})`,
+          ),
+          ...must(
+            c.remediationPr?.user.type === 'Bot' &&
+              c.remediationPr.user.login !== 'github-actions[bot]',
+            `its author is the App (got: ${c.remediationPr?.user.login})`,
+          ),
+        ],
+      },
+      S19: {
+        title: 'GitHub App without credentials: nothing is published under another identity',
+        baseFiles: { '.github/remediation-engine.yml': APP_CONFIG },
+        files: () => npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01'),
+        check: (c) => [
+          ...must(
+            c.record?.publication.remediation?.code === 'PUBLISH_APP_UNAVAILABLE',
+            'PUBLISH_APP_UNAVAILABLE',
+          ),
+          ...must(c.comment?.includes('PUBLISH_APP_UNAVAILABLE'), 'the comment says why'),
+          ...must(
+            c.record?.remediations.some((r) => r.status === 'verified') && !secondPr(c),
+            'the fix is verified but not published',
+          ),
         ],
       },
       S8: {

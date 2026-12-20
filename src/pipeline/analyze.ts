@@ -208,6 +208,7 @@ export async function runAnalyze(ctx: PipelineContext): Promise<RunOutcome> {
   const analysisPath = await writeArtifact(outDir, ARTIFACT_FILES.analysis, 'analysis', analysis);
   setOutput('analysis-sha256', await fileSha256(analysisPath), ctx.env);
   setOutput('mode', analysis.mode, ctx.env);
+  setOutput('identity', config.publish.identity, ctx.env);
   setOutput('has-candidates', String(candidates.length > 0), ctx.env);
   setOutput('has-sqli-candidates', String(sqliContexts.length > 0), ctx.env);
   setOutput('artifact-dir', outDir, ctx.env);

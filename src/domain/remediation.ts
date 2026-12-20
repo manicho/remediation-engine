@@ -47,6 +47,7 @@ export const PUBLISH_CODES = [
   'PUBLISH_SKIPPED_STALE_HEAD',
   'PUBLISH_SKIPPED_FOREIGN_COMMITS',
   'PUBLISH_BLOCKED_BY_RULES',
+  'PUBLISH_APP_UNAVAILABLE',
 ] as const;
 export type PublishCode = (typeof PUBLISH_CODES)[number];
 
