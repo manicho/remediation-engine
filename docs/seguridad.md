@@ -20,7 +20,7 @@ El análisis completo está en el [threat model](MVP-IMPLEMENTATION.md#18-seguri
 
 | Destino | Datos |
 | --- | --- |
-| Anthropic | La función con la inyección y los imports de su archivo. Nada si contienen un secreto. |
+| Anthropic | La función con la inyección y los imports de su archivo. Nada si se detecta un secreto en ellos ([límites de la detección](limitaciones.md)). |
 | OSV.dev | Nombres y versiones de paquetes. |
 | Registro npm | Nombres de paquetes. |
 

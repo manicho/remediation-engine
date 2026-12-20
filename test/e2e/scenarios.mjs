@@ -1,22 +1,21 @@
 // End-to-end scenarios (docs §4.2). Each scenario describes the pull request to open in the
 // acceptance repository and what must hold afterwards. Secrets are generated at run time.
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** gitleaks generic rules ignore low-entropy values, so retry until the token is detectable. */
-function highEntropyToken() {
+/**
+ * A fake secret gitleaks always reports. Its generic rule skips low entropy and any value that
+ * contains a common word, which about 1.5 % of random strings do: letters alternate with digits.
+ */
+export function detectableToken() {
+  const pick = (set) => set[randomInt(set.length)];
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
   for (;;) {
-    const t = randomBytes(24).toString('base64url');
-    const counts = {};
-    for (const ch of t) counts[ch] = (counts[ch] ?? 0) + 1;
-    const h = -Object.values(counts).reduce(
-      (a, n) => a + (n / t.length) * Math.log2(n / t.length),
-      0,
-    );
-    if (h >= 4.5) return t;
+    const t = Array.from({ length: 16 }, () => pick(letters) + pick('0123456789')).join('');
+    if (new Set(t).size >= 20) return t;
   }
 }
 
@@ -158,7 +157,7 @@ const nodeScript = (code) => `node -e "${code}"`;
 const secondPr = (c) => c.remediationPr;
 
 export function buildScenarios(login) {
-  const token = highEntropyToken();
+  const token = detectableToken();
   return {
     token,
     scenarios: {
