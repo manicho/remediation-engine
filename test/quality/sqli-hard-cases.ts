@@ -104,9 +104,9 @@ export const SQLI_HARD_CASES: readonly SqliCase[] = [
   make(
     'hard-mixed-concat',
     'mysql2',
-    'function page(kind, since, done) {\n  db.query(\n    "SELECT * FROM events " +\n      "WHERE kind = \'" + kind + "\' " +\n      "AND day = \'" + since + "\' " +\n      "ORDER BY day",\n    done,\n  );\n}',
-    'db.query(\n    "SELECT * FROM events " +\n      "WHERE kind = \'" + kind + "\' " +\n      "AND day = \'" + since + "\' " +\n      "ORDER BY day",\n    done,\n  )',
-    "db.query('SELECT * FROM events WHERE kind = ? AND day = ? ORDER BY day', [String(kind), String(since)], done)",
+    'function page(kind, since, done) {\n  db.query(\n    "SELECT * FROM events " +\n      "WHERE kind = \'" + kind + "\' " +\n      `AND day = \'${since}\' ` +\n      "ORDER BY day",\n    (err, r) => done(err, r),\n  );\n}',
+    'db.query(\n    "SELECT * FROM events " +\n      "WHERE kind = \'" + kind + "\' " +\n      `AND day = \'${since}\' ` +\n      "ORDER BY day",\n    (err, r) => done(err, r),\n  )',
+    "db.query('SELECT * FROM events WHERE kind = ? AND day = ? ORDER BY day', [String(kind), String(since)], (err, r) => done(err, r))",
   ),
   make(
     'hard-declined-keyword',
