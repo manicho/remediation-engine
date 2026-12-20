@@ -4,6 +4,8 @@
  * money, so it never runs in CI: the acceptance repository starts it by hand.
  *
  *   ANTHROPIC_API_KEY=… MODELS=claude-opus-5-5,claude-haiku-5-5 node test/live/eval-sqli.ts OUT_DIR
+ *
+ * `CASE_SET=hard` runs the harder cases; `REPEATS` asks each one several times.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -26,11 +28,14 @@ import { verifySqli } from '../../src/verification/index.ts';
 import { findingAt } from '../helpers/sqli.ts';
 import { SQLI_CASES, sourceOf } from '../quality/sqli-cases.ts';
 import type { SqliCase } from '../quality/sqli-cases.ts';
+import { SQLI_HARD_CASES } from '../quality/sqli-hard-cases.ts';
 
 const ENGINE = join(import.meta.dirname, '../..');
 const OUT = process.argv[2] ?? join(tmpdir(), 're-eval');
 const MODELS = (process.env['MODELS'] ?? 'claude-opus-5-5').split(',').map((m) => m.trim());
 const MAX_USD = Number(process.env['MAX_USD'] ?? '2');
+const CASES = process.env['CASE_SET'] === 'hard' ? SQLI_HARD_CASES : SQLI_CASES;
+const REPEATS = Number(process.env['REPEATS'] ?? '1');
 const apiKey = process.env['ANTHROPIC_API_KEY'];
 if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set.');
 
@@ -114,7 +119,7 @@ async function verify(c: SqliCase, answer: string): Promise<SqliRemediation> {
   });
 }
 
-async function runCase(model: string, c: SqliCase): Promise<CaseResult> {
+async function runCase(model: string, c: SqliCase, run: number): Promise<CaseResult> {
   const source = sourceOf(c);
   const assessed = assessSqli(findingAt(c, source), source, 30);
   if (!('context' in assessed)) throw new Error(`${c.id}: ${assessed.facts.code}`);
@@ -123,7 +128,7 @@ async function runCase(model: string, c: SqliCase): Promise<CaseResult> {
     const res = await fetch(url, init);
     // Response bodies only: request headers carry the key and are never written.
     writeFileSync(
-      join(OUT, 'responses', `${model}--${c.id}--${++response}.json`),
+      join(OUT, 'responses', `${model}--${c.id}--${run}-${++response}.json`),
       await res.clone().text(),
     );
     return res;
@@ -175,16 +180,18 @@ let spent = 0;
 for (const model of MODELS) {
   const results: CaseResult[] = [];
   report.push({ model, results });
-  for (const c of SQLI_CASES) {
+  for (const [run, c] of Array.from({ length: REPEATS }, (_, i) => i + 1).flatMap((i) =>
+    CASES.map((c) => [i, c] as const),
+  )) {
     if (spent >= MAX_USD) break;
-    const r = await runCase(model, c);
+    const r = await runCase(model, c, run);
     results.push(r);
     spent += r.costUsd;
     console.log(`${model} ${c.id}: ${r.outcome} ${r.detail} ($${r.costUsd.toFixed(4)})`);
   }
 }
 
-const proposable = SQLI_CASES.filter((c) => c.expected === 'proposed').length;
+const proposable = CASES.filter((c) => c.expected === 'proposed').length * REPEATS;
 const rows = report.map(({ model, results }) => {
   const count = (p: (r: CaseResult) => boolean) => results.filter(p).length;
   const cost = results.reduce((s, r) => s + r.costUsd, 0);
@@ -194,7 +201,7 @@ const rows = report.map(({ model, results }) => {
     model,
     cases: results.length,
     verifiedOfProposable: `${good}/${proposable}`,
-    declinedAsExpected: `${count((r) => r.expected === 'declined' && r.outcome === 'declined')}/${SQLI_CASES.length - proposable}`,
+    declinedAsExpected: `${count((r) => r.expected === 'declined' && r.outcome === 'declined')}/${CASES.length * REPEATS - proposable}`,
     verifiedButShouldDecline: count((r) => r.expected === 'declined' && r.outcome === 'verified'),
     discarded: count((r) => r.outcome === 'discarded'),
     errors: count((r) => ['refused', 'invalid-output', 'unavailable'].includes(r.outcome)),
@@ -210,7 +217,7 @@ const rows = report.map(({ model, results }) => {
   };
 });
 const table = [
-  `Effort: ${config.agent.effort} · total spent: $${spent.toFixed(4)}`,
+  `Cases: ${CASES.length} × ${REPEATS} · effort: ${config.agent.effort} · total spent: $${spent.toFixed(4)}`,
   '',
   '| Model | Cases | Verified | Declined as expected | Verified, should decline | Discarded | Errors | Tokens in/out | Cost | Cost per verified | Median s |',
   '|---|---|---|---|---|---|---|---|---|---|---|',
