@@ -58,3 +58,45 @@ Este documento enlaza cada requisito con las pruebas que lo cubren. Los escenari
 | RNF-13 Transparencia | Códigos en el informe; S2b, S4, S16 |
 | RNF-14 Cadena de suministro | CI: OSV, gitleaks, licencias y `check:dist`; el motor analiza sus propios PRs |
 | RNF-15 Documentación | `check:readme`; S20 |
+
+## Resultados
+
+Los 23 escenarios terminaron bien en una misma ejecución del driver, el 2026-12-20, con el motor en `fef462b`. Los cambios posteriores hasta la versión son solo de documentación.
+
+| Escenario | Qué comprueba | Ejecución |
+| --- | --- | --- |
+| S1 | PR without new findings | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628214033) |
+| S2 | PR adding two vulnerable dependencies (patch fixes) | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628226709) |
+| S2b | Major jump and out-of-range transitive abstain | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628241927) |
+| S2c | Transitive vulnerability fixed inside the declared range | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628326273) |
+| S3 | SQL injection fixed by the agent and verified | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628513840) |
+| S4 | SQL injection without an API key | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628551215) |
+| S5 | PR introducing XSS and a secret | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628600748) |
+| S6 | PR from a fork | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628730148) |
+| S7 | Dependency bot: detection only | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628773382) |
+| S8 | Push during the run: no publication on a stale SHA | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628966097) |
+| S9 | Combined fixes cause a test regression | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628863269) |
+| S10 | Invalid configuration on the base branch | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628906747) |
+| S11 | PR labelled remediation-engine:skip | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628959463) |
+| S12 | Closing the pull request cleans up the second one | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50629024001) |
+| S13 | Build, typecheck and tests pass without access to any token | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50629062906) |
+| S14 | Minor upgrade published because build and tests pass | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50629107150) |
+| S15 | Tests already failing: patch kept, minor dropped | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50629199379) |
+| S16 | Limit of fixes, a declined query and a merged fix | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50629323055) |
+| S17 | The provider rejects the API key | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50629368764) |
+| S18 | GitHub App: the checks of the fixes run without approval | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628202381) |
+| S19 | GitHub App without credentials: nothing is published under another identity | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50629403073) |
+| S20 | Quickstart of the README, from scratch | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50629462806) |
+| S21 | Closing the pull request during the run: nothing is published | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50629543554) |
+
+En S18, la App abrió el PR de arreglo y [su CI](https://github.com/manicho/remediation-engine-e2e/actions/runs/50628329955) se ejecutó sin aprobación manual.
+
+- **Duración**: 131 segundos de reloj como máximo por escenario.
+- **Coste de API**: 0,07 USD en total, según la estimación del motor.
+
+### Sin probar de extremo a extremo
+
+- Un PR auténtico de Dependabot: S7 simula su autor.
+- Los PR en borrador, los tiempos límite, los fallos de instalación y la elección de la versión de Node.
+- Un ataque real de sustitución de artefactos.
+- Un cierre del PR original mientras `publish` escribe (ADR-029).
