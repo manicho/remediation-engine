@@ -3,6 +3,7 @@
  * are only parsed, never executed, type-checked or resolved.
  */
 import ts from 'typescript';
+import { derivesFrom, isFixedQuery } from './value-origin.ts';
 
 export type SourceFile = ts.SourceFile;
 export type CallExpression = ts.CallExpression;
@@ -65,6 +66,31 @@ export function findCalls(sf: ts.SourceFile, methods: readonly string[]): ts.Cal
 export function callAt(sf: ts.SourceFile, start: number): ts.CallExpression | undefined {
   // `a.query(x).then(y)` has several calls starting at one offset: only query methods count.
   return findCalls(sf, ['query', 'execute']).find((c) => c.getStart(sf) === start);
+}
+
+/** The query call an analyzer flagged: on its line, preferably at its column (1-based). */
+export function locateCall(
+  sf: ts.SourceFile,
+  line: number,
+  column: number | undefined,
+): ts.CallExpression | undefined {
+  const onLine = findCalls(sf, ['query', 'execute']).filter(
+    (c) => lineOf(sf, c.getStart(sf)) === line,
+  );
+  const exact = onLine.find(
+    (c) => sf.getLineAndCharacterOfPosition(c.getStart(sf)).character + 1 === column,
+  );
+  return exact ?? (onLine.length === 1 ? onLine[0] : undefined);
+}
+
+/**
+ * Whether the text of a query is entirely under the control of the file (ADR-023): it interpolates
+ * only fixed text, numbers and names quoted by the driver, so no input can change its meaning.
+ */
+export function hasFixedText(call: ts.CallExpression, nameQuote: '"' | '`'): boolean {
+  const [query] = call.arguments;
+  const shape = query ? queryShape(query) : undefined;
+  return shape?.kind === 'text' && isFixedQuery(call, shape.parts, shape.expressions, nameQuote);
 }
 
 /** Lines of the nearest enclosing function, or of the top-level statement outside any function. */
@@ -172,30 +198,25 @@ export function isStringOf(e: ts.Expression, value: ts.Expression): boolean {
   return inner !== undefined && printed(inner) === printed(value);
 }
 
-const ESCAPERS = new Set([
-  'escape',
-  'escapeId',
-  'escapeString',
-  'escapeLiteral',
-  'escapeIdentifier',
-]);
+const ESCAPER = /^(?:sql|pg|mysql|db)?_?(?:escape|quote|sanitiz)/i;
+
+/** A call that turns its value into SQL text: `db.escape(x)`, `format('%L', x)`, quote doubling. */
+function isEscaper(n: ts.Node): boolean {
+  if (!ts.isCallExpression(n)) return false;
+  const callee = ts.isPropertyAccessExpression(n.expression) ? n.expression.name : n.expression;
+  const name = ts.isIdentifier(callee) ? callee.text : '';
+  if (ESCAPER.test(name)) return true;
+  const [first] = n.arguments;
+  const text = first ? first.getText() : '';
+  if (name === 'format') return /%[LIs]/.test(text);
+  return ['replace', 'replaceAll', 'split'].includes(name) && /['"]/.test(text);
+}
 
 /**
- * Whether `e` already turns its value into SQL text (`db.escape(x)`, `format('%L', x)`, quote
- * doubling). Binding such a value would escape it twice and change what the query matches.
+ * Whether the value of `e` is, or may be, already escaped for SQL text, here or where its variables
+ * got their value. Binding such a value would escape it twice and change what the query matches.
  */
-export function escapesForSql(e: ts.Node): boolean {
-  if (ts.isCallExpression(e)) {
-    const callee = ts.isPropertyAccessExpression(e.expression) ? e.expression.name : e.expression;
-    const name = ts.isIdentifier(callee) ? callee.text : '';
-    const [first] = e.arguments;
-    const text = first ? first.getText(e.getSourceFile()) : '';
-    if (ESCAPERS.has(name)) return true;
-    if (name === 'format' && /%[LIs]/.test(text)) return true;
-    if ((name === 'replace' || name === 'replaceAll') && /['"]/.test(text)) return true;
-  }
-  return ts.forEachChild(e, (child) => escapesForSql(child) || undefined) ?? false;
-}
+export const escapesForSql = (e: ts.Node): boolean => derivesFrom(e, isEscaper);
 
 /** `` `prefix${expression}suffix` `` as its three pieces. */
 export function affixedTemplate(

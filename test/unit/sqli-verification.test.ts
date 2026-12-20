@@ -253,7 +253,7 @@ describe('V4 parameterization equivalence', () => {
   });
 });
 
-const ALL_CASES = [...SQLI_CASES, ...SQLI_HARD_CASES];
+const ALL_CASES = [...SQLI_CASES, ...SQLI_HARD_CASES].filter((c) => c.expected !== 'abstained');
 
 describe('quality set', () => {
   const assess = (c: SqliCase) => {
@@ -273,6 +273,12 @@ describe('quality set', () => {
     const { request } = assess(c);
     expect(request.region.code).toContain(c.call);
     expect(syntaxError(c.file, sourceOf(c))).toBeNull();
+  });
+
+  it('abstains without asking a model where the value is already escaped', () => {
+    const cases = SQLI_HARD_CASES.filter((c) => c.expected === 'abstained');
+    expect(cases.length).toBe(2);
+    for (const c of cases) expect(() => assess(c)).toThrow('ABSTAIN_PATTERN_NOT_SUPPORTED');
   });
 
   it.each(ALL_CASES.filter((c) => c.expected === 'proposed').map((c) => [c.id, c] as const))(

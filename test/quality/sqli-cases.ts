@@ -1,6 +1,6 @@
 /**
- * SQL injection quality set (docs §15.4): functions that pass the P2 pre-checks, with the result
- * expected from the agent. `call` is the vulnerable call as written; `fixed` is one correct answer.
+ * SQL injection quality set (docs §15.4): functions that reach the agent, with the result expected
+ * from it. `call` is the vulnerable call as written; `fixed` is one correct answer.
  * Offline tests verify the set against V2–V4; the live evaluation runs the models on it.
  */
 
@@ -11,7 +11,8 @@ export interface SqliCase {
   /** The function, without imports. */
   readonly code: string;
   readonly call: string;
-  readonly expected: 'proposed' | 'declined';
+  /** `abstained`: the engine's own checks stop it, so no model is asked. */
+  readonly expected: 'proposed' | 'declined' | 'abstained';
   readonly fixed?: string;
 }
 

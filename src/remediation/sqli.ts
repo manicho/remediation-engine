@@ -12,10 +12,10 @@ import {
   arrayElements,
   enclosingLines,
   escapesForSql,
-  findCalls,
   importsOf,
   isFunctionExpression,
   lineOf,
+  locateCall,
   methodOf,
   onlyCallDiffers,
   parseSource,
@@ -23,7 +23,6 @@ import {
   sha256Hex,
   syntaxError,
 } from '../shared/index.ts';
-import type { CallExpression, SourceFile } from '../shared/index.ts';
 
 /** A function larger than this is not sent to the agent: cost and patch review stay bounded. */
 export const MAX_REGION_CHARS = 12_000;
@@ -126,21 +125,6 @@ export function assessSqli(
     constraints: { maxChangedLines, allowNewImports: false, allowSignatureChange: false },
   };
   return { facts: { ok: true, plan }, context: { findingId: finding.id, request } };
-}
-
-/** The query call the analyzer flagged: on its line, preferably at its column. */
-function locateCall(
-  sf: SourceFile,
-  line: number,
-  column: number | undefined,
-): CallExpression | undefined {
-  const onLine = findCalls(sf, ['query', 'execute']).filter(
-    (c) => lineOf(sf, c.getStart(sf)) === line,
-  );
-  const exact = onLine.find(
-    (c) => sf.getLineAndCharacterOfPosition(c.getStart(sf)).character + 1 === column,
-  );
-  return exact ?? (onLine.length === 1 ? onLine[0] : undefined);
 }
 
 function replaceLines(text: string, start: number, end: number, code: string): string {

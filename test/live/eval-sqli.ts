@@ -34,7 +34,9 @@ const ENGINE = join(import.meta.dirname, '../..');
 const OUT = process.argv[2] ?? join(tmpdir(), 're-eval');
 const MODELS = (process.env['MODELS'] ?? 'claude-opus-5-5').split(',').map((m) => m.trim());
 const MAX_USD = Number(process.env['MAX_USD'] ?? '2');
-const CASES = process.env['CASE_SET'] === 'hard' ? SQLI_HARD_CASES : SQLI_CASES;
+const CASES = (process.env['CASE_SET'] === 'hard' ? SQLI_HARD_CASES : SQLI_CASES).filter(
+  (c) => c.expected !== 'abstained',
+);
 const REPEATS = Number(process.env['REPEATS'] ?? '1');
 const apiKey = process.env['ANTHROPIC_API_KEY'];
 if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set.');

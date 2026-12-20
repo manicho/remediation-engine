@@ -42,4 +42,4 @@ El conjunto original se repitió con `@2` ([run 50563128149](https://github.com/
 - **V4 no protege la corrección con cualquier modelo.** V4 garantiza que solo cambia la llamada y que el SQL y los valores son los mismos; no sabe si un valor es un dato, un nombre de columna o texto ya escapado. Ahí la única defensa es que el modelo decline, y la revisión humana del PR.
 - La diferencia en arreglos erróneos entre Opus y los demás se apoya en un solo caso. Es una señal, no una medida estadística.
 - Con funciones largas el coste por arreglo de Opus sube de unos 0,008 a 0,03 USD, porque el modelo devuelve la función entera.
-- Mejoras posibles para M5: incluir en el prompt el texto de la llamada señalada (Haiku confundió consultas vecinas) y detectar valores escapados a través de variables.
+- Mejoras posibles para M5: incluir en el prompt el texto de la llamada señalada (Haiku confundió consultas vecinas) y detectar valores escapados a través de variables. Lo segundo está hecho ([ADR-023](adr/ADR-023-origen-de-los-valores-en-sqli.md)): los dos casos con valores escapados ya no llegan al modelo.

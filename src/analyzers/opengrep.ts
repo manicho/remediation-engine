@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { codeFingerprint } from '../domain/index.ts';
 import type { Category, Finding } from '../domain/index.ts';
 import type { ToolRunner } from '../execution/index.ts';
-import { EngineError, toErrorMessage } from '../shared/index.ts';
+import {
+  EngineError,
+  hasFixedText,
+  locateCall,
+  parseSource,
+  toErrorMessage,
+} from '../shared/index.ts';
 import { RuleCatalog } from './rule-catalog.ts';
 import { parseSarif } from './sarif.ts';
 import type { Analyzer, AnalyzerInput, AnalyzerRunResult } from './types.ts';
@@ -81,13 +87,21 @@ export class OpengrepAnalyzer implements Analyzer {
         };
       }
       const raw = await readFile(out, 'utf8');
-      const findings = await this.map(raw, input);
+      const { findings, omitted } = await withoutFixedQueries(
+        await this.map(raw, input),
+        input.workspaceDir,
+      );
       return {
         ...base,
         status: 'completed',
         findings,
         durationMs: Date.now() - started,
         rawOutput: raw,
+        ...(omitted > 0
+          ? {
+              note: `${omitted} SQL ${omitted === 1 ? 'query' : 'queries'} built only from fixed text not reported`,
+            }
+          : {}),
       };
     } catch (e) {
       return {
@@ -107,6 +121,35 @@ export class OpengrepAnalyzer implements Analyzer {
     const catalog = await RuleCatalog.load(this.o.rulesDir);
     return mapOpengrepSarif(sarifText, input, catalog, this.o.toolVersion);
   }
+}
+
+/**
+ * Drops the SQL injection findings of queries whose text no input can change (ADR-023). The rules
+ * flag any interpolation; telling where a value comes from takes more than a pattern. A query that
+ * cannot be read or followed stays reported.
+ */
+async function withoutFixedQueries(
+  findings: readonly Finding[],
+  workspaceDir: string,
+): Promise<{ findings: Finding[]; omitted: number }> {
+  const sources = new Map<string, ReturnType<typeof parseSource> | null>();
+  const kept: Finding[] = [];
+  for (const f of findings) {
+    if (f.category === 'security.sqli' && 'filePath' in f.location) {
+      const { filePath, startLine, startColumn } = f.location;
+      let sf = sources.get(filePath);
+      if (sf === undefined) {
+        const text = await readFile(join(workspaceDir, filePath), 'utf8').catch(() => null);
+        sf = text === null ? null : parseSource(filePath, text);
+        sources.set(filePath, sf);
+      }
+      const call = sf ? locateCall(sf, startLine, startColumn) : undefined;
+      const nameQuote = f.source.ruleId.startsWith('re.sqli.mysql2.') ? '`' : '"';
+      if (call && hasFixedText(call, nameQuote)) continue;
+    }
+    kept.push(f);
+  }
+  return { findings: kept, omitted: findings.length - kept.length };
 }
 
 export function mapOpengrepSarif(

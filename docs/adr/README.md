@@ -26,5 +26,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-020](ADR-020-texto-en-query-de-mysql2.md) | Valores como texto en `query()` de `mysql2` | D8, D9 |
 | [ADR-021](ADR-021-limites-hallados-con-codigo-de-terceros.md) | Límites hallados con código de terceros | D8, D9 |
 | [ADR-022](ADR-022-mejora-supervisada-y-reparto-de-modelos.md) | Mejora supervisada y reparto de modelos (**propuesta**) | D9, D10 |
+| [ADR-023](ADR-023-origen-de-los-valores-en-sqli.md) | Origen de los valores interpolados en SQL | D6, D8, D11 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.
