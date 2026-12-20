@@ -33,7 +33,7 @@ const FIX = commit('fix(security): parameterize SQL query in src/a.js', [
 
 /** Runs the job for a closed pull request; `open` is the remediation pull request still open. */
 async function cleanup(
-  event: { number: number; ref: string; merged?: boolean; fork?: boolean },
+  event: { number: number; ref: string; merged?: boolean; fork?: boolean; sender?: string },
   commits: unknown[],
   open?: number,
 ) {
@@ -42,8 +42,10 @@ async function cleanup(
   writeFileSync(
     eventPath,
     JSON.stringify({
+      ...(event.sender ? { sender: { login: event.sender, type: 'Bot' } } : {}),
       pull_request: {
         number: event.number,
+        user: { login: 'engine[bot]' },
         merged: event.merged ?? false,
         head: { sha: SHA_A, ref: event.ref, repo: { full_name: event.fork ? 'x/r' : 'o/r' } },
         base: { sha: SHA_B, ref: 'main' },
@@ -82,6 +84,16 @@ async function cleanup(
 }
 
 describe('cleanup mode: how a remediation pull request ends (ADR-024)', () => {
+  it.each([
+    ['engine[bot]', false, undefined],
+    ['engine[bot]', true, 'merged'],
+    ['other[bot]', false, 'closed'],
+  ])('App mode: closed by %s (merged: %s) records %s', async (sender, merged, outcome) => {
+    const r = await cleanup({ number: 9, ref: 'remediation-engine/pr-7', merged, sender }, [FIX]);
+    expect(r.code).toBe(0);
+    expect(r.outcome?.outcome).toBe(outcome);
+  });
+
   it.each([
     [true, 'merged'],
     [false, 'closed'],

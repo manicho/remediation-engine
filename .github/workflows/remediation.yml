@@ -8,6 +8,12 @@ on:
       anthropic-api-key:
         description: Anthropic API key for SQL injection fixes. Without it they are not proposed.
         required: false
+      app-id:
+        description: ID or client ID of the GitHub App that opens the pull requests with the fixes (`publish.identity` `github-app`).
+        required: false
+      app-private-key:
+        description: Private key of that GitHub App.
+        required: false
 
 # Nothing is granted by default; every job declares exactly what it needs (docs §10.3).
 permissions: {}
@@ -24,6 +30,7 @@ jobs:
       pull-requests: read
     outputs:
       mode: ${{ steps.engine.outputs.mode }}
+      identity: ${{ steps.engine.outputs.identity }}
       has-candidates: ${{ steps.engine.outputs.has-candidates }}
       has-sqli-candidates: ${{ steps.engine.outputs.has-sqli-candidates }}
       retention-days: ${{ steps.engine.outputs.retention-days }}
@@ -260,6 +267,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.app-id != '' && secrets.app-private-key != '' }}
     steps:
       - name: Check out the engine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -292,6 +301,17 @@ jobs:
         with:
           name: remediation-engine-dynamic-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/remediation-engine-dynamic
+      - name: Create the token of the GitHub App
+        id: app
+        if: ${{ needs.analyze.outputs.identity == 'github-app' && env.HAS_APP == 'true' }}
+        # A failure leaves no token: the engine then says so instead of publishing the fixes.
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.app-id }}
+          private-key: ${{ secrets.app-private-key }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Publish
         id: engine
         uses: ./engine
@@ -301,6 +321,7 @@ jobs:
           dynamic-dir: ${{ runner.temp }}/remediation-engine-dynamic
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          RE_APP_TOKEN: ${{ steps.app.outputs.token }}
           RE_ANALYSIS_SHA256: ${{ needs.analyze.outputs.analysis-sha256 }}
           RE_PROPOSALS_SHA256: ${{ needs.propose.outputs.proposals-sha256 }}
           RE_CANDIDATES_SHA256: ${{ needs.verify-static.outputs.candidates-sha256 }}
@@ -327,6 +348,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.app-id != '' && secrets.app-private-key != '' }}
     steps:
       - name: Check out the engine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -335,6 +358,17 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: engine
           persist-credentials: false
+      - name: Create the token of the GitHub App
+        id: app
+        if: ${{ env.HAS_APP == 'true' }}
+        # A failure leaves no token: the engine then cleans up with the token of the workflow.
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.app-id }}
+          private-key: ${{ secrets.app-private-key }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Clean up
         id: engine
         uses: ./engine
@@ -343,7 +377,7 @@ jobs:
           artifact-dir: ${{ runner.temp }}/remediation-engine
         env:
           RE_ENGINE_COMMIT: ${{ job.workflow_sha }}
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
       - name: Upload the outcome of the remediation pull request
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

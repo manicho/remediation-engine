@@ -266143,7 +266143,8 @@ var common_v1_schema_default = {
           enum: [
             "PUBLISH_SKIPPED_STALE_HEAD",
             "PUBLISH_SKIPPED_FOREIGN_COMMITS",
-            "PUBLISH_BLOCKED_BY_RULES"
+            "PUBLISH_BLOCKED_BY_RULES",
+            "PUBLISH_APP_UNAVAILABLE"
           ]
         },
         detail: {
@@ -269444,9 +269445,14 @@ function parsePullRequestEvent(payload, repository) {
     headRepository: pr.head.repo?.full_name ?? "unknown/unknown"
   };
 }
-function readMerged(env = process.env) {
-  const payload = JSON.parse(readFileSync(env["GITHUB_EVENT_PATH"] ?? "", "utf8"));
-  return payload.pull_request?.merged === true;
+function readClosing(env = process.env) {
+  const { pull_request: pr, sender } = JSON.parse(
+    readFileSync(env["GITHUB_EVENT_PATH"] ?? "", "utf8")
+  );
+  return {
+    merged: pr?.merged === true,
+    closedByAuthor: sender?.type === "Bot" && sender.login !== void 0 && sender.login === pr?.user?.login
+  };
 }
 function readPullRequestEvent(repository, env = process.env) {
   const path3 = env["GITHUB_EVENT_PATH"];
@@ -270406,7 +270412,8 @@ var CODE_TEXT = {
   DISCARD_COMBINED_REGRESSION: "the combined fixes cause a regression",
   PUBLISH_SKIPPED_STALE_HEAD: "the pull request changed during the run",
   PUBLISH_SKIPPED_FOREIGN_COMMITS: "the remediation branch has commits the engine did not make",
-  PUBLISH_BLOCKED_BY_RULES: "repository rules or settings block the remediation branch or pull request"
+  PUBLISH_BLOCKED_BY_RULES: "repository rules or settings block the remediation branch or pull request",
+  PUBLISH_APP_UNAVAILABLE: "`publish.identity` is `github-app`, but no token of the GitHub App could be created"
 };
 function code(value) {
   const clean = value.replace(/[`\r\n]+/g, " ").replace(/\|/g, "\\|").trim();
@@ -271067,6 +271074,7 @@ async function runAnalyze(ctx) {
   const analysisPath = await writeArtifact(outDir, ARTIFACT_FILES.analysis, "analysis", analysis);
   setOutput("analysis-sha256", await fileSha256(analysisPath), ctx.env);
   setOutput("mode", analysis.mode, ctx.env);
+  setOutput("identity", config.publish.identity, ctx.env);
   setOutput("has-candidates", String(candidates.length > 0), ctx.env);
   setOutput("has-sqli-candidates", String(sqliContexts.length > 0), ctx.env);
   setOutput("artifact-dir", outDir, ctx.env);
@@ -271655,7 +271663,12 @@ async function runCleanup(ctx) {
   };
   try {
     if (isRemediation && original !== void 0) {
-      const outcome = readMerged(ctx.env) ? "merged" : "closed";
+      const { merged, closedByAuthor } = readClosing(ctx.env);
+      if (!merged && closedByAuthor) {
+        ctx.log.info("Cleanup: the engine closed this pull request itself.");
+        return done;
+      }
+      const outcome = merged ? "merged" : "closed";
       await record({
         originalPullRequest: original,
         remediationPullRequest: pr.number,
@@ -272834,6 +272847,11 @@ function totalUsage(proposals) {
 }
 
 // src/pipeline/publish.ts
+var APP_UNAVAILABLE = {
+  status: "blocked",
+  code: "PUBLISH_APP_UNAVAILABLE",
+  detail: "Check the app-id and app-private-key secrets and that the App is installed here."
+};
 var exists2 = (path3) => access3(path3).then(
   () => true,
   () => false
@@ -272853,7 +272871,8 @@ async function runPublish(ctx) {
   const candidates = await finalCandidates(ctx, analysis, await loadCandidates(ctx, dir, analysis));
   const run2 = readRunInfo(ctx.env);
   const client = clientFor(ctx, analysis, run2.repository);
-  const remediation = await publishBranch(ctx, client, decided, candidates, agentUsage);
+  const publisher = analysis.effectiveConfig?.publish.identity === "github-app" ? clientFor(ctx, analysis, run2.repository, "RE_APP_TOKEN") : client;
+  const remediation = client && !publisher && candidates?.remediations.some(isVerified) ? APP_UNAVAILABLE : await publishBranch(ctx, publisher ?? client, decided, candidates, agentUsage);
   const publication = await publishComment(
     ctx,
     client,
@@ -272923,10 +272942,10 @@ async function finalCandidates(ctx, analysis, candidates) {
   }
   return { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) };
 }
-function clientFor(ctx, analysis, repository) {
+function clientFor(ctx, analysis, repository, tokenName = "GITHUB_TOKEN") {
   if (analysis.mode === "SKIP") return void 0;
   if (analysis.pullRequest.origin === "fork") return void 0;
-  const token = ctx.env["GITHUB_TOKEN"];
+  const token = ctx.env[tokenName];
   if (!token) return void 0;
   return new GitHubClient({
     token,

@@ -1,0 +1,12 @@
+{
+  "name": "Remediation Engine",
+  "url": "https://github.com/manicho/remediation-engine",
+  "description": "Opens the pull requests with the fixes verified by Remediation Engine.",
+  "public": false,
+  "default_permissions": {
+    "contents": "write",
+    "pull_requests": "write",
+    "metadata": "read"
+  },
+  "default_events": []
+}

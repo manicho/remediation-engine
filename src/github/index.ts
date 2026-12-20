@@ -8,7 +8,7 @@ export const MODULE_NAME = 'github' as const;
 export {
   appendStepSummary,
   parsePullRequestEvent,
-  readMerged,
+  readClosing,
   readPullRequestEvent,
   readRunInfo,
   setOutput,

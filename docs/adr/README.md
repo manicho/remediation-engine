@@ -28,5 +28,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-022](ADR-022-mejora-supervisada-y-reparto-de-modelos.md) | Mejora supervisada y reparto de modelos (**propuesta**; fase M5 aceptada) | D9, D10 |
 | [ADR-023](ADR-023-origen-de-los-valores-en-sqli.md) | Origen de los valores interpolados en SQL | D6, D8, D11 |
 | [ADR-024](ADR-024-registro-de-abstenciones-y-desenlaces.md) | Registro de abstenciones, desenlaces y errores del proveedor | D10, D12, D15 |
+| [ADR-025](ADR-025-modo-app.md) | Modo App: uso del token y fallo cerrado | D12, D17 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.

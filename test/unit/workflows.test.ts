@@ -290,6 +290,28 @@ describe('remediation.yml (the product)', () => {
     expect(checkout?.with?.['fetch-depth']).toBe(0);
   });
 
+  it('hands the key of the App only to the action that makes its token, in publish and cleanup', () => {
+    for (const [name, job] of Object.entries(wf.jobs)) {
+      const holders = (job.steps ?? []).filter((s) => JSON.stringify(s).includes('secrets.app-'));
+      expect(holders.length, name).toBe(name in WRITERS ? 1 : 0);
+      for (const step of holders) {
+        expect(step.uses).toMatch(/^actions\/create-github-app-token@/);
+        expect(step.with).toEqual({
+          'client-id': '${{ secrets.app-id }}',
+          'private-key': '${{ secrets.app-private-key }}',
+          'permission-contents': 'write',
+          'permission-pull-requests': 'write',
+        });
+      }
+    }
+    const manifest = JSON.parse(readFileSync(join(DIR, '../../app-manifest.json'), 'utf8'));
+    expect(manifest.default_permissions).toEqual({
+      contents: 'write',
+      pull_requests: 'write',
+      metadata: 'read',
+    });
+  });
+
   it('only hands the token to the publish engine step', () => {
     for (const [name, job] of Object.entries(wf.jobs)) {
       for (const step of job.steps ?? []) {

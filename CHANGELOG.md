@@ -9,6 +9,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- App mode (`publish.identity: github-app`): a GitHub App of the adopter opens the pull requests
+  with the fixes, so their checks run without approval. `app-manifest.json` and
+  `scripts/create-app.mjs` create the App.
 - `remediation-outcome.json`: whether the pull request with the fixes was merged or closed, with
   the model behind each fix. Fix commits name their model and prompt.
 - The run record and the report name the model that was asked and gave no fix.

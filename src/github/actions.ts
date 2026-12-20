@@ -79,12 +79,25 @@ export function parsePullRequestEvent(payload: unknown, repository: string): Pul
   };
 }
 
-/** Whether the pull request of a `closed` event was merged. */
-export function readMerged(env: NodeJS.ProcessEnv = process.env): boolean {
-  const payload = JSON.parse(readFileSync(env['GITHUB_EVENT_PATH'] ?? '', 'utf8')) as {
-    pull_request?: { merged?: boolean };
+/**
+ * How the pull request of a `closed` event ended. `closedByAuthor`: the bot that opened it closed
+ * it, which is the engine itself (only a GitHub App starts runs with its own actions).
+ */
+export function readClosing(env: NodeJS.ProcessEnv = process.env): {
+  merged: boolean;
+  closedByAuthor: boolean;
+} {
+  const { pull_request: pr, sender } = JSON.parse(
+    readFileSync(env['GITHUB_EVENT_PATH'] ?? '', 'utf8'),
+  ) as {
+    pull_request?: { merged?: boolean; user?: { login?: string } };
+    sender?: { login?: string; type?: string };
   };
-  return payload.pull_request?.merged === true;
+  return {
+    merged: pr?.merged === true,
+    closedByAuthor:
+      sender?.type === 'Bot' && sender.login !== undefined && sender.login === pr?.user?.login,
+  };
 }
 
 export function readPullRequestEvent(
