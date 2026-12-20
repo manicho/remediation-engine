@@ -107,13 +107,22 @@ const skipped = (code: PublishCode, detail: string, branch: string): Remediation
 
 /**
  * Publishes the verified remediations as one commit each on the stable branch and opens or updates
- * the remediation pull request. Never publishes over a stale head or over foreign commits.
+ * the remediation pull request. Never publishes for a closed pull request, over a stale head or
+ * over foreign commits.
  */
 export async function publishRemediations(input: PublishInput): Promise<RemediationPublication> {
   const { scm } = input;
   const branch = remediationBranch(input.prNumber);
 
   const current = await scm.getPullRequest(input.prNumber);
+  // The cleanup of a closed pull request may already have run: nothing would remove the branch.
+  if (current.state !== 'open') {
+    return skipped(
+      'PUBLISH_SKIPPED_PR_CLOSED',
+      `The pull request was ${current.state} while the run was in progress.`,
+      branch,
+    );
+  }
   if (current.headSha !== input.headSha) {
     return skipped(
       'PUBLISH_SKIPPED_STALE_HEAD',

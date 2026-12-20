@@ -49,6 +49,7 @@ const CODE_TEXT: Record<string, string> = {
   DISCARD_NEW_FINDING_INTRODUCED: 'the fix would introduce a new finding',
   DISCARD_COMBINED_REGRESSION: 'the combined fixes cause a regression',
   PUBLISH_SKIPPED_STALE_HEAD: 'the pull request changed during the run',
+  PUBLISH_SKIPPED_PR_CLOSED: 'the pull request was closed during the run',
   PUBLISH_SKIPPED_FOREIGN_COMMITS: 'the remediation branch has commits the engine did not make',
   PUBLISH_BLOCKED_BY_RULES:
     'repository rules or settings block the remediation branch or pull request',

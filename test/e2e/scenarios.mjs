@@ -563,6 +563,22 @@ export function buildScenarios(login) {
           ...must(secondPr(c)?.state === 'open', 'a second pull request was open before closing'),
         ],
       },
+      S21: {
+        title: 'Closing the pull request during the run: nothing is published',
+        files: () => npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01'),
+        flow: 'close-during-run',
+        check: (c) => [
+          ...must(
+            c.record?.remediations.some((r) => r.status === 'verified'),
+            'the run verified a fix',
+          ),
+          ...must(
+            c.record?.publication.remediation?.code === 'PUBLISH_SKIPPED_PR_CLOSED',
+            'the fix is not published because the pull request is closed',
+          ),
+          ...must(!secondPr(c), 'no second pull request is opened'),
+        ],
+      },
       S9: {
         title: 'Combined fixes cause a test regression',
         // Passes on the original head, fails once ansi-regex is bumped.

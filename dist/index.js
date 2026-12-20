@@ -266142,6 +266142,7 @@ var common_v1_schema_default = {
         code: {
           enum: [
             "PUBLISH_SKIPPED_STALE_HEAD",
+            "PUBLISH_SKIPPED_PR_CLOSED",
             "PUBLISH_SKIPPED_FOREIGN_COMMITS",
             "PUBLISH_BLOCKED_BY_RULES",
             "PUBLISH_APP_UNAVAILABLE"
@@ -270473,6 +270474,7 @@ var CODE_TEXT = {
   DISCARD_NEW_FINDING_INTRODUCED: "the fix would introduce a new finding",
   DISCARD_COMBINED_REGRESSION: "the combined fixes cause a regression",
   PUBLISH_SKIPPED_STALE_HEAD: "the pull request changed during the run",
+  PUBLISH_SKIPPED_PR_CLOSED: "the pull request was closed during the run",
   PUBLISH_SKIPPED_FOREIGN_COMMITS: "the remediation branch has commits the engine did not make",
   PUBLISH_BLOCKED_BY_RULES: "repository rules or settings block the remediation branch or pull request",
   PUBLISH_APP_UNAVAILABLE: "`publish.identity` is `github-app`, but no token of the GitHub App could be created"
@@ -271545,6 +271547,13 @@ async function publishRemediations(input) {
   const { scm } = input;
   const branch = remediationBranch(input.prNumber);
   const current = await scm.getPullRequest(input.prNumber);
+  if (current.state !== "open") {
+    return skipped(
+      "PUBLISH_SKIPPED_PR_CLOSED",
+      `The pull request was ${current.state} while the run was in progress.`,
+      branch
+    );
+  }
   if (current.headSha !== input.headSha) {
     return skipped(
       "PUBLISH_SKIPPED_STALE_HEAD",

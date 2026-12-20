@@ -717,6 +717,7 @@
         "code": {
           "enum": [
             "PUBLISH_SKIPPED_STALE_HEAD",
+            "PUBLISH_SKIPPED_PR_CLOSED",
             "PUBLISH_SKIPPED_FOREIGN_COMMITS",
             "PUBLISH_BLOCKED_BY_RULES",
             "PUBLISH_APP_UNAVAILABLE"

@@ -9,7 +9,7 @@ on:
       scenarios:
         description: Space-separated scenario ids (default all but S6)
         required: false
-        default: 'S1 S3 S4 S5 S7 S10 S11 S2 S2b S2c S8 S9 S12 S13 S14 S15 S16 S17 S18 S19 S20'
+        default: 'S1 S3 S4 S5 S7 S10 S11 S2 S2b S2c S8 S9 S12 S13 S14 S15 S16 S17 S18 S19 S20 S21'
 
 permissions:
   contents: read
