@@ -120,7 +120,9 @@ that file is in [`schemas/config.v1.schema.json`](schemas/config.v1.schema.json)
 
 The default model is `claude-opus-5-5`; `agent.model` changes it, and
 `codeRemediation.sqli.enabled: false` turns SQL injection fixes off. Model calls are billed to
-your API account, and each report shows the tokens used and their estimated cost.
+your API account, and each report shows the tokens used and their estimated cost. The checks
+cannot tell whether an interpolated value is data or SQL text; that judgement is the model's,
+and in the project's measurements smaller models got it wrong more often than the default.
 
 ## Security model
 
