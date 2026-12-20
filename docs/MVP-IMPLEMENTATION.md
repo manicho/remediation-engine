@@ -1222,6 +1222,7 @@ PR original #N (headSha) ─► run_id ─► Finding (fingerprint) ─► Decis
 | Actualización | Push nuevo con remediaciones → reconstruir la rama (force) y actualizar el cuerpo; sin remediaciones → cerrar el PR con comentario y borrar la rama |
 | Commits ajenos | No se sobrescribe; se informa `PUBLISH_SKIPPED_FOREIGN_COMMITS` |
 | Head obsoleto | No se publica (`PUBLISH_SKIPPED_STALE_HEAD`) |
+| PR original cerrado durante la ejecución | No se publica (`PUBLISH_SKIPPED_PR_CLOSED`) |
 | Reglas de rama | Si las rulesets impiden crear la rama → `PUBLISH_BLOCKED_BY_RULES` |
 | Fusión | Siempre humana; nunca auto-merge |
 | Etiquetas | ⏳ Opcional (`remediation-engine`); requiere verificar permisos; no bloqueante |
@@ -1229,6 +1230,7 @@ PR original #N (headSha) ─► run_id ─► Finding (fingerprint) ─► Decis
 ### 20.2 Algoritmo de publicación
 
 ```text
+0. if the original pull request is not open -> PUBLISH_SKIPPED_PR_CLOSED
 1. currentHead = scm.getCurrentHeadSha(N); if currentHead != analyzedHead -> PUBLISH_SKIPPED_STALE_HEAD
 2. existing = scm.getBranchCommits("remediation-engine/pr-N") (if branch exists)
    if any commit not authored by engine identity or lacking Remediation-Run-Id trailer -> PUBLISH_SKIPPED_FOREIGN_COMMITS
@@ -1415,7 +1417,7 @@ Duración por etapa y job · analizadores (estado y duración) · nº de hallazg
 | `ARTIFACT_SCHEMA_INVALID` | consumidores | Fail-closed: no se publica ninguna remediación; job fallido. |
 | `GITHUB_API_ERROR` | publish, cleanup | Reintentos con backoff (Octokit) y luego job fallido. |
 | `AGENT_PROVIDER_ERROR` | propose | Reintentos del SDK; luego `ABSTAIN_AGENT_UNAVAILABLE` (no es fallo del job). |
-| `PUBLISH_SKIPPED_STALE_HEAD` / `PUBLISH_SKIPPED_FOREIGN_COMMITS` / `PUBLISH_BLOCKED_BY_RULES` | publish | No son errores: estados informados. |
+| `PUBLISH_SKIPPED_STALE_HEAD` / `PUBLISH_SKIPPED_PR_CLOSED` / `PUBLISH_SKIPPED_FOREIGN_COMMITS` / `PUBLISH_BLOCKED_BY_RULES` | publish | No son errores: estados informados. |
 | `INTERNAL_ERROR` | cualquiera | Job fallido con mensaje y run id; sin trazas que incluyan datos sensibles. |
 
 ### 24.4 Reintentos
@@ -1747,7 +1749,7 @@ Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 ·
 
 ### A.5 Publicación y errores
 
-`PUBLISH_SKIPPED_STALE_HEAD` · `PUBLISH_SKIPPED_FOREIGN_COMMITS` · `PUBLISH_BLOCKED_BY_RULES` · `PUBLISH_APP_UNAVAILABLE` · `CONFIG_INVALID` · `TOOL_INSTALL_FAILED` · `TOOL_CHECKSUM_MISMATCH` · `TOOL_TIMEOUT` · `ANALYZER_FAILED` · `ARTIFACT_SCHEMA_INVALID` · `GITHUB_API_ERROR` · `AGENT_PROVIDER_ERROR` · `INTERNAL_ERROR`
+`PUBLISH_SKIPPED_STALE_HEAD` · `PUBLISH_SKIPPED_PR_CLOSED` · `PUBLISH_SKIPPED_FOREIGN_COMMITS` · `PUBLISH_BLOCKED_BY_RULES` · `PUBLISH_APP_UNAVAILABLE` · `CONFIG_INVALID` · `TOOL_INSTALL_FAILED` · `TOOL_CHECKSUM_MISMATCH` · `TOOL_TIMEOUT` · `ANALYZER_FAILED` · `ARTIFACT_SCHEMA_INVALID` · `GITHUB_API_ERROR` · `AGENT_PROVIDER_ERROR` · `INTERNAL_ERROR`
 
 ---
 

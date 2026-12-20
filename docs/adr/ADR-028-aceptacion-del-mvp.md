@@ -34,7 +34,7 @@ Este documento enlaza cada requisito con las pruebas que lo cubren. Los escenari
 | RF-22 Commits ajenos | S2; unit. `publication` |
 | RF-23 Comentario único | S2; unit. `github`, `pipeline-publish` |
 | RF-24 Resumen del job | S6, S11; unit. `pipeline-publish` |
-| RF-25 Limpieza | S12; unit. `publication` |
+| RF-25 Limpieza | S12, S21; unit. `publication` |
 | RF-26 Registro y retención | Todos los escenarios validan el esquema; unit. `config` |
 | RF-27 Tokens, coste y minutos | S3, S16; unit. `pipeline-publish` |
 | RF-28 `GITHUB_TOKEN` o App | S2, S18, S19; unit. `app-mode` |

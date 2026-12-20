@@ -119,6 +119,7 @@ const HEAD = 'a'.repeat(40);
 const sha = (label: string): string => sha256Hex(label).slice(0, 40);
 
 class FakeScm implements ScmPort {
+  state: 'open' | 'closed' | 'merged' = 'open';
   files = new Map<string, string>([['package.json', '{"dep":"^1.0.0"}\n']]);
   headSha = HEAD;
   branches = new Map<string, string>();
@@ -151,7 +152,7 @@ class FakeScm implements ScmPort {
     });
   }
   getPullRequest = async () => ({
-    state: 'open' as const,
+    state: this.state,
     headSha: this.headSha,
     headRef: 'feature',
     baseRef: 'main',
@@ -321,6 +322,18 @@ describe('publishRemediations', () => {
     expect(scm.branches.size).toBe(0);
     expect(scm.pulls).toHaveLength(0);
   });
+
+  it.each(['closed', 'merged'] as const)(
+    'does not publish when the pull request was %s during the run',
+    async (state) => {
+      const scm = new FakeScm();
+      scm.state = state;
+      const out = await publishRemediations(input(scm, [one()]));
+      expect(out).toMatchObject({ status: 'skipped', code: 'PUBLISH_SKIPPED_PR_CLOSED' });
+      expect(scm.branches.size).toBe(0);
+      expect(scm.pulls).toHaveLength(0);
+    },
+  );
 
   it('refuses to publish when the integrity hash of the patched file differs', async () => {
     const scm = new FakeScm();

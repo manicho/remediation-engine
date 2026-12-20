@@ -433,19 +433,24 @@ const closeChecks = (ctx) => {
   return f;
 };
 
-/** S8: pushes a new commit to the pull request while the first run is in flight. */
-async function pushDuringRun(id, headRepo, head, oldSha, identity, stamp) {
+/** Waits until a run reaches verification, when publish is the next job, and returns its id. */
+async function waitForVerification(headSha) {
   const deadline = Date.now() + 8 * 60_000;
   while (Date.now() < deadline) {
-    const run = api(`repos/${REPO}/actions/runs?head_sha=${oldSha}&event=pull_request&per_page=5`)
+    const run = api(`repos/${REPO}/actions/runs?head_sha=${headSha}&event=pull_request&per_page=5`)
       .workflow_runs[0];
     if (run) {
       const jobs = api(`repos/${REPO}/actions/runs/${run.id}/jobs?per_page=50`).jobs;
-      // Push once verification has started: publish would be the next job.
-      if (jobs.some((j) => /Verify/.test(j.name) && j.status !== 'queued')) break;
+      if (jobs.some((j) => /Verify/.test(j.name) && j.status !== 'queued')) return run.id;
     }
     await sleep(3000);
   }
+  throw new Error(`Timed out waiting for the verification of ${headSha}`);
+}
+
+/** S8: pushes a new commit to the pull request while the first run is in flight. */
+async function pushDuringRun(id, headRepo, head, oldSha, identity, stamp) {
+  await waitForVerification(oldSha);
   upsertFile(
     headRepo,
     head,
@@ -587,7 +592,15 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
   if (def.flow === 'stale-head') {
     headSha = await pushDuringRun(id, headRepo, head, headSha, identity, stamp);
   }
-  const run = await waitForRun(headSha);
+  let closedRun;
+  if (def.flow === 'close-during-run') {
+    closedRun = await waitForVerification(headSha);
+    gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${pr.number}`, '-f', 'state=closed']);
+    log(`${id}: closed #${pr.number} during run ${closedRun}`);
+  }
+  // Closing adds a cleanup run on the same commit: the one to check is the run it interrupted.
+  const last = await waitForRun(headSha);
+  const run = closedRun ? api(`repos/${REPO}/actions/runs/${closedRun}`) : last;
   const facts = runFacts(run);
   const base0 = { prNumber: pr.number, headBranch: head, headSha };
   const failures = [];
