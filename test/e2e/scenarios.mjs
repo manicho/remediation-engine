@@ -224,6 +224,10 @@ export function buildScenarios(login) {
             'the record carries tokens and cost',
           ),
           ...must(secondPr(c)?.body?.includes('model tokens'), 'the report shows them'),
+          ...must(
+            Object.keys(c.record?.cost.actionsMinutesByJob ?? {}).length === 5,
+            'the record estimates the minutes of the five jobs',
+          ),
         ],
       },
       S4: {

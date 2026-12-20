@@ -31,5 +31,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-025](ADR-025-modo-app.md) | Modo App: uso del token y fallo cerrado | D13 |
 | [ADR-026](ADR-026-pipeline-de-release.md) | Pipeline de release | D18 |
 | [ADR-027](ADR-027-revision-del-threat-model.md) | Revisión del threat model antes de v1.0.0 | D11, D16, D20 |
+| [ADR-028](ADR-028-aceptacion-del-mvp.md) | Aceptación del MVP (v1.0.0) | D20, D21 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.

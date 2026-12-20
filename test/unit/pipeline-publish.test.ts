@@ -88,6 +88,16 @@ describe('publish mode', () => {
     expect(readFileSync(summary, 'utf8')).toContain('No new findings');
   });
 
+  it('estimates the minutes of each job that ran, rounded up (RF-27)', async () => {
+    const { dir, summary } = await setup();
+    const { fetchImpl } = api();
+    const times = { RE_ANALYZE_MS: '61000', RE_PROPOSE_MS: '', RE_VERIFY_STATIC_MS: '900' };
+    await run(baseEnv(dir, summary, { GITHUB_TOKEN: FAKE_TOKEN, ...times }), fetchImpl);
+    const rec = JSON.parse(readFileSync(join(dir, 'remediation-run.json'), 'utf8'));
+    expect(rec.cost.actionsMinutesByJob).toEqual({ analyze: 2, 'verify-static': 1, publish: 1 });
+    expect(readFileSync(summary, 'utf8')).toContain('≈ 4 Actions minutes');
+  });
+
   it('re-running updates the same comment (no duplicates)', async () => {
     const { dir, summary } = await setup();
     const { calls, fetchImpl } = api((m, path) =>
