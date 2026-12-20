@@ -7,6 +7,7 @@ export const MODULE_NAME = 'execution' as const;
 
 export { ToolInstaller, currentPlatform } from './tool-installer.ts';
 export type { InstalledTool, ToolInstallerOptions } from './tool-installer.ts';
+export { runNpm, safeNpmrc } from './npm.ts';
 export {
   DEFAULT_MAX_OUTPUT_BYTES,
   ENV_ALLOWLIST,

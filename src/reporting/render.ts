@@ -337,6 +337,12 @@ export function renderComment(run: RunRecord): string {
   return lines.join('\n');
 }
 
+/** Estimate: the time of the engine in each job, rounded up as GitHub bills it. */
+function actionsMinutes(run: RunRecord): string {
+  const minutes = Object.values(run.cost.actionsMinutesByJob).reduce((s, m) => s + m, 0);
+  return `≈ ${minutes} Actions minute${minutes === 1 ? '' : 's'}`;
+}
+
 /** Job summary: the comment plus analyzer details and cost (docs §21.3). */
 export function renderJobSummary(run: RunRecord): string {
   const lines = [
@@ -364,10 +370,9 @@ export function renderJobSummary(run: RunRecord): string {
       );
     }
   }
-  const minutes = Object.values(run.cost.actionsMinutesByJob).reduce((s, m) => s + m, 0);
   lines.push(
     '',
-    `<sub>Cost: ${minutes.toFixed(1)} Actions minutes · ${run.cost.agentTokens.input + run.cost.agentTokens.output} model tokens (~$${run.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
+    `<sub>Cost: ${actionsMinutes(run)} · ${run.cost.agentTokens.input + run.cost.agentTokens.output} model tokens (~$${run.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
     '',
     footer(run),
   );
@@ -504,11 +509,7 @@ export function renderPullRequestBody(run: RunRecord, originalPr: number): strin
     '### Traceability',
     `Run record: \`remediation-run.json\` (artifact of run ${link}). Every commit carries \`Remediation-*\` trailers (run, finding, analyzed revision, engine version).`,
     '',
-    `<sub>Cost of this run: ${Object.values(run.cost.actionsMinutesByJob)
-      .reduce((a, b) => a + b, 0)
-      .toFixed(
-        1,
-      )} Actions minutes · ${run.cost.agentTokens.input + run.cost.agentTokens.output} model tokens (~$${run.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
+    `<sub>Cost of this run: ${actionsMinutes(run)} · ${run.cost.agentTokens.input + run.cost.agentTokens.output} model tokens (~$${run.cost.estimatedAgentCostUsd.toFixed(2)})</sub>`,
     metadataBlock(run),
   );
   return lines.join('\n');

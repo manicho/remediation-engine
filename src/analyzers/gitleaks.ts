@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { secretFingerprint } from '../domain/index.ts';
@@ -71,6 +71,10 @@ export class GitleaksAnalyzer implements Analyzer {
     const tmp = await mkdtemp(join(tmpdir(), 'gitleaks-'));
     try {
       const out = join(tmp, 'report.sarif');
+      // The default rules and nothing of the repository: no `.gitleaks.toml`, no `.gitleaksignore`
+      // (also looked up in the scanned directory, hence `.git`), no `gitleaks:allow` comments.
+      const config = join(tmp, 'gitleaks.toml');
+      await writeFile(config, '[extend]\nuseDefault = true\n');
       const res = await this.o.runner.run({
         command: this.o.binaryPath,
         args: [
@@ -78,6 +82,11 @@ export class GitleaksAnalyzer implements Analyzer {
           '--redact',
           '--no-banner',
           '--no-color',
+          '--ignore-gitleaks-allow',
+          '--config',
+          config,
+          '--gitleaks-ignore-path',
+          tmp,
           '--exit-code',
           '0',
           '--report-format',
@@ -86,7 +95,7 @@ export class GitleaksAnalyzer implements Analyzer {
           out,
           '--log-opts',
           `${range.from}..${range.to}`,
-          '.',
+          '.git',
         ],
         cwd: input.workspaceDir,
         timeoutMs: TIMEOUT_MS,

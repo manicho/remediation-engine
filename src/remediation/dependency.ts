@@ -11,7 +11,7 @@ import type {
   DependencyRemediation,
 } from '../domain/index.ts';
 import type { ToolRunner } from '../execution/index.ts';
-import { Workspace } from '../execution/index.ts';
+import { Workspace, runNpm } from '../execution/index.ts';
 import { sha256Hex, toErrorMessage } from '../shared/index.ts';
 import { DEFAULT_REGISTRY, VersionCatalog, npmFlags } from './registry.ts';
 
@@ -229,10 +229,7 @@ export class DependencyRemediator {
     const notResolvable = plan.direct
       ? 'ABSTAIN_NO_ELIGIBLE_VERSION'
       : 'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE';
-    const res = await this.o.runner.run({
-      command: 'npm',
-      args: this.npmArgs(plan),
-      cwd,
+    const res = await runNpm(this.o.runner, cwd, this.npmArgs(plan), {
       timeoutMs: NPM_TIMEOUT_MS,
       maxOutputBytes: 4 * 1024 * 1024,
     });

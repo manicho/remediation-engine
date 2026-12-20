@@ -1122,6 +1122,10 @@ A1 autor de PR malicioso con permiso de escritura · A2 cuenta comprometida · A
 | T13 | Sobrescribir trabajo humano en la rama de remediación | Detección de commits ajenos → no se sobrescribe. | Muy bajo. |
 | T14 | Coste descontrolado | Salvaguardas §25.4. | Bajo. |
 | T15 | Publicar sobre revisión obsoleta | `cancel-in-progress` + comprobación del head antes de publicar. | Muy bajo. |
+| T16 | El código del PR sustituye artefactos o cachés de jobs de confianza | Hashes SHA-256 como salidas de job; sin `actions/cache` (ADR-017). | Bajo. |
+| T17 | El `.npmrc` o una dependencia git del PR hacen que npm ejecute un programa en un job de confianza | `--allow-git=none`, `.npmrc` reducido a una lista cerrada y npm fijado (ADR-027). | Bajo. |
+| T18 | Un PR silencia sus propios hallazgos con comentarios o ficheros de exclusión | Los analizadores ignoran toda exclusión del repositorio analizado (ADR-027). | Muy bajo. |
+| T19 | Exposición de la clave privada de la App | Solo la recibe la action que crea el token, en `publish` y `cleanup`; token limitado y revocado al terminar (ADR-025). | Medio: clave de larga duración, y T6 también la alcanza. |
 
 ### 18.4 Repos públicos
 

@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AnalysisArtifact, CandidatesArtifact } from '../../src/audit/index.ts';
@@ -78,6 +78,24 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     const record = read<{ remediations: { status: string }[] }>(repo, 'remediation-run.json');
     expect(schemaErrors('remediation-run', record)).toEqual([]);
     expect(record.remediations.map((r) => r.status)).toEqual(['verified', 'verified']);
+  });
+
+  it('runs no program a .npmrc or a git dependency names (ADR-027)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 're-trap-'));
+    const mark = join(dir, 'executed');
+    const trap = join(dir, 'git.sh');
+    writeFileSync(trap, `#!/bin/sh\ntouch '${mark}'\nexit 1\n`, { mode: 0o755 });
+    const project = npmProject({ 'ansi-regex': '5.0.0' }, '2022-11-01');
+    const manifest = JSON.parse(project['package.json']);
+    manifest.dependencies.trap = 'git+https://github.com/manicho/does-not-exist.git';
+    const npmrc = `git=${trap}\nallow-git=all\nscript-shell=${trap}\nignore-scripts=false\n`;
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: { ...project, 'package.json': JSON.stringify(manifest), '.npmrc': npmrc },
+    });
+    expect(await run(repo, 'analyze')).toBe(0);
+    expect(existsSync(mark)).toBe(false);
+    const analysis = read<AnalysisArtifact>(repo, 'analysis.json');
+    expect(abstentions(analysis)).toHaveProperty('ansi-regex');
   });
 
   it('abstains on major and minor steps with their codes and builds no patch', async () => {

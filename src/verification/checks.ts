@@ -7,6 +7,7 @@ import type {
   VerificationResult,
   VerificationStatus,
 } from '../domain/index.ts';
+import { runNpm } from '../execution/index.ts';
 import type { ToolRunner } from '../execution/index.ts';
 import { sha256Hex } from '../shared/index.ts';
 
@@ -142,19 +143,7 @@ export async function lockProblems(
   runner: ToolRunner,
   projectDir: string,
 ): Promise<{ ok: true; problems: Set<string> } | { ok: false; detail: string }> {
-  const res = await runner.run({
-    command: 'npm',
-    args: [
-      'ls',
-      '--package-lock-only',
-      '--all',
-      '--json',
-      '--ignore-scripts',
-      '--no-audit',
-      '--no-fund',
-      '--no-update-notifier',
-    ],
-    cwd: projectDir,
+  const res = await runNpm(runner, projectDir, ['ls', '--package-lock-only', '--all', '--json'], {
     timeoutMs: 120_000,
     maxOutputBytes: 64 * 1024 * 1024,
   });

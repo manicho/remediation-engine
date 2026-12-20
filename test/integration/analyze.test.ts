@@ -154,6 +154,39 @@ describe('analyze with real analyzers', () => {
     expect(result.note).toMatch(/^1 SQL /);
   });
 
+  it('a pull request cannot silence its own findings (ADR-027)', async () => {
+    const key = ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_');
+    const query = 'pool.query(`SELECT * FROM t WHERE id = ${id}`)';
+    const source = `const { Pool } = require('pg');\nconst pool = new Pool();\nexports.f = (id) => ${query};`;
+    const repo = buildRepo('clean', {
+      headFiles: {
+        'src/comment.js': `${source} // nosemgrep\n`,
+        'src/ignored.js': `${source}\n`,
+        '.semgrepignore': 'src/ignored.js\n',
+        'src/key.js': `exports.a = '${key}'; // gitleaks:allow\n`,
+        'src/key2.js': `exports.b = '${key}';\n`,
+        '.gitleaks.toml': "[extend]\nuseDefault = true\n[allowlist]\npaths = ['src/']\n",
+        '.gitleaksignore': 'src/key2.js:github-pat:1\n',
+        ...lockWith({ minimist: '0.0.8' }),
+        'osv-scanner.toml':
+          "[[PackageOverrides]]\necosystem = 'npm'\nignore = true\nreason = 'x'\n",
+      },
+    });
+    expect(await run(repo, 'analyze')).toBe(0);
+    const found = analysisOf(repo).findings.new.map(
+      (f) => `${f.category} ${String(f.location['filePath'] ?? f.location['packageName'])}`,
+    );
+    expect(new Set(found)).toEqual(
+      new Set([
+        'security.sqli src/comment.js',
+        'security.sqli src/ignored.js',
+        'security.secret src/key.js',
+        'security.secret src/key2.js',
+        'security.dependency.vulnerable minimist',
+      ]),
+    );
+  });
+
   it('S10: an invalid configuration on the base fails closed to detection only, with the error visible', async () => {
     const repo = buildRepo('config-invalid');
     expect(await run(repo, 'analyze')).toBe(0);
