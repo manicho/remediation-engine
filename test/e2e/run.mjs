@@ -1,6 +1,7 @@
 // Drives the acceptance repository: `node test/e2e/run.mjs <setup|run|cleanup> [options]`.
 //   setup   --engine-ref <ref>         create (if needed) and seed the acceptance repository
 //   run     [S1 S5 ...] [--keep]       open one pull request per scenario and verify the outcome
+//           [--jobs <n>]               scenarios at the same time (default 1)
 // Environment: E2E_REPO (default manicho/remediation-engine-e2e), E2E_FORK_OWNER (for S6).
 import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -621,25 +622,32 @@ async function runAll() {
   const { token, scenarios } = buildScenarios(identity.login);
   const ids =
     positional.length > 0 ? positional : Object.keys(scenarios).filter((id) => id !== 'S6');
+  const unknown = ids.filter((id) => !scenarios[id]);
+  if (unknown.length > 0) throw new Error(`Unknown scenarios: ${unknown.join(', ')}`);
   const results = [];
-  for (const id of ids) {
-    const def = scenarios[id];
-    if (!def) throw new Error(`Unknown scenario ${id}`);
-    if (def.fork && !process.env.E2E_FORK_OWNER) {
-      results.push({
-        id,
-        failures: [
-          'NOT RUN: S6 needs a fork owned by another account or organization (set E2E_FORK_OWNER)',
-        ],
-      });
-      continue;
+  const pending = [...ids];
+  // Scenarios share nothing: each one has its own branches and pull requests.
+  const lane = async () => {
+    for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
+      const def = scenarios[id];
+      if (def.fork && !process.env.E2E_FORK_OWNER) {
+        results.push({
+          id,
+          failures: [
+            'NOT RUN: S6 needs a fork owned by another account or organization (set E2E_FORK_OWNER)',
+          ],
+        });
+        continue;
+      }
+      try {
+        results.push(await runScenario(id, def, identity, token));
+      } catch (e) {
+        results.push({ id, failures: [`FAILED: ${e.message}`] });
+      }
     }
-    try {
-      results.push(await runScenario(id, def, identity, token));
-    } catch (e) {
-      results.push({ id, failures: [`FAILED: ${e.message}`] });
-    }
-  }
+  };
+  await Promise.all(Array.from({ length: Number(flag('jobs') ?? 1) }, lane));
+  results.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   for (const r of results) {
     log(
       `\n${r.id}: ${r.failures.length === 0 ? 'PASS' : 'FAIL'}${r.pr ? ` · PR #${r.pr}` : ''}${r.run ? ` · ${r.run}` : ''}`,
