@@ -69,7 +69,8 @@ A fix needs an Anthropic API key (see [Usage](#usage)). Without one the finding 
 
 - Supported: `query` or `execute` calls of `pg` and `mysql2` whose query is a template literal or
   a concatenation written in the call, with values in comparison, assignment or `LIKE` positions.
-  Table and column names, multiple statements and queries built elsewhere are not fixed.
+  Table and column names, multiple statements, statements that take no parameters (`SET`, DDL),
+  values already escaped for SQL and queries built elsewhere are not fixed.
 - The model receives only the enclosing function and the file's imports. A function that contains
   a detected secret is never sent.
 - A proposal is accepted only if nothing but the query call changes and the new call is

@@ -172,6 +172,31 @@ export function isStringOf(e: ts.Expression, value: ts.Expression): boolean {
   return inner !== undefined && printed(inner) === printed(value);
 }
 
+const ESCAPERS = new Set([
+  'escape',
+  'escapeId',
+  'escapeString',
+  'escapeLiteral',
+  'escapeIdentifier',
+]);
+
+/**
+ * Whether `e` already turns its value into SQL text (`db.escape(x)`, `format('%L', x)`, quote
+ * doubling). Binding such a value would escape it twice and change what the query matches.
+ */
+export function escapesForSql(e: ts.Node): boolean {
+  if (ts.isCallExpression(e)) {
+    const callee = ts.isPropertyAccessExpression(e.expression) ? e.expression.name : e.expression;
+    const name = ts.isIdentifier(callee) ? callee.text : '';
+    const [first] = e.arguments;
+    const text = first ? first.getText(e.getSourceFile()) : '';
+    if (ESCAPERS.has(name)) return true;
+    if (name === 'format' && /%[LIs]/.test(text)) return true;
+    if ((name === 'replace' || name === 'replaceAll') && /['"]/.test(text)) return true;
+  }
+  return ts.forEachChild(e, (child) => escapesForSql(child) || undefined) ?? false;
+}
+
 /** `` `prefix${expression}suffix` `` as its three pieces. */
 export function affixedTemplate(
   e: ts.Expression,

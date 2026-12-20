@@ -27,6 +27,7 @@ export {
   importsOf,
   isFunctionExpression,
   isStringOf,
+  escapesForSql,
   lineOf,
   literalText,
   methodOf,

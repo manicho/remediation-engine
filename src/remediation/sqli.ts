@@ -11,6 +11,7 @@ import type {
 import {
   arrayElements,
   enclosingLines,
+  escapesForSql,
   findCalls,
   importsOf,
   isFunctionExpression,
@@ -71,6 +72,11 @@ export function assessSqli(
   if (second && !elements && !isFunctionExpression(second)) {
     return unsupported('The existing query parameters are not an array literal.');
   }
+  if (shape.expressions.some(escapesForSql)) {
+    return unsupported(
+      'A value is already escaped for SQL text; binding it would escape it twice.',
+    );
+  }
   const rules = parameterize(shape.parts, driver, elements?.length ?? 0);
   if (!rules.ok) {
     if (rules.reason === 'IDENTIFIER_POSITION') {
@@ -81,6 +87,9 @@ export function assessSqli(
     }
     if (rules.reason === 'MULTIPLE_STATEMENTS') {
       return no('ABSTAIN_MULTIPLE_STATEMENTS', 'The query holds more than one statement.');
+    }
+    if (rules.reason === 'UNSUPPORTED_STATEMENT') {
+      return unsupported('This kind of SQL statement does not take bound values.');
     }
     return unsupported('A value is interpolated in a position the engine cannot verify.');
   }

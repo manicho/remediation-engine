@@ -265201,12 +265201,14 @@ function lex(text, state) {
   return { state: s, marks };
 }
 var IDENTIFIER_BEFORE = /(\b(from|join|into|update|table|select|order\s+by|group\s+by)\s+|\.)$|\border\s+by\b[^=()]*$/i;
+var DML = /^(\s|\(|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(select|insert|update|delete|replace|with)\b/i;
 var normalizeSql = (sql) => sql.replace(/\s+/g, " ").trim();
 function parameterize(parts, driver, existingParams) {
   const reject = (reason) => ({ ok: false, reason });
   const all = parts.join(" ");
   if (all.includes(";")) return reject("MULTIPLE_STATEMENTS");
   if (all.includes("\\") || all.includes("??")) return reject("UNSUPPORTED_CONTEXT");
+  if (!DML.test(parts[0] ?? "")) return reject("UNSUPPORTED_STATEMENT");
   const n = parts.length - 1;
   if (n < 1) return reject("UNSUPPORTED_CONTEXT");
   const rest = [...parts];
@@ -267122,6 +267124,25 @@ function isStringOf(e, value) {
   if (wrapped(value)) return printed(e) === printed(value);
   const inner = wrapped(e);
   return inner !== void 0 && printed(inner) === printed(value);
+}
+var ESCAPERS = /* @__PURE__ */ new Set([
+  "escape",
+  "escapeId",
+  "escapeString",
+  "escapeLiteral",
+  "escapeIdentifier"
+]);
+function escapesForSql(e) {
+  if (import_typescript.default.isCallExpression(e)) {
+    const callee = import_typescript.default.isPropertyAccessExpression(e.expression) ? e.expression.name : e.expression;
+    const name = import_typescript.default.isIdentifier(callee) ? callee.text : "";
+    const [first] = e.arguments;
+    const text = first ? first.getText(e.getSourceFile()) : "";
+    if (ESCAPERS.has(name)) return true;
+    if (name === "format" && /%[LIs]/.test(text)) return true;
+    if ((name === "replace" || name === "replaceAll") && /['"]/.test(text)) return true;
+  }
+  return import_typescript.default.forEachChild(e, (child) => escapesForSql(child) || void 0) ?? false;
 }
 function affixedTemplate(e) {
   if (!import_typescript.default.isTemplateExpression(e) || e.templateSpans.length !== 1) return void 0;
@@ -269288,6 +269309,11 @@ function assessSqli(finding, content, maxChangedLines) {
   if (second && !elements && !isFunctionExpression(second)) {
     return unsupported("The existing query parameters are not an array literal.");
   }
+  if (shape.expressions.some(escapesForSql)) {
+    return unsupported(
+      "A value is already escaped for SQL text; binding it would escape it twice."
+    );
+  }
   const rules = parameterize(shape.parts, driver, elements?.length ?? 0);
   if (!rules.ok) {
     if (rules.reason === "IDENTIFIER_POSITION") {
@@ -269298,6 +269324,9 @@ function assessSqli(finding, content, maxChangedLines) {
     }
     if (rules.reason === "MULTIPLE_STATEMENTS") {
       return no("ABSTAIN_MULTIPLE_STATEMENTS", "The query holds more than one statement.");
+    }
+    if (rules.reason === "UNSUPPORTED_STATEMENT") {
+      return unsupported("This kind of SQL statement does not take bound values.");
     }
     return unsupported("A value is interpolated in a position the engine cannot verify.");
   }
@@ -271263,6 +271292,9 @@ function checkParameterization(fileName, before, after, callStart, driver) {
   const existing = first ? arrayElements(first) : void 0;
   if (first && !existing && !isFunctionExpression(first)) {
     return no("UNSUPPORTED_QUERY_SHAPE", "The original parameters are not an array literal.");
+  }
+  if (shape.expressions.some(escapesForSql)) {
+    return no("UNSUPPORTED_INTERPOLATION_CONTEXT", "A value is already escaped for SQL text.");
   }
   const rules = parameterize(shape.parts, driver, existing?.length ?? 0);
   if (!rules.ok) {
