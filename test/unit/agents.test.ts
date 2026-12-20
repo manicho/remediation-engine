@@ -14,7 +14,7 @@ const request: RemediationRequest = {
   findingId: 'e'.repeat(64),
   ruleId: 're.sqli.pg.template-literal',
   patternId: 'sqli.pg.template-literal',
-  promptTemplateVersion: 'sqli-parameterize@1',
+  promptTemplateVersion: 'sqli-parameterize@2',
   driver: 'pg',
   method: 'query',
   language: 'javascript',

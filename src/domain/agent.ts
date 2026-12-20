@@ -2,7 +2,7 @@ import type { SqliPatternId } from './findings.ts';
 import type { AbstentionCode, SqlDriver } from './remediation.ts';
 
 /** Version of the prompt template sent to the agent (docs §15.3). */
-export const PROMPT_TEMPLATE_VERSION = 'sqli-parameterize@1';
+export const PROMPT_TEMPLATE_VERSION = 'sqli-parameterize@2';
 
 /** Everything an agent provider receives about one finding (docs §13.3). Nothing else is sent. */
 export interface RemediationRequest {

@@ -14,8 +14,10 @@ import {
   arrayElements,
   callAt,
   isFunctionExpression,
+  isStringOf,
   lineOf,
   literalText,
+  methodOf,
   onlyCallDiffers,
   parseSource,
   printed,
@@ -89,6 +91,9 @@ export function checkParameterization(
       'The new query is not the original with placeholders in place of the values.',
     );
   }
+  // ADR-020: `query()` of mysql2 below 3.17 expands an object into SQL (`k` = v), so values the
+  // interpolation used to turn into text must still arrive as text.
+  const coerce = driver === 'mysql2' && methodOf(original) === 'query';
   const elements = newParams ? arrayElements(newParams) : undefined;
   if (!elements || elements.length !== rules.value.params.length) {
     return no(
@@ -105,7 +110,7 @@ export function checkParameterization(
     } else {
       const value = shape.expressions[expected.index] as Expression;
       if (expected.prefix === '' && expected.suffix === '') {
-        matches = printed(element) === printed(value);
+        matches = coerce ? isStringOf(element, value) : printed(element) === printed(value);
       } else {
         const t = affixedTemplate(element);
         matches =

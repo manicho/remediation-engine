@@ -26,6 +26,7 @@ export {
   findCalls,
   importsOf,
   isFunctionExpression,
+  isStringOf,
   lineOf,
   literalText,
   methodOf,
