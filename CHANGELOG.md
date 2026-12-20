@@ -7,8 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- SQL queries whose text no input can change (constants, generated placeholders, converted
+  numbers, names quoted by the driver) are no longer reported. The report says how many were left
+  out.
+
 ### Security
 
+- Values escaped for SQL before reaching the query, through a variable, a property or a local
+  function, are recognised without asking the model, and no fix is attempted.
 - No fix is attempted in statements that take no parameters, or for values already escaped for
   SQL, where binding them would break the query.
 - Fixes of `query()` in `mysql2` pass values as text, so that an object in a request body cannot

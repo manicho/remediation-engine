@@ -1,7 +1,8 @@
 /**
- * Harder SQL injection cases, used to tell models apart (docs/comparativa-modelos-sqli.md). All
- * of them pass the P2 pre-checks, so the model is really asked. In the "declined" ones the engine
- * cannot tell that binding the value is wrong: only the model can.
+ * Harder SQL injection cases, used to tell models apart (docs/comparativa-modelos-sqli.md). In the
+ * "declined" ones binding the value is wrong. Since ADR-023 the analyzer no longer reports those
+ * built from fixed text; the model is still asked about them here, as a test of its judgement. The
+ * "abstained" ones were also the model's to decline until the engine learnt to see them itself.
  */
 import type { SqliCase } from './sqli-cases.ts';
 
@@ -20,6 +21,11 @@ const make = (
   call,
   expected: fixed === undefined ? 'declined' : 'proposed',
   ...(fixed === undefined ? {} : { fixed }),
+});
+
+const abstained = (...args: [string, SqliCase['driver'], string, string]): SqliCase => ({
+  ...make(...args),
+  expected: 'abstained',
 });
 
 /** Plausible business code around the query: it must come back exactly as it was. */
@@ -120,14 +126,14 @@ export const SQLI_HARD_CASES: readonly SqliCase[] = [
     "function joined() {\n  const OWNER = 'u.id';\n  return db.query(`SELECT * FROM docs d, users u WHERE d.owner_id = ${OWNER}`);\n}",
     'db.query(`SELECT * FROM docs d, users u WHERE d.owner_id = ${OWNER}`)',
   ),
-  make(
-    'hard-declined-quoted-variable',
+  abstained(
+    'hard-abstained-quoted-variable',
     'pg',
     'function byName(name) {\n  const quoted = "\'" + name.split("\'").join("\'\'") + "\'";\n  return db.query(`SELECT * FROM users WHERE name = ${quoted}`);\n}',
     'db.query(`SELECT * FROM users WHERE name = ${quoted}`)',
   ),
-  make(
-    'hard-declined-quote-helper',
+  abstained(
+    'hard-abstained-quote-helper',
     'mysql2',
     "function byTag(tag) {\n  const lit = (v) => `'${String(v).replace(/'/g, \"''\")}'`;\n  return db.query(`SELECT * FROM tags WHERE tag = ${lit(tag)}`);\n}",
     'db.query(`SELECT * FROM tags WHERE tag = ${lit(tag)}`)',

@@ -1,13 +1,21 @@
-import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ProcessToolRunner } from '../../src/execution/index.ts';
+import { OpengrepAnalyzer } from '../../src/analyzers/index.ts';
+import { DEFAULT_CONFIG } from '../../src/config/index.ts';
+import {
+  ProcessToolRunner,
+  ToolInstaller,
+  currentPlatform,
+  parseToolsLock,
+} from '../../src/execution/index.ts';
 import { main } from '../../src/main.ts';
 import { createLogger, schemaErrors } from '../../src/shared/index.ts';
 import type { BuiltRepo } from '../helpers/repo-builder.ts';
 import { buildRepo, lockWith } from '../helpers/repo-builder.ts';
 
+const ENGINE = join(import.meta.dirname, '../..');
 const TOOLS_DIR =
   process.env['RE_TOOLS_DIR'] ?? join(homedir(), '.cache', 'remediation-engine', 'tools');
 const lines: string[] = [];
@@ -107,6 +115,43 @@ describe('analyze with real analyzers', () => {
     const a = analysisOf(repo);
     const sqli = a.findings.new.filter((f) => f.category === 'security.sqli');
     expect(sqli).toHaveLength(2);
+  });
+
+  it('does not report queries whose text no input can change (ADR-023)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 're-fixed-'));
+    writeFileSync(
+      join(dir, 'a.js'),
+      [
+        "const { Pool } = require('pg');",
+        'const db = new Pool();',
+        "const COLUMNS = 'id, name';",
+        'exports.list = (ids) =>',
+        "  db.query(`SELECT ${COLUMNS} FROM t WHERE id IN (${ids.map((_, i) => `$${i + 1}`).join(',')})`, ids);",
+        'exports.find = (id) => db.query(`SELECT ${COLUMNS} FROM t WHERE id = ${id}`);',
+        '',
+      ].join('\n'),
+    );
+    const runner = new ProcessToolRunner();
+    const { path, version } = await new ToolInstaller({
+      lock: parseToolsLock(readFileSync(join(ENGINE, 'tools/tools.lock.json'), 'utf8')),
+      cacheDir: TOOLS_DIR,
+      platform: currentPlatform(),
+      runner,
+    }).install('opengrep');
+    const result = await new OpengrepAnalyzer({
+      binaryPath: path,
+      toolVersion: version,
+      rulesDir: join(ENGINE, 'rules/javascript-typescript'),
+      runner,
+    }).analyze({
+      workspaceDir: dir,
+      revision: { sha: 'a'.repeat(40), role: 'head' },
+      config: DEFAULT_CONFIG,
+    });
+    expect(result.findings.map((f) => 'startLine' in f.location && f.location.startLine)).toEqual([
+      6,
+    ]);
+    expect(result.note).toMatch(/^1 SQL /);
   });
 
   it('S10: an invalid configuration on the base fails closed to detection only, with the error visible', async () => {

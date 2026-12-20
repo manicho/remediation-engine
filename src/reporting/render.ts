@@ -358,7 +358,7 @@ export function renderJobSummary(run: RunRecord): string {
     );
     for (const a of run.analyzers) {
       lines.push(
-        `| ${cell(a.id)}${a.note ? ` (${cell(a.note.split(':')[0] ?? '')})` : ''} | ${code(a.version)} | ${a.status} | ${(a.durationMs / 1000).toFixed(1)} s |`,
+        `| ${cell(a.id)}${a.note ? ` (${cell(a.status === 'completed' ? a.note : (a.note.split(':')[0] ?? ''))})` : ''} | ${code(a.version)} | ${a.status} | ${(a.durationMs / 1000).toFixed(1)} s |`,
       );
     }
   }

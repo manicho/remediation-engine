@@ -29,5 +29,7 @@ Las abstenciones restantes son sobre todo identificadores (904) y consultas cons
 
 ## Consecuencias y límites
 
+> Los dos límites siguientes se abordan en [ADR-023](ADR-023-origen-de-los-valores-en-sqli.md).
+
 - Un valor escapado antes, en una variable intermedia o con una función propia, no se detecta: depende de que el modelo decline.
 - La regla de detección marca cualquier interpolación, incluidas constantes. En código real buena parte de los hallazgos no son explotables; refinarla queda para M5.
