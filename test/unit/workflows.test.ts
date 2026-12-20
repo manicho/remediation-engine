@@ -335,6 +335,42 @@ describe('remediation.yml (the product)', () => {
   });
 });
 
+describe('release.yml', () => {
+  const wf = load('release.yml');
+
+  it('starts with a version tag or by hand, and grants nothing by default', () => {
+    expect(wf.on).toEqual({
+      push: { tags: ['v[0-9]+.[0-9]+.[0-9]+'] },
+      workflow_dispatch: null,
+    });
+    expect(wf.permissions).toEqual({});
+  });
+
+  it('keeps the code of dependencies away from every write permission', () => {
+    expect(wf.jobs['build']?.permissions).toEqual({ contents: 'read' });
+    for (const name of ['attest', 'publish']) {
+      expect(JSON.stringify(wf.jobs[name]), name).not.toMatch(/npm |npx /);
+    }
+  });
+
+  it('attests the committed bundle, without running anything, after reproducing it', () => {
+    const job = wf.jobs['attest'];
+    expect(job?.needs).toBe('build');
+    expect(job?.permissions).toEqual({
+      contents: 'read',
+      'id-token': 'write',
+      attestations: 'write',
+    });
+    expect((job?.steps ?? []).every((s) => s.run === undefined)).toBe(true);
+    expect(job?.steps?.at(-1)?.with).toEqual({ 'subject-path': 'dist/index.js' });
+  });
+
+  it('publishes only from a tag', () => {
+    expect(wf.jobs['publish']?.if).toBe("${{ github.ref_type == 'tag' }}");
+    expect(wf.jobs['publish']?.permissions).toEqual({ contents: 'write' });
+  });
+});
+
 describe('ci.yml', () => {
   it('runs with read-only contents by default', () => {
     expect(load('ci.yml').permissions).toEqual({ contents: 'read' });
