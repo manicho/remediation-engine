@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manicho/remediation-engine/schemas/remediation-outcome.v1.schema.json",
+  "title": "How a remediation pull request ended (remediation-outcome.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "repository",
+    "recordedAt",
+    "run",
+    "originalPullRequest",
+    "remediationPullRequest",
+    "outcome",
+    "endedBy",
+    "fixes",
+    "foreignCommits"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[^/]+/[^/]+$"
+    },
+    "recordedAt": {
+      "type": "string"
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "originalPullRequest": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "remediationPullRequest": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "outcome": {
+      "enum": ["merged", "closed"]
+    },
+    "endedBy": {
+      "enum": ["remediation-pull-request", "original-pull-request"]
+    },
+    "fixes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["remediatorId", "findingIds", "runId", "engineVersion"],
+        "properties": {
+          "remediatorId": {
+            "enum": ["npm-dependency", "sqli-parameterize"]
+          },
+          "findingIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "runId": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "promptTemplateVersion": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "foreignCommits": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

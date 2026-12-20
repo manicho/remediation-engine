@@ -38,6 +38,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function noreplyIdentity() {
   const user = api('user');
   return {
+    login: user.login,
     name: user.name || user.login,
     email: `${user.id}+${user.login}@users.noreply.github.com`,
   };

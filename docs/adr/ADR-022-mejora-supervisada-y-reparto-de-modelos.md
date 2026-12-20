@@ -1,6 +1,6 @@
 # ADR-022 — Mejora supervisada y reparto de modelos para llegar a Haiku
 
-- **Estado**: Propuesta (no implementada; no forma parte del MVP)
+- **Estado**: Propuesta. Solo la fase M5 está aceptada e implementada ([ADR-024](ADR-024-registro-de-abstenciones-y-desenlaces.md)); el resto no forma parte del MVP
 - **Fecha**: 2026-12-19
 - **Relacionadas**: ADR-005, ADR-006, ADR-007, ADR-009, ADR-019, ADR-021
 
@@ -17,8 +17,8 @@ El objetivo es poder usar modelos más baratos, con Haiku como meta, mediante un
 | Señal | Hoy |
 |---|---|
 | Arreglo descartado, con modelo y versión de prompt | Ya está en `remediation-run.json` |
-| El modelo declina | Se registra la abstención, no el modelo |
-| PR de arreglo fusionado o cerrado sin fusionar | No se registra |
+| El modelo declina | Se registra la abstención y el modelo (ADR-024) |
+| PR de arreglo fusionado o cerrado sin fusionar | Se registra en `remediation-outcome.json` (ADR-024) |
 | Arreglo revertido o test que falla después | No se registra |
 
 ### Reparto y escalado
@@ -51,13 +51,12 @@ El objetivo es poder usar modelos más baratos, con Haiku como meta, mediante un
 | `v1.2` | Bucle de mejora | Dado un fallo conocido, genera el caso y abre un PR que lo corrige sin empeorar los demás |
 | Según los datos | Haiku por defecto en las clases de caso que lo superen | Criterio de `v1.1`, sostenido, y un ADR que lo registre |
 
-La fase de M5 amplía su alcance y se confirmará al empezar ese hito.
+La fase de M5 se confirmó al empezar ese hito.
 
 ## Por decidir antes de implementar
 
 - El umbral exacto de «casi tantos arreglos» y «claramente menor».
 - El tamaño del conjunto ampliado y de su parte reservada. Hoy son 39 casos, todos escritos para el proyecto.
-- Cómo observar el desenlace de un PR de arreglo que se cierra después que el PR original.
 - El presupuesto por ronda de medición (la de casos difíciles costó unos 1,40 USD).
 
 ## Alternativas

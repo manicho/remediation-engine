@@ -45,8 +45,8 @@ function upsertFile(repo, branch, path, content, message, identity) {
     message: `${message}\n\nSigned-off-by: ${identity.name} <${identity.email}>`,
     content: Buffer.from(content).toString('base64'),
     branch,
-    author: identity,
-    committer: identity,
+    author: { name: identity.name, email: identity.email },
+    committer: { name: identity.name, email: identity.email },
     ...(sha ? { sha } : {}),
   });
 }
@@ -168,7 +168,11 @@ function downloadRecord(run) {
     walk(dir);
     return found[0] ? JSON.parse(readFileSync(found[0], 'utf8')) : undefined;
   };
-  return { record: read('remediation-run.json'), analysis: read('analysis.json') };
+  return {
+    record: read('remediation-run.json'),
+    analysis: read('analysis.json'),
+    outcome: read('remediation-outcome.json'),
+  };
 }
 
 /** Creates a fork of the acceptance repository owned by another account or organization (S6). */
@@ -317,25 +321,79 @@ async function idempotencyFlow(run, base0, first, identity) {
   return failures;
 }
 
+/** The run a `closed` event started after `since` for the pull request whose head is `sha`. */
+async function cleanupRunOf(sha, since) {
+  const deadline = Date.now() + 10 * 60_000;
+  while (Date.now() < deadline) {
+    await sleep(10_000);
+    const done = api(`repos/${REPO}/actions/runs?head_sha=${sha}&event=pull_request&per_page=20`)
+      .workflow_runs.filter(
+        (r) => r.name === WORKFLOW_NAME && new Date(r.created_at).getTime() >= since,
+      )
+      .find((r) => r.status === 'completed');
+    if (done) return done;
+  }
+  return undefined;
+}
+
+/** Whether the run recorded how the second pull request ended, and as expected. */
+function outcomeFailures(run, expected) {
+  const { outcome } = downloadRecord(run);
+  if (!outcome) return ['FAILED: the outcome of the second pull request is not recorded'];
+  try {
+    assertSchema('remediation-outcome', outcome);
+  } catch (e) {
+    return [`FAILED: remediation-outcome.json invalid: ${e.message}`];
+  }
+  return Object.entries(expected)
+    .filter(([k, v]) => outcome[k] !== v)
+    .map(([k, v]) => `FAILED: outcome.${k} is ${outcome[k]}, expected ${v}`);
+}
+
+/** A person merges the second pull request: its outcome, with the models, must be recorded. */
+async function mergeFlow(base0, ctx) {
+  const n = ctx.remediationPr?.number;
+  if (!n) return ['FAILED: there is no second pull request to merge'];
+  const t0 = Date.now() - 5000;
+  apiWithBody('PUT', `repos/${REPO}/pulls/${n}/merge`, { merge_method: 'squash' });
+  const done = await cleanupRunOf(ctx.remediationTip, t0);
+  if (!done) return ['FAILED: merging the second pull request started no run'];
+  if (done.conclusion !== 'success') {
+    return [`FAILED: the run of the merge is ${done.conclusion} (${done.html_url})`];
+  }
+  log(`S16: merge recorded by ${done.html_url}`);
+  const failures = outcomeFailures(done, {
+    originalPullRequest: base0.prNumber,
+    remediationPullRequest: n,
+    outcome: 'merged',
+    endedBy: 'remediation-pull-request',
+    foreignCommits: 0,
+  });
+  const { outcome } = downloadRecord(done);
+  if (!outcome?.fixes.every((f) => f.model?.startsWith('claude-opus-'))) {
+    failures.push('FAILED: the outcome names the model of each fix');
+  }
+  return failures;
+}
+
 /** Closing the original pull request removes the second one and its branch. */
 async function closeFlow(base0, ctx) {
   const failures = [];
   const t0 = Date.now() - 5000;
   gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${base0.prNumber}`, '-f', 'state=closed']);
-  const deadline = Date.now() + 10 * 60_000;
-  let done;
-  while (Date.now() < deadline && !done) {
-    await sleep(10_000);
-    done = api(
-      `repos/${REPO}/actions/runs?head_sha=${base0.headSha}&event=pull_request&per_page=20`,
-    )
-      .workflow_runs.filter((r) => new Date(r.created_at).getTime() >= t0)
-      .find((r) => r.status === 'completed');
-  }
+  const done = await cleanupRunOf(base0.headSha, t0);
   if (!done) return ['FAILED: the cleanup run did not complete'];
   if (done.conclusion !== 'success')
     failures.push(`FAILED: cleanup conclusion is ${done.conclusion}`);
   const rem = ctx.remediationPr && api(`repos/${REPO}/pulls/${ctx.remediationPr.number}`);
+  failures.push(
+    ...outcomeFailures(done, {
+      originalPullRequest: base0.prNumber,
+      remediationPullRequest: ctx.remediationPr?.number,
+      outcome: 'closed',
+      endedBy: 'original-pull-request',
+    }),
+  );
   ctx.closed = {
     secondPrState: rem?.state,
     branchDeleted:
@@ -482,6 +540,9 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
   if (def.flow === 'idempotency') {
     failures.push(...(await idempotencyFlow(run, base0, ctx, identity)));
   }
+  if (def.flow === 'merge') {
+    failures.push(...(await mergeFlow(base0, ctx)));
+  }
   if (def.flow === 'close') {
     failures.push(...(await closeFlow(base0, ctx)));
   }
@@ -498,7 +559,7 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
 
 async function runAll() {
   const identity = noreplyIdentity();
-  const { token, scenarios } = buildScenarios();
+  const { token, scenarios } = buildScenarios(identity.login);
   const ids =
     positional.length > 0 ? positional : Object.keys(scenarios).filter((id) => id !== 'S6');
   const results = [];

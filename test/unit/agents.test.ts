@@ -145,8 +145,17 @@ describe('AnthropicProvider', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it.each(['max-tokens', 'not-json'])('retries once after %s, then gives up', async (name) => {
-    const { sent, propose } = provider([name, name]);
+  it('does not pay twice for an answer cut at the token limit', async () => {
+    const { sent, propose } = provider(['max-tokens']);
+    const error = await failureOf(propose());
+    expect(error).toMatchObject({ failure: 'invalid-output', model: 'claude-opus-5-5' });
+    expect(error.message).toBe('The response was cut at the token limit.');
+    expect(sent).toHaveLength(1);
+    expect(error.usage?.inputTokens).toBe(900);
+  });
+
+  it('retries once after an answer that is not JSON, then gives up', async () => {
+    const { sent, propose } = provider(['not-json', 'not-json']);
     const error = await failureOf(propose());
     expect(error.failure).toBe('invalid-output');
     expect(sent).toHaveLength(2);
@@ -163,6 +172,7 @@ describe('AnthropicProvider', () => {
     const error = await failureOf(provider([status]).propose());
     expect(error.failure).toBe('unavailable');
     expect(error.message).toContain(String(status));
+    expect(error.model).toBe('claude-opus-5-5');
     expect(error.message).not.toContain(FAKE_TOKEN);
   });
 });

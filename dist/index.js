@@ -265718,6 +265718,19 @@ var common_v1_schema_default = {
             },
             detail: {
               type: "string"
+            },
+            agent: {
+              type: "object",
+              additionalProperties: false,
+              required: ["model", "promptTemplateVersion"],
+              properties: {
+                model: {
+                  type: "string"
+                },
+                promptTemplateVersion: {
+                  type: "string"
+                }
+              }
             }
           }
         },
@@ -266978,6 +266991,102 @@ var remediation_run_v1_schema_default = {
   }
 };
 
+// schemas/remediation-outcome.v1.schema.json
+var remediation_outcome_v1_schema_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://github.com/manicho/remediation-engine/schemas/remediation-outcome.v1.schema.json",
+  title: "How a remediation pull request ended (remediation-outcome.json)",
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "schemaVersion",
+    "repository",
+    "recordedAt",
+    "run",
+    "originalPullRequest",
+    "remediationPullRequest",
+    "outcome",
+    "endedBy",
+    "fixes",
+    "foreignCommits"
+  ],
+  properties: {
+    schemaVersion: {
+      const: "1.0.0"
+    },
+    repository: {
+      type: "string",
+      pattern: "^[^/]+/[^/]+$"
+    },
+    recordedAt: {
+      type: "string"
+    },
+    run: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: {
+        id: {
+          type: "string"
+        },
+        url: {
+          type: "string"
+        }
+      }
+    },
+    originalPullRequest: {
+      type: "integer",
+      minimum: 1
+    },
+    remediationPullRequest: {
+      type: "integer",
+      minimum: 1
+    },
+    outcome: {
+      enum: ["merged", "closed"]
+    },
+    endedBy: {
+      enum: ["remediation-pull-request", "original-pull-request"]
+    },
+    fixes: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["remediatorId", "findingIds", "runId", "engineVersion"],
+        properties: {
+          remediatorId: {
+            enum: ["npm-dependency", "sqli-parameterize"]
+          },
+          findingIds: {
+            type: "array",
+            items: {
+              type: "string",
+              pattern: "^[0-9a-f]{64}$"
+            }
+          },
+          runId: {
+            type: "string"
+          },
+          engineVersion: {
+            type: "string"
+          },
+          model: {
+            type: "string"
+          },
+          promptTemplateVersion: {
+            type: "string"
+          }
+        }
+      }
+    },
+    foreignCommits: {
+      type: "integer",
+      minimum: 0
+    }
+  }
+};
+
 // src/shared/schemas.ts
 var SCHEMAS = {
   analysis: analysis_v1_schema_default,
@@ -266985,7 +267094,8 @@ var SCHEMAS = {
   config: config_v1_schema_default,
   "dynamic-results": dynamic_results_v1_schema_default,
   proposals: proposals_v1_schema_default,
-  "remediation-run": remediation_run_v1_schema_default
+  "remediation-run": remediation_run_v1_schema_default,
+  "remediation-outcome": remediation_outcome_v1_schema_default
 };
 var ajv = new import__.default({ strict: true, allErrors: true });
 ajv.addSchema(common_v1_schema_default);
@@ -269081,7 +269191,8 @@ var ARTIFACT_FILES = {
   candidates: "candidates.json",
   proposals: "proposals.json",
   "dynamic-results": "dynamic-results.json",
-  "remediation-run": "remediation-run.json"
+  "remediation-run": "remediation-run.json",
+  "remediation-outcome": "remediation-outcome.json"
 };
 function buildManifest(remediations) {
   const verified = remediations.filter((r) => r.status === "verified");
@@ -269333,6 +269444,10 @@ function parsePullRequestEvent(payload, repository) {
     headRepository: pr.head.repo?.full_name ?? "unknown/unknown"
   };
 }
+function readMerged(env = process.env) {
+  const payload = JSON.parse(readFileSync(env["GITHUB_EVENT_PATH"] ?? "", "utf8"));
+  return payload.pull_request?.merged === true;
+}
 function readPullRequestEvent(repository, env = process.env) {
   const path3 = env["GITHUB_EVENT_PATH"];
   if (!path3) throw new EngineError("INTERNAL_ERROR", "GITHUB_EVENT_PATH is not set.");
@@ -269340,6 +269455,12 @@ function readPullRequestEvent(repository, env = process.env) {
 }
 
 // src/github/client.ts
+var comparedCommit = (c) => ({
+  sha: c.sha,
+  message: c.commit.message,
+  authorLogin: c.author?.login ?? "",
+  authorType: c.author?.type ?? ""
+});
 var GitHubClient = class {
   o;
   base;
@@ -269429,13 +269550,24 @@ var GitHubClient = class {
   }
   /** Commits reachable from `head` but not from `base` (oldest first), with their GitHub author. */
   async compareCommits(base, head) {
-    const r = await this.request("GET", `${this.repoPath}/compare/${base}...${head}?per_page=100`);
-    return r.commits.map((c) => ({
-      sha: c.sha,
-      message: c.commit.message,
-      authorLogin: c.author?.login ?? "",
-      authorType: c.author?.type ?? ""
-    }));
+    const r = await this.request(
+      "GET",
+      `${this.repoPath}/compare/${base}...${head}?per_page=100`
+    );
+    return r.commits.map(comparedCommit);
+  }
+  /** Commits of a pull request, which outlive its branch. GitHub lists at most 250. */
+  async listPullRequestCommits(prNumber) {
+    const out = [];
+    for (let page = 1; page <= 3; page++) {
+      const items = await this.request(
+        "GET",
+        `${this.repoPath}/pulls/${prNumber}/commits?per_page=100&page=${page}`
+      );
+      out.push(...items.map(comparedCommit));
+      if (items.length < 100) break;
+    }
+    return out;
   }
   /** UTF-8 content of a file at a revision (blob API, so files over 1 MB work). */
   async getFileText(path3, ref) {
@@ -270332,7 +270464,7 @@ function isPublished(run2) {
 function decisionText(run2, d) {
   if (!d) return "\u2014";
   if (d.action === "abstain") {
-    return d.code.startsWith("DETECT_ONLY") ? `Detection only (${code(d.code)})` : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? "")})`;
+    return d.code.startsWith("DETECT_ONLY") ? `Detection only (${code(d.code)})` : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? "")}${d.agent ? `; ${code(d.agent.model)}` : ""})`;
   }
   const r = remediationFor(run2, d.findingId);
   if (!r) return "Fix proposed";
@@ -271274,6 +271406,8 @@ var TRAILER_RUN_ID = "Remediation-Run-Id";
 var TRAILER_FINDING_ID = "Remediation-Finding-Id";
 var TRAILER_BASE_SHA = "Remediation-Base-Sha";
 var TRAILER_ENGINE_VERSION = "Remediation-Engine-Version";
+var TRAILER_MODEL = "Remediation-Model";
+var TRAILER_PROMPT = "Remediation-Prompt";
 function commitMessageWithTrailers(remediation, meta) {
   return [
     remediation.commitMessage.trimEnd(),
@@ -271282,19 +271416,24 @@ function commitMessageWithTrailers(remediation, meta) {
     ...[...remediation.findingIds].sort().map((id) => `${TRAILER_FINDING_ID}: ${id}`),
     `${TRAILER_BASE_SHA}: ${meta.baseSha}`,
     `${TRAILER_ENGINE_VERSION}: ${meta.engineVersion}`,
+    ...remediation.agent ? [
+      `${TRAILER_MODEL}: ${remediation.agent.model}`,
+      `${TRAILER_PROMPT}: ${remediation.agent.promptTemplateVersion}`
+    ] : [],
     ""
   ].join("\n");
 }
-function parseTrailers(message) {
-  const paragraphs = message.trimEnd().split(/\n\s*\n/);
-  const last = paragraphs[paragraphs.length - 1] ?? "";
-  const out = {};
-  for (const line of last.split("\n")) {
+function trailerLines(message) {
+  const last = message.trimEnd().split(/\n\s*\n/).at(-1) ?? "";
+  return last.split("\n").flatMap((line) => {
     const m = /^([A-Za-z][A-Za-z0-9-]*):\s*(.+)$/.exec(line.trim());
-    if (m && out[m[1]] === void 0) out[m[1]] = m[2].trim();
-  }
-  return out;
+    return m ? [[m[1], m[2].trim()]] : [];
+  });
 }
+function parseTrailers(message) {
+  return Object.fromEntries(trailerLines(message).reverse());
+}
+var trailerValues = (message, key) => trailerLines(message).filter(([k]) => k === key).map(([, value]) => value);
 
 // src/publication/publisher.ts
 var remediationBranch = (prNumber) => `remediation-engine/pr-${prNumber}`;
@@ -271426,6 +271565,30 @@ async function publishRemediations(input) {
     throw e;
   }
 }
+function originalPullRequest(branch) {
+  const m = /^remediation-engine\/pr-(\d+)$/.exec(branch);
+  return m ? Number(m[1]) : void 0;
+}
+async function publishedFixes(scm, prNumber) {
+  const commits = await scm.listPullRequestCommits(prNumber);
+  const own = commits.filter(isEngineCommit);
+  return {
+    foreignCommits: commits.length - own.length,
+    fixes: own.map(({ message }) => {
+      const t = parseTrailers(message);
+      const model = t[TRAILER_MODEL];
+      const prompt = t[TRAILER_PROMPT];
+      return {
+        remediatorId: message.startsWith("fix(deps)") ? "npm-dependency" : "sqli-parameterize",
+        findingIds: trailerValues(message, TRAILER_FINDING_ID),
+        runId: t[TRAILER_RUN_ID],
+        engineVersion: t[TRAILER_ENGINE_VERSION] ?? "",
+        ...model ? { model } : {},
+        ...prompt ? { promptTemplateVersion: prompt } : {}
+      };
+    })
+  };
+}
 async function cleanupRemediation(scm, prNumber, comment) {
   const branch = remediationBranch(prNumber);
   const owner = await inspectBranch(scm, branch);
@@ -271453,9 +271616,12 @@ async function runCleanup(ctx) {
   registerSecretsFromEnv(ctx.env);
   const run2 = readRunInfo(ctx.env);
   const pr = readPullRequestEvent(run2.repository, ctx.env);
-  if (pullRequestOrigin(pr) === "fork" || pr.headRef.startsWith(REMEDIATION_BRANCH_PREFIX)) {
+  const done = { mode: "cleanup", status: "completed" };
+  const isRemediation = pr.headRef.startsWith(REMEDIATION_BRANCH_PREFIX);
+  const original = originalPullRequest(pr.headRef);
+  if (pullRequestOrigin(pr) === "fork" || isRemediation && original === void 0) {
     ctx.log.info("Cleanup: nothing to do for this pull request.");
-    return { mode: "cleanup", status: "completed" };
+    return done;
   }
   const token = ctx.env["GITHUB_TOKEN"];
   if (!token) throw new EngineError("GITHUB_API_ERROR", "No token is available for cleanup.");
@@ -271465,33 +271631,78 @@ async function runCleanup(ctx) {
     ...ctx.env["GITHUB_API_URL"] ? { apiUrl: ctx.env["GITHUB_API_URL"] } : {},
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
   });
+  const record = async (ended) => {
+    const { fixes, foreignCommits } = await publishedFixes(client, ended.remediationPullRequest);
+    if (fixes.length === 0) return;
+    const outcome = {
+      schemaVersion: "1.0.0",
+      repository: run2.repository,
+      recordedAt: ctx.now().toISOString(),
+      run: { id: run2.id, ...run2.url ? { url: run2.url } : {} },
+      ...ended,
+      fixes,
+      foreignCommits
+    };
+    await writeArtifact(
+      artifactDir(ctx),
+      ARTIFACT_FILES["remediation-outcome"],
+      "remediation-outcome",
+      outcome
+    );
+    ctx.log.info(
+      `Remediation pull request #${ended.remediationPullRequest}: ${ended.outcome}, ${fixes.length} fix(es).`
+    );
+  };
   try {
+    if (isRemediation && original !== void 0) {
+      const outcome = readMerged(ctx.env) ? "merged" : "closed";
+      await record({
+        originalPullRequest: original,
+        remediationPullRequest: pr.number,
+        outcome,
+        endedBy: "remediation-pull-request"
+      });
+      summary(ctx, `The fixes for #${original} in this pull request were ${outcome}.`);
+      return done;
+    }
     const result3 = await cleanupRemediation(
       client,
       pr.number,
       `Closing this pull request because #${pr.number} was closed.`
     );
-    appendStepSummary(
-      `## \u{1F512} Remediation Engine
-
-Cleanup for #${pr.number}: ${result3.status === "none" ? "no remediation pull request or branch to clean up." : `remediation pull request ${result3.pullRequest ? `#${result3.pullRequest} closed` : "not found"}, branch ${result3.code ? "kept (it holds commits the engine did not make)" : "deleted"}.`}`,
-      ctx.env
+    if (result3.pullRequest !== void 0) {
+      await record({
+        originalPullRequest: pr.number,
+        remediationPullRequest: result3.pullRequest,
+        outcome: "closed",
+        endedBy: "original-pull-request"
+      });
+    }
+    summary(
+      ctx,
+      `Cleanup for #${pr.number}: ${result3.status === "none" ? "no remediation pull request or branch to clean up." : `remediation pull request ${result3.pullRequest ? `#${result3.pullRequest} closed` : "not found"}, branch ${result3.code ? "kept (it holds commits the engine did not make)" : "deleted"}.`}`
     );
     ctx.log.info(`Cleanup: ${result3.status}.`);
-    return { mode: "cleanup", status: "completed" };
+    return done;
   } catch (e) {
     throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
   }
 }
+var summary = (ctx, text2) => appendStepSummary(`## \u{1F512} Remediation Engine
+
+${text2}`, ctx.env);
 
 // src/agents/provider.ts
 var AgentError = class extends Error {
   failure;
   usage;
-  constructor(failure, message, usage) {
+  /** Model that failed: the fallback one, if the provider switched to it. */
+  model;
+  constructor(failure, message, model, usage) {
     super(message);
     this.name = "AgentError";
     this.failure = failure;
+    this.model = model;
     this.usage = usage;
   }
 };
@@ -271566,20 +271777,26 @@ var AnthropicProvider = class {
   capabilities() {
     return { structuredOutput: true, modelId: this.o.model, maxContextTokens: 1e6 };
   }
-  /** One request, plus one retry when the answer is not a valid proposal. */
+  /**
+   * One request, plus one retry when the answer is not a valid proposal. An answer cut at the token
+   * limit is not retried: it would be cut, and billed, again.
+   */
   async proposeRemediation(request, options) {
     let spent = NO_USAGE;
     let problem = "";
+    let model = this.o.model;
     for (let attempt = 0; attempt < 2; attempt++) {
       const response = await this.send(request, options, spent);
       const usage = usageOf(response, this.o.model);
       spent = addUsage(spent, usage);
+      model = response.model;
       if (response.stop_reason === "refusal") {
-        throw new AgentError("refused", "The provider refused the request.", spent);
+        throw new AgentError("refused", "The provider refused the request.", model, spent);
       }
       const parsed = parseProposal(response);
       if (typeof parsed === "string") {
         problem = parsed;
+        if (response.stop_reason === "max_tokens") break;
         continue;
       }
       if (parsed.status === "declined") {
@@ -271597,7 +271814,7 @@ var AnthropicProvider = class {
         model: response.model
       };
     }
-    throw new AgentError("invalid-output", problem, spent);
+    throw new AgentError("invalid-output", problem, model, spent);
   }
   async send(request, options, spent) {
     const content = userMessage(request);
@@ -271623,7 +271840,8 @@ ${content}`);
       const status = e instanceof Anthropic.APIError ? e.status : void 0;
       throw new AgentError(
         "unavailable",
-        status === void 0 ? `The provider could not be reached: ${toErrorMessage(e).slice(0, 200)}` : `The provider answered HTTP ${status}.`,
+        status === void 0 ? `The provider could not be reached: ${toErrorMessage(e).slice(0, 200)}` : status === 401 || status === 403 ? `The provider rejected the API key (HTTP ${status}).` : `The provider answered HTTP ${status}.`,
+        this.o.model,
         spent
       );
     }
@@ -271646,7 +271864,7 @@ function usageOf(response, requested) {
 }
 function parseProposal(response) {
   if (response.stop_reason !== "end_turn") {
-    return `The response stopped with "${String(response.stop_reason)}".`;
+    return response.stop_reason === "max_tokens" ? "The response was cut at the token limit." : `The response stopped with "${String(response.stop_reason)}".`;
   }
   const from = response.content.map((b) => b.type).lastIndexOf("fallback") + 1;
   const text2 = response.content.slice(from).map((b) => b.type === "text" ? b.text ?? "" : "").join("");
@@ -271759,6 +271977,7 @@ async function propose(provider, { findingId, request }) {
     if (!(e instanceof AgentError)) throw e;
     return {
       ...base,
+      model: e.model,
       ...e.usage ? { usage: e.usage } : {},
       status: "abstained",
       abstention: e.failure === "refused" ? "ABSTAIN_AGENT_REFUSED" : e.failure === "invalid-output" ? "ABSTAIN_AGENT_INVALID_OUTPUT" : "ABSTAIN_AGENT_UNAVAILABLE",
@@ -271774,14 +271993,14 @@ import { join as join16 } from "node:path";
 // src/verification/checks.ts
 import { readFile as readFile9 } from "node:fs/promises";
 import { join as join11 } from "node:path";
-function result2(checkId, remediationId2, status, reasonCode, summary2, startedAt, mandatory = true) {
+function result2(checkId, remediationId2, status, reasonCode, summary3, startedAt, mandatory = true) {
   return {
     checkId,
     remediationId: remediationId2,
     status,
     reasonCode,
     mandatory,
-    evidence: { summary: summary2, durationMs: Math.max(0, Date.now() - startedAt) },
+    evidence: { summary: summary3, durationMs: Math.max(0, Date.now() - startedAt) },
     executedIn: "trusted-static"
   };
 }
@@ -272467,7 +272686,7 @@ var STAGE = {
   V9: "Typecheck",
   V10: "Tests"
 };
-function summary(c) {
+function summary2(c) {
   const stage = STAGE[c.checkId];
   switch (c.reasonCode) {
     case "OK":
@@ -272498,7 +272717,7 @@ var combined = (c) => ({
   status: c.status,
   reasonCode: c.reasonCode,
   mandatory: false,
-  evidence: { summary: summary(c), durationMs: c.durationMs },
+  evidence: { summary: summary2(c), durationMs: c.durationMs },
   executedIn: "untrusted-dynamic"
 });
 var unavailable = ["V8", "V9", "V10"].map((checkId) => ({
@@ -272587,17 +272806,22 @@ async function loadProposals(ctx, dir, analysis) {
 }
 function withProposals(analysis, proposals) {
   const outcomes = new Map((proposals?.proposals ?? []).map((p) => [p.findingId, p]));
+  const prompts = new Map(
+    (analysis.sqliContexts ?? []).map((c) => [c.findingId, c.request.promptTemplateVersion])
+  );
   return {
     ...analysis,
     decisions: analysis.decisions.map((d) => {
       if (d.action !== "remediate" || d.remediatorId !== "sqli-parameterize") return d;
       const outcome = outcomes.get(d.findingId);
       if (outcome?.status === "proposed") return d;
+      const promptTemplateVersion = prompts.get(d.findingId);
       return {
         findingId: d.findingId,
         action: "abstain",
         code: outcome?.abstention ?? "ABSTAIN_AGENT_UNAVAILABLE",
-        detail: outcome?.detail ?? "The agent step did not report a result."
+        detail: outcome?.detail ?? "The agent step did not report a result.",
+        ...outcome?.model && promptTemplateVersion ? { agent: { model: outcome.model, promptTemplateVersion } } : {}
       };
     })
   };

@@ -7,8 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `remediation-outcome.json`: whether the pull request with the fixes was merged or closed, with
+  the model behind each fix. Fix commits name their model and prompt.
+- The run record and the report name the model that was asked and gave no fix.
+
 ### Changed
 
+- An answer of the model cut at the token limit is not requested, and paid for, again.
+- A rejected API key is reported as such.
 - SQL queries whose text no input can change (constants, generated placeholders, converted
   numbers, names quoted by the driver) are no longer reported. The report says how many were left
   out.

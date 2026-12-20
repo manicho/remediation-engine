@@ -30,6 +30,7 @@ describe('JSON schemas v1', () => {
       'config.v1.schema.json',
       'dynamic-results.v1.schema.json',
       'proposals.v1.schema.json',
+      'remediation-outcome.v1.schema.json',
       'remediation-run.v1.schema.json',
     ]);
   });

@@ -7,12 +7,20 @@
 export const MODULE_NAME = 'publication' as const;
 
 export { applyUnifiedDiff } from './patch.ts';
-export { cleanupRemediation, publishRemediations, remediationBranch } from './publisher.ts';
+export {
+  cleanupRemediation,
+  originalPullRequest,
+  publishRemediations,
+  publishedFixes,
+  remediationBranch,
+} from './publisher.ts';
 export type { PublishInput, ScmPort } from './publisher.ts';
 export {
   TRAILER_BASE_SHA,
   TRAILER_ENGINE_VERSION,
   TRAILER_FINDING_ID,
+  TRAILER_MODEL,
+  TRAILER_PROMPT,
   TRAILER_RUN_ID,
   commitMessageWithTrailers,
   parseTrailers,

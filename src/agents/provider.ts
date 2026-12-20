@@ -16,11 +16,14 @@ export type AgentFailure = 'refused' | 'invalid-output' | 'unavailable';
 export class AgentError extends Error {
   readonly failure: AgentFailure;
   readonly usage: ProviderUsage | undefined;
+  /** Model that failed: the fallback one, if the provider switched to it. */
+  readonly model: string;
 
-  constructor(failure: AgentFailure, message: string, usage?: ProviderUsage) {
+  constructor(failure: AgentFailure, message: string, model: string, usage?: ProviderUsage) {
     super(message);
     this.name = 'AgentError';
     this.failure = failure;
+    this.model = model;
     this.usage = usage;
   }
 }

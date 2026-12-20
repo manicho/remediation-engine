@@ -7,6 +7,7 @@ import config from '../../schemas/config.v1.schema.json' with { type: 'json' };
 import dynamicResults from '../../schemas/dynamic-results.v1.schema.json' with { type: 'json' };
 import proposals from '../../schemas/proposals.v1.schema.json' with { type: 'json' };
 import remediationRun from '../../schemas/remediation-run.v1.schema.json' with { type: 'json' };
+import remediationOutcome from '../../schemas/remediation-outcome.v1.schema.json' with { type: 'json' };
 import { EngineError } from './errors.ts';
 
 const SCHEMAS = {
@@ -16,6 +17,7 @@ const SCHEMAS = {
   'dynamic-results': dynamicResults,
   proposals,
   'remediation-run': remediationRun,
+  'remediation-outcome': remediationOutcome,
 } as const;
 
 export type SchemaId = keyof typeof SCHEMAS;
