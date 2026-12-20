@@ -4,6 +4,7 @@ import { applyProposal, assessSqli } from '../../src/remediation/index.ts';
 import { onlyCallDiffers, parseSource, syntaxError } from '../../src/shared/index.ts';
 import { checkParameterization } from '../../src/verification/index.ts';
 import { SQLI_CASES, sourceOf } from '../quality/sqli-cases.ts';
+import { SQLI_HARD_CASES } from '../quality/sqli-hard-cases.ts';
 import type { SqliCase } from '../quality/sqli-cases.ts';
 import { findingAt } from '../helpers/sqli.ts';
 
@@ -252,6 +253,8 @@ describe('V4 parameterization equivalence', () => {
   });
 });
 
+const ALL_CASES = [...SQLI_CASES, ...SQLI_HARD_CASES];
+
 describe('quality set', () => {
   const assess = (c: SqliCase) => {
     const source = sourceOf(c);
@@ -266,13 +269,13 @@ describe('quality set', () => {
     expect(new Set(SQLI_CASES.map((c) => c.id)).size).toBe(SQLI_CASES.length);
   });
 
-  it.each(SQLI_CASES.map((c) => [c.id, c] as const))('%s passes the pre-checks', (_id, c) => {
+  it.each(ALL_CASES.map((c) => [c.id, c] as const))('%s passes the pre-checks', (_id, c) => {
     const { request } = assess(c);
     expect(request.region.code).toContain(c.call);
     expect(syntaxError(c.file, sourceOf(c))).toBeNull();
   });
 
-  it.each(SQLI_CASES.filter((c) => c.expected === 'proposed').map((c) => [c.id, c] as const))(
+  it.each(ALL_CASES.filter((c) => c.expected === 'proposed').map((c) => [c.id, c] as const))(
     '%s: the reference answer passes and changes only the call',
     (_id, c) => {
       const { source, plan, request } = assess(c);
