@@ -335,6 +335,53 @@ describe('publishRemediations', () => {
     },
   );
 
+  // A2: the original pull request closes while publish writes; its cleanup found nothing yet.
+  describe.each(['closed', 'merged'] as const)(
+    'closed (%s) while the fixes are written',
+    (state) => {
+      const closeAfter = (scm: FakeScm, method: 'createBranch' | 'createPullRequest'): void => {
+        const original = scm[method] as (...args: never[]) => Promise<unknown>;
+        (scm as unknown as Record<string, unknown>)[method] = async (...args: never[]) => {
+          const out = await original(...args);
+          scm.state = state;
+          return out;
+        };
+      };
+
+      it.each(['createBranch', 'createPullRequest'] as const)(
+        'withdraws everything when it closes right after %s',
+        async (method) => {
+          const scm = new FakeScm();
+          closeAfter(scm, method);
+          const out = await publishRemediations(input(scm, [one()]));
+          expect(out).toMatchObject({ status: 'skipped', code: 'PUBLISH_SKIPPED_PR_CLOSED' });
+          expect(scm.branches.size).toBe(0);
+          expect(scm.pulls.filter((p) => p.state === 'open')).toHaveLength(0);
+          expect(scm.deleted).toEqual(['remediation-engine/pr-7']);
+          if (method === 'createPullRequest') {
+            expect(scm.comments).toEqual([
+              { n: 100, body: 'Closing this pull request because #7 was closed.' },
+            ]);
+          }
+        },
+      );
+
+      it('withdraws an updated pull request too', async () => {
+        const scm = new FakeScm();
+        await publishRemediations(input(scm, [one()]));
+        const original = scm.updatePullRequest;
+        scm.updatePullRequest = async (n, patch) => {
+          await original(n, patch);
+          scm.state = state;
+        };
+        const out = await publishRemediations({ ...input(scm, [one()]), runId: '43' });
+        expect(out).toMatchObject({ status: 'skipped', code: 'PUBLISH_SKIPPED_PR_CLOSED' });
+        expect(scm.branches.size).toBe(0);
+        expect(scm.pulls[0]?.state).toBe('closed');
+      });
+    },
+  );
+
   it('refuses to publish when the integrity hash of the patched file differs', async () => {
     const scm = new FakeScm();
     const r = one();

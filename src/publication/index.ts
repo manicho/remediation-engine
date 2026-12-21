@@ -9,6 +9,7 @@ export const MODULE_NAME = 'publication' as const;
 export { applyUnifiedDiff } from './patch.ts';
 export {
   cleanupRemediation,
+  closedOriginalComment,
   originalPullRequest,
   publishRemediations,
   publishedFixes,

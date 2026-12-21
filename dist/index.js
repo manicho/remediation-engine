@@ -271616,29 +271616,41 @@ async function publishRemediations(input) {
       else await scm.createBranch(branch, tipSha);
     }
     const effectiveTip = unchanged ? owner.tipSha : tipSha;
+    let published;
     if (existingPr) {
       await scm.updatePullRequest(existingPr.number, { title: input.title, body: input.body });
-      return {
+      published = {
         status: unchanged ? "unchanged" : "updated",
         pullRequest: existingPr.number,
         pullRequestUrl: existingPr.url,
         branch,
         tipSha: effectiveTip
       };
+    } else {
+      const created = await scm.createPullRequest({
+        title: input.title,
+        head: branch,
+        base: input.headRef,
+        body: input.body
+      });
+      published = {
+        status: "created",
+        pullRequest: created.number,
+        pullRequestUrl: created.url,
+        branch,
+        tipSha: effectiveTip
+      };
     }
-    const created = await scm.createPullRequest({
-      title: input.title,
-      head: branch,
-      base: input.headRef,
-      body: input.body
-    });
-    return {
-      status: "created",
-      pullRequest: created.number,
-      pullRequestUrl: created.url,
-      branch,
-      tipSha: effectiveTip
-    };
+    const after = await scm.getPullRequest(input.prNumber);
+    if (after.state !== "open") {
+      await cleanupRemediation(scm, input.prNumber, closedOriginalComment(input.prNumber));
+      return skipped(
+        "PUBLISH_SKIPPED_PR_CLOSED",
+        `The pull request was ${after.state} while the fixes were being published; they were withdrawn.`,
+        branch
+      );
+    }
+    return published;
   } catch (e) {
     if (e instanceof GitHubApiError && BLOCK_STATUSES.has(e.status) && e.status !== 404) {
       return blocked(e.apiMessage || `HTTP ${e.status}`, branch);
@@ -271670,6 +271682,7 @@ async function publishedFixes(scm, prNumber) {
     })
   };
 }
+var closedOriginalComment = (prNumber) => `Closing this pull request because #${prNumber} was closed.`;
 async function cleanupRemediation(scm, prNumber, comment) {
   const branch = remediationBranch(prNumber);
   const owner = await inspectBranch(scm, branch);
@@ -271751,11 +271764,7 @@ async function runCleanup(ctx) {
       summary(ctx, `The fixes for #${original} in this pull request were ${outcome}.`);
       return done;
     }
-    const result3 = await cleanupRemediation(
-      client,
-      pr.number,
-      `Closing this pull request because #${pr.number} was closed.`
-    );
+    const result3 = await cleanupRemediation(client, pr.number, closedOriginalComment(pr.number));
     if (result3.pullRequest !== void 0) {
       await record({
         originalPullRequest: pr.number,

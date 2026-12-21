@@ -8,7 +8,12 @@ import {
   readPullRequestEvent,
   readRunInfo,
 } from '../github/index.ts';
-import { cleanupRemediation, originalPullRequest, publishedFixes } from '../publication/index.ts';
+import {
+  cleanupRemediation,
+  closedOriginalComment,
+  originalPullRequest,
+  publishedFixes,
+} from '../publication/index.ts';
 import { EngineError, registerSecretsFromEnv, toErrorMessage } from '../shared/index.ts';
 import { artifactDir } from './analyze.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
@@ -87,11 +92,7 @@ export async function runCleanup(ctx: PipelineContext): Promise<RunOutcome> {
       summary(ctx, `The fixes for #${original} in this pull request were ${outcome}.`);
       return done;
     }
-    const result = await cleanupRemediation(
-      client,
-      pr.number,
-      `Closing this pull request because #${pr.number} was closed.`,
-    );
+    const result = await cleanupRemediation(client, pr.number, closedOriginalComment(pr.number));
     if (result.pullRequest !== undefined) {
       await record({
         originalPullRequest: pr.number,
