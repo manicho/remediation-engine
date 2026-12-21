@@ -1240,6 +1240,8 @@ PR original #N (headSha) ─► run_id ─► Finding (fingerprint) ─► Decis
        tip = scm.createCommitChain(analyzedHead, commitsFrom(verifiedRemediations))
        scm.upsertBranch("remediation-engine/pr-N", tip)          // force
        scm.upsertRemediationPullRequest({ base: headRef, head: branch, title, body })
+       if the original pull request is no longer open -> close it, delete the branch,
+          PUBLISH_SKIPPED_PR_CLOSED (ADR-029, v1.0.1)
 4. scm.upsertStickyComment(N, SUMMARY_MARKER, renderComment(run))  // if token permits
 5. write job summary; upload remediation-run.json
 ```

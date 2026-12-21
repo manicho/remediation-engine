@@ -188,29 +188,42 @@ export async function publishRemediations(input: PublishInput): Promise<Remediat
       else await scm.createBranch(branch, tipSha);
     }
     const effectiveTip = unchanged ? owner.tipSha : tipSha;
+    let published: RemediationPublication;
     if (existingPr) {
       await scm.updatePullRequest(existingPr.number, { title: input.title, body: input.body });
-      return {
+      published = {
         status: unchanged ? 'unchanged' : 'updated',
         pullRequest: existingPr.number,
         pullRequestUrl: existingPr.url,
         branch,
         tipSha: effectiveTip,
       };
+    } else {
+      const created = await scm.createPullRequest({
+        title: input.title,
+        head: branch,
+        base: input.headRef,
+        body: input.body,
+      });
+      published = {
+        status: 'created',
+        pullRequest: created.number,
+        pullRequestUrl: created.url,
+        branch,
+        tipSha: effectiveTip,
+      };
     }
-    const created = await scm.createPullRequest({
-      title: input.title,
-      head: branch,
-      base: input.headRef,
-      body: input.body,
-    });
-    return {
-      status: 'created',
-      pullRequest: created.number,
-      pullRequestUrl: created.url,
-      branch,
-      tipSha: effectiveTip,
-    };
+    // A close while this job was writing: its cleanup may have found nothing to remove yet (ADR-029).
+    const after = await scm.getPullRequest(input.prNumber);
+    if (after.state !== 'open') {
+      await cleanupRemediation(scm, input.prNumber, closedOriginalComment(input.prNumber));
+      return skipped(
+        'PUBLISH_SKIPPED_PR_CLOSED',
+        `The pull request was ${after.state} while the fixes were being published; they were withdrawn.`,
+        branch,
+      );
+    }
+    return published;
   } catch (e) {
     if (e instanceof GitHubApiError && BLOCK_STATUSES.has(e.status) && e.status !== 404) {
       return blocked(e.apiMessage || `HTTP ${e.status}`, branch);
@@ -249,6 +262,10 @@ export async function publishedFixes(
     }),
   };
 }
+
+/** Comment left on the remediation pull request when the original one ends. */
+export const closedOriginalComment = (prNumber: number): string =>
+  `Closing this pull request because #${prNumber} was closed.`;
 
 /**
  * Closes the remediation pull request and deletes its branch when the original pull request is

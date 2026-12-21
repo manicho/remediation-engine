@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- If the original pull request is closed while the fixes are being published, the pull request
+  with the fixes and its branch are withdrawn instead of being left open.
+
 ## [1.0.0] - 2026-12-20
 
 First stable release.
