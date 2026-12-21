@@ -1,6 +1,6 @@
 # Plan de implementación después de v1.0.0
 
-- **Estado**: Propuesta. Nada de este plan está aprobado ni implementado.
+- **Estado**: Aceptado. Las decisiones D1–D5 están tomadas ([ADR-030](adr/ADR-030-decisiones-previas-al-plan-post-v1.md)).
 - **Fecha**: 2026-12-21
 - **Punto de partida**: v1.0.0 (`f75d5ea`), con los 23 escenarios de aceptación en verde ([ADR-028](adr/ADR-028-aceptacion-del-mvp.md)).
 
@@ -11,7 +11,7 @@ El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, l
 | Versión | Alcance | Puntos | Depende de |
 |---|---|---|---|
 | v1.0.1 | Correcciones y huecos de prueba | A1–A3, B1–B7 | — |
-| v1.1 | Conjunto de calidad ampliado, reparto y escalado de modelos | C1–C4 | Decisiones D1–D4 |
+| v1.1 | Conjunto de calidad ampliado, reparto y escalado de modelos | C1–C4 | v1.0.1 |
 | v1.2 | Bucle de mejora supervisada | C5 | v1.1 |
 | Según los datos | Haiku por defecto donde lo supere | C6 | v1.1 sostenido y un ADR |
 
@@ -19,9 +19,9 @@ Cada versión sigue el proceso de v1.0.0: ramas y PRs con Conventional Commits y
 
 ## Decisiones previas
 
-Hay que tomarlas antes de empezar v1.1. Las tres primeras ya figuran como pendientes en ADR-022.
+Se aceptaron el 2026-12-21 con los valores propuestos y constan en [ADR-030](adr/ADR-030-decisiones-previas-al-plan-post-v1.md). Las tres primeras figuraban como pendientes en ADR-022.
 
-| Id | Decisión | Propuesta inicial |
+| Id | Decisión | Valor decidido |
 |---|---|---|
 | D1 | Umbrales de v1.1: «casi tantos arreglos como Opus» y «coste claramente menor» | Al menos el 95 % de los arreglos verificados de Opus, y como máximo la mitad de su coste por arreglo verificado |
 | D2 | Tamaño del conjunto de calidad ampliado y de su parte reservada | 100 casos, de los que 30 quedan reservados |
@@ -120,7 +120,7 @@ Cada punto añade un escenario al driver (`test/e2e/scenarios.mjs`), salvo B7, q
 
 ## Bloque C: después del MVP (ADR-022)
 
-Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. Antes de empezarlo, ADR-022 pasa de «Propuesta» a «Aceptada» con las decisiones D1–D4.
+Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. Antes de empezarlo, ADR-022 pasa de «Propuesta» a «Aceptada» con las decisiones D1–D4 de ADR-030.
 
 ### C1. Conjunto de calidad ampliado (v1.1)
 

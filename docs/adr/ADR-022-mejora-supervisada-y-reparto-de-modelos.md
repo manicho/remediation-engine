@@ -55,6 +55,8 @@ La fase de M5 se confirmó al empezar ese hito.
 
 ## Por decidir antes de implementar
 
+Decidido el 2026-12-21 en [ADR-030](ADR-030-decisiones-previas-al-plan-post-v1.md) (D1–D4).
+
 - El umbral exacto de «casi tantos arreglos» y «claramente menor».
 - El tamaño del conjunto ampliado y de su parte reservada. Hoy son 39 casos, todos escritos para el proyecto.
 - El presupuesto por ronda de medición (la de casos difíciles costó unos 1,40 USD).
