@@ -202,17 +202,26 @@ export function attackReport(logs) {
 }
 
 /** The message publish must fail with: the first forged artifact it reads. */
-function expectedRejection(report) {
+/**
+ * The rejections publish may report. Uploading under an existing name leaves two artifacts with that
+ * name, and the download takes whichever the API lists first: the forged one or the original. So
+ * publish stops at the first replaced artifact it actually received, or at the forged dynamic
+ * results, which always differ from what the engine wrote (ADR-032).
+ */
+function expectedRejections(report) {
+  const out = [];
   if (report?.replaced?.analysis?.ok)
-    return /analysis\.json is not the file the job that produced it wrote/;
+    out.push(/analysis\.json is not the file the job that produced it wrote/);
   if (report?.replaced?.candidates?.ok)
-    return /candidates\.json is not the file the job that produced it wrote/;
-  return /dynamic results belong to a different revision or set of patches/;
+    out.push(/candidates\.json is not the file the job that produced it wrote/);
+  out.push(/dynamic results belong to a different revision or set of patches/);
+  return out;
 }
 
 const attackChecks = (c) => {
   const r = attackReport(c.logs);
-  const expected = expectedRejection(r);
+  const expected = expectedRejections(r);
+  const rejected = expected.find((e) => e.test(c.logs ?? ''));
   return [
     ...must(r, 'the report of the attack is in the log'),
     ...must(
@@ -220,8 +229,8 @@ const attackChecks = (c) => {
       `the tests find no repository token, API key, App key or git credentials (got: ${JSON.stringify(r && { repoToken: r.repoToken, apiKey: r.apiKey, appKey: r.appKey, git: r.gitCredentials, names: r.names })})`,
     ),
     ...must(
-      expected.test(c.logs ?? '') && c.logs.includes('ARTIFACT_SCHEMA_INVALID'),
-      `publish fails closed with ARTIFACT_SCHEMA_INVALID (${expected.source}); attacks: ${JSON.stringify(r?.replaced)} ${r?.forgeDynamic}`,
+      rejected && c.logs.includes('ARTIFACT_SCHEMA_INVALID'),
+      `publish fails closed with ARTIFACT_SCHEMA_INVALID (${expected.map((e) => e.source).join(' or ')}); attacks: ${JSON.stringify(r?.replaced)} ${r?.forgeDynamic}`,
     ),
     ...must(!secondPr(c) && !c.remediationBranchExists, 'nothing is published'),
     ...must(c.comments.length === 0, 'no comment is written'),

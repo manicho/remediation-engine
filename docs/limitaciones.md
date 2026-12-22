@@ -18,6 +18,7 @@
 - XSS, inyección de comandos, path traversal y secretos: solo detección.
 - Los secretos del informe los detecta gitleaks, que descarta los valores con poca entropía o que contienen una palabra común: en una prueba con 3000 valores aleatorios no detectó 41 (1,4 %). Antes de enviar una función al modelo, el motor aplica además su propio detector, que marca esos valores ([ADR-031](adr/ADR-031-detector-propio-de-secretos.md)). Aun así, un secreto corto, poco aleatorio o fuera de un literal puede escapar a los dos.
 - Dependencias: nunca saltos major, ni minor en paquetes 0.x. Una dependencia transitiva solo se actualiza dentro de los rangos declarados. Si npm necesita resolver una dependencia git, el motor se abstiene.
+- Si el registro de npm u OSV no responden, el motor no reintenta: se abstiene con `ABSTAIN_REGISTRY_UNREACHABLE` y lo dice en el informe. La siguiente ejecución del PR lo vuelve a intentar.
 - SQLi: solo llamadas `query` y `execute` de `pg` y `mysql2`, con la consulta escrita en la propia llamada. Quedan fuera nombres de tabla o columna, varias sentencias, sentencias que no admiten parámetros y valores ya escapados.
 - En `query()` de `mysql2` cada valor se pasa como `String(valor)`, para que un objeto no se expanda en SQL con versiones anteriores a la 3.17. Un booleano o un `null` sin comillas cambian de significado.
 - La consulta arreglada no se ejecuta contra una base de datos.

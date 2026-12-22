@@ -37,9 +37,9 @@ El script de tests del PR (`test/fixtures/e2e/artifact-attack.js`) se ejecuta en
 2. Con el token de runtime de Actions, que el job tiene siempre (ADR-017), borra y vuelve a subir los artefactos `analysis` y `candidates` de la misma ejecución con contenido falsificado.
 3. Lanza un proceso desacoplado que, cuando el motor escribe los resultados dinámicos, los sobrescribe con unos falsificados de otro `combinedPatchSha256`, todos en `Passed`.
 
-Un solo escenario no basta: `publish` se detiene en el primer artefacto que no coincide, así que el ataque al análisis tapa los otros dos. Por eso hay tres variantes:
+Un solo escenario no basta: `publish` se detiene en el primer artefacto que no coincide, así que el ataque al análisis puede tapar los otros dos. Por eso hay tres variantes:
 
-| Escenario | Ataques | Rechazo esperado |
+| Escenario | Ataques | Primer rechazo posible |
 |---|---|---|
 | S27 | Los tres | El análisis no es el que escribió su job |
 | S27b | Candidatos y resultados dinámicos | Los candidatos no son los que escribió su job |
@@ -71,5 +71,7 @@ Primera ejecución de los escenarios nuevos con el motor `bb0844a`: S23–S27c e
 - **Las tres variantes.** El script no encontró ningún token del repositorio, de la API ni de la App, ni credenciales de git, en su entorno ni en el de otros procesos.
 - **S26.** Build y tests con Node 22.x según `.nvmrc`, mientras el motor se ejecutaba con node24. Registro e informe con la versión.
 - **S28.** Dependabot abrió su PR unos minutos después de escribir la configuración. El motor entró en `DETECT_ONLY_DEPENDENCY_BOT` y dejó el informe como comentario (`comment-created`). Como dice la documentación, el token tuvo los permisos que pide el workflow (`pull-requests: write` en `publish`), no el de solo lectura por defecto. Sin PR de arreglo.
+
+- **Nombres duplicados.** El token de runtime no puede borrar el artefacto auténtico, pero sí crear otro con el mismo nombre. Quedan los dos, y `download-artifact` se queda con el que la API lista primero, que no siempre es el más reciente. En la primera tanda, `publish` recibió el falsificado en S27 y S27b. En la aceptación final recibió el auténtico de los candidatos en S27b y se detuvo en los resultados dinámicos. En la repetición volvió a recibir el falsificado. Por eso el escenario acepta el rechazo de cualquiera de los artefactos atacados. La fijación por hash protege en los dos casos: si llega el auténtico, coincide; si llega el falsificado, se rechaza.
 
 Las ejecuciones de la aceptación final de v1.0.1 están en ADR-028.
