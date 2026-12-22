@@ -58,9 +58,9 @@ Riesgo residual (T4, sin cambios): el código del PR puede falsificar un `Passed
 
 - **`needs` y condiciones**: con `verify-static` omitido, `verify-dynamic` se omite y `publish` se ejecuta (S1, S5, S6, S10).
 - **Permisos**: el job `verify-dynamic` recibe `GITHUB_TOKEN` con `Contents: read` y `Metadata: read` (log de S13).
-- **`setup-node`**: sin `.nvmrc`, `.node-version` ni `engines.node` se usa `lts/*` (Node 26.15.0 en la medición). La selección por fichero de versión **no se ejercitó** en aceptación.
-- La verificación de sustitución de artefactos se cubre con pruebas unitarias y con la prueba del workflow; **no se ejecutó un ataque** en aceptación.
-- Timeouts, `INSTALL_FAILED` y `VERIFIED_ON_DIFFERENT_SET` no tienen escenario E2E (el último se cubre con pruebas unitarias; el corte por tiempo del árbol de procesos, con una prueba con procesos reales).
+- **`setup-node`**: sin `.nvmrc`, `.node-version` ni `engines.node` se usa `lts/*` (Node 26.15.0 en la medición). La selección por `.nvmrc` se ejercitó en v1.0.1 (S26, ADR-032).
+- La verificación de sustitución de artefactos se cubría con pruebas unitarias y con la prueba del workflow. En v1.0.1 se ejecutó un ataque real (S27, S27b y S27c, ADR-032): el código del PR, con el token de runtime, subió artefactos falsificados con el nombre de los auténticos, `publish` los descargó y los rechazó por el hash.
+- Timeouts e `INSTALL_FAILED` tienen escenario E2E desde v1.0.1 (S24 y S25, ADR-032). `VERIFIED_ON_DIFFERENT_SET` se cubre con pruebas unitarias; el corte por tiempo del árbol de procesos, con una prueba con procesos reales.
 
 ## Verificación en aceptación (motor `214062b`)
 

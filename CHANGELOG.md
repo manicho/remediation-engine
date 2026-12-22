@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-21
+
+### Added
+
+- The run record and the report say which Node.js version ran the install, build and tests of the
+  project.
+
 ### Changed
 
 - CI runs the unit and integration tests with line coverage and fails when a critical module
@@ -51,5 +58,6 @@ First stable release.
   nor silence its own findings with comments or ignore files.
 - External tools pinned and verified by SHA-256, and a provenance attestation for the bundle.
 
-[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/manicho/remediation-engine/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/manicho/remediation-engine/releases/tag/v1.0.0

@@ -11,10 +11,10 @@ Este documento enlaza cada requisito con las pruebas que lo cubren. Los escenari
 | Requisito | Pruebas |
 | --- | --- |
 | RF-01 Eventos del PR | S1 (`opened`), S8 (`synchronize`), S12 y S16 (`closed`), S20 (plantilla del README) |
-| RF-02 Borradores | Unit. `delta-policy`; sin escenario E2E |
+| RF-02 Borradores | S23 (borrador y paso a listo para revisión); unit. `delta-policy` |
 | RF-03 Antirrecursión | Unit. `delta-policy`; S18, donde el PR de arreglo sí genera eventos |
 | RF-04 Etiqueta de omisión | S11 |
-| RF-05 Modos | S6, S7, S10, S11; unit. `delta-policy` |
+| RF-05 Modos | S6, S7, S10, S11, S28 (PR auténtico de Dependabot); unit. `delta-policy` |
 | RF-06 Configuración desde la base | S10; unit. `config` |
 | RF-07 Delta por huella estable | Integr. `analyze`; unit. `delta-policy`, `domain` |
 | RF-08 Dependencias vulnerables | S2, S2b, S2c; integr. `analyze` |
@@ -24,21 +24,21 @@ Este documento enlaza cada requisito con las pruebas que lo cubren. Los escenari
 | RF-12 Políticas | Unit. `policy-dependencies`, `policy-sqli`, `delta-policy` |
 | RF-13 Dependencias sin ejecutar scripts | S2; integr. `remediate`, con un programa trampa (ADR-027) |
 | RF-14 SQLi con contexto acotado | S3, S16; unit. `agents`; integr. `sqli` |
-| RF-15 Secreto en el contexto | S3; integr. `sqli` |
+| RF-15 Secreto en el contexto | S3, S22 (secreto que gitleaks no detecta); integr. `sqli` |
 | RF-16 Sin proveedor | S4 |
-| RF-17 Verificaciones y estados | S2, S3, S13; unit. `remediation-verification`, `sqli-verification`, `dynamic-verification` |
-| RF-18 Descartes | S9, S15; integr. `verify-dynamic` |
+| RF-17 Verificaciones y estados | S2, S3, S13, S24 (`TIMEOUT`), S25 (`INSTALL_FAILED`), S26 (versión de Node); unit. `remediation-verification`, `sqli-verification`, `dynamic-verification` |
+| RF-18 Descartes | S9, S15, S24, S25; integr. `verify-dynamic` |
 | RF-19 Una rama y un PR | S2 (repetición de la misma ejecución) |
 | RF-20 Commits y trailers | S2, S3, S16; unit. `publication` |
 | RF-21 Head obsoleto | S8; unit. `publication` |
 | RF-22 Commits ajenos | S2; unit. `publication` |
 | RF-23 Comentario único | S2; unit. `github`, `pipeline-publish` |
 | RF-24 Resumen del job | S6, S11; unit. `pipeline-publish` |
-| RF-25 Limpieza | S12, S21; unit. `publication` |
+| RF-25 Limpieza | S12, S21; unit. `publication`, también con el PR cerrado durante la publicación |
 | RF-26 Registro y retención | Todos los escenarios validan el esquema; unit. `config` |
 | RF-27 Tokens, coste y minutos | S3, S16; unit. `pipeline-publish` |
 | RF-28 `GITHUB_TOKEN` o App | S2, S18, S19; unit. `app-mode` |
-| RF-29 Los hallazgos no hacen fallar el workflow | Todos los escenarios exigen que la ejecución termine bien |
+| RF-29 Los hallazgos no hacen fallar el workflow | Todos los escenarios exigen que la ejecución termine bien, salvo los de artefactos sustituidos, que exigen que falle |
 
 ## Requisitos no funcionales
 
@@ -48,7 +48,7 @@ Este documento enlaza cada requisito con las pruebas que lo cubren. Los escenari
 | RNF-02 Secretos | S5; unit. `shared`, `reporting-audit`; gitleaks en CI |
 | RNF-04 Binarios verificados | Unit. `execution` (hash incorrecto) |
 | RNF-05 Idempotencia | S2 |
-| RNF-06 Fallo cerrado | S10, S19; unit. `dynamic-verification`, `pipeline-publish` |
+| RNF-06 Fallo cerrado | S10, S19, S27, S27b, S27c (artefactos sustituidos); unit. `dynamic-verification`, `pipeline-publish` |
 | RNF-07 Límites de gasto | S16; unit. `policy-sqli` |
 | RNF-08 Duración | Medida en los escenarios: menos de 3 minutos de reloj, con proyectos pequeños |
 | RNF-09 Trazabilidad | S2, S3; trailers y registro |
