@@ -34,6 +34,22 @@ describe('run record', () => {
     expect(schemaErrors('remediation-run', full)).toEqual([]);
   });
 
+  it('records the Node.js version of the dynamic verification (plan B6)', () => {
+    const rec = buildRunRecord({
+      analysis: analysis(),
+      publication: { status: 'comment-created', commentId: 9 },
+      nodeVersion: '22.11.0',
+      finishedAt: '2026-12-18T00:02:00.000Z',
+    });
+    expect(rec.dynamicVerification).toEqual({ nodeVersion: '22.11.0' });
+    expect(schemaErrors('remediation-run', rec)).toEqual([]);
+    expect(record().dynamicVerification).toBeUndefined();
+    expect(
+      schemaErrors('remediation-run', { ...rec, dynamicVerification: { nodeVersion: 'v22 x' } })
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
   it('rejects documents that drift from the schema', () => {
     expect(
       schemaErrors('remediation-run', { ...record(), mode: 'WHATEVER' }).length,

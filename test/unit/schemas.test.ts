@@ -82,6 +82,13 @@ describe('JSON schemas v1', () => {
       ...extra,
     });
     expect(validate('dynamic-results', dynamic(['V8', 'V9', 'V10']))).toBe(true);
+    expect(
+      validate('dynamic-results', dynamic(['V8', 'V9', 'V10'], { nodeVersion: '22.11.0' })),
+    ).toBe(true);
+    // The version is the only value the job reports besides codes: digits and dots, nothing else.
+    expect(
+      validate('dynamic-results', dynamic(['V8', 'V9', 'V10'], { nodeVersion: '22.11.0 @all' })),
+    ).toBe(false);
     // Each check exactly once, and nothing else: no patch, no free text.
     expect(validate('dynamic-results', dynamic(['V8', 'V8', 'V8']))).toBe(false);
     expect(validate('dynamic-results', dynamic(['V8', 'V9']))).toBe(false);

@@ -17,6 +17,11 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
+    "nodeVersion": {
+      "description": "Version of Node.js the project's install, build and tests ran with.",
+      "type": "string",
+      "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"
+    },
     "checks": {
       "type": "array",
       "minItems": 3,

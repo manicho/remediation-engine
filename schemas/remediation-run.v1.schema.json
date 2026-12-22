@@ -87,6 +87,18 @@
         "$ref": "common.v1.schema.json#/$defs/verificationResult"
       }
     },
+    "dynamicVerification": {
+      "description": "Environment of the dynamic verification (V8-V10), when it ran.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nodeVersion"],
+      "properties": {
+        "nodeVersion": {
+          "type": "string",
+          "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"
+        }
+      }
+    },
     "publication": {
       "$ref": "common.v1.schema.json#/$defs/publication"
     },

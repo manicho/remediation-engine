@@ -80,6 +80,8 @@ export interface RunRecord {
   readonly decisions: readonly Decision[];
   readonly remediations: readonly Remediation[];
   readonly combinedVerification: readonly VerificationResult[];
+  /** Environment of V8–V10 when they ran: the Node.js version of the project (plan B6). */
+  readonly dynamicVerification?: { readonly nodeVersion: string };
   readonly publication: PublicationRecord;
   readonly cost: {
     readonly actionsMinutesByJob: Record<string, number>;

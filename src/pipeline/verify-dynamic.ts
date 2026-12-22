@@ -9,7 +9,7 @@ import type {
 } from '../audit/index.ts';
 import { Workspace } from '../execution/index.ts';
 import { EngineError, registerSecretsFromEnv } from '../shared/index.ts';
-import { verifyDynamic } from '../verification/index.ts';
+import { projectNodeVersion, verifyDynamic } from '../verification/index.ts';
 import { artifactDir, targetDir } from './analyze.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { configOf, expectedDigest } from './inputs.ts';
@@ -48,6 +48,8 @@ export async function runVerifyDynamic(ctx: PipelineContext): Promise<RunOutcome
   }
   const config = configOf(analysis);
   const scratchDir = await mkdtemp(join(ctx.env['RUNNER_TEMP'] ?? tmpdir(), 're-dynamic-'));
+  const nodeVersion = await projectNodeVersion(ctx.runner, targetDir(ctx));
+  ctx.log.info(`Node.js of the project: ${nodeVersion ?? 'unknown'}.`);
   const checks = await ctx.log.group('Verify (dynamic)', () =>
     verifyDynamic({
       head: new Workspace(targetDir(ctx), ctx.runner),
@@ -63,6 +65,7 @@ export async function runVerifyDynamic(ctx: PipelineContext): Promise<RunOutcome
     schemaVersion: '1.0.0',
     headSha,
     combinedPatchSha256: candidates.manifest.combinedPatchSha256,
+    ...(nodeVersion ? { nodeVersion } : {}),
     checks,
   };
   await writeArtifact(dir, ARTIFACT_FILES['dynamic-results'], 'dynamic-results', results);

@@ -7,7 +7,11 @@ import type { DynamicCheck, Remediation } from '../../src/domain/index.ts';
 import { ProcessToolRunner } from '../../src/execution/index.ts';
 import { main } from '../../src/main.ts';
 import { createLogger } from '../../src/shared/index.ts';
-import { applyDynamicRules, quoteUntrusted } from '../../src/verification/index.ts';
+import {
+  applyDynamicRules,
+  projectNodeVersion,
+  quoteUntrusted,
+} from '../../src/verification/index.ts';
 import { analysis } from '../helpers/records.ts';
 
 const remediation = (name: string, jump: 'patch' | 'minor', projectDir = ''): Remediation => ({
@@ -128,6 +132,29 @@ describe('untrusted output', () => {
     expect(res.truncated).toBe(true);
     expect(res.stdout.trimEnd().endsWith('line-199')).toBe(true);
     expect(Buffer.byteLength(res.stdout)).toBeLessThanOrEqual(64);
+  });
+});
+
+describe('Node.js of the project (plan B6)', () => {
+  it('reads the version of the node on the PATH', async () => {
+    const version = await projectNodeVersion(new ProcessToolRunner(), tmpdir());
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it('ignores anything that is not a plain version', async () => {
+    const answering = (stdout: string, exitCode = 0) => ({
+      run: async () => ({
+        exitCode,
+        stdout,
+        stderr: '',
+        timedOut: false,
+        truncated: false,
+        durationMs: 1,
+      }),
+    });
+    expect(await projectNodeVersion(answering('v22.11.0\n'), '/')).toBe('22.11.0');
+    expect(await projectNodeVersion(answering('v22.11.0 ::warning::x'), '/')).toBeUndefined();
+    expect(await projectNodeVersion(answering('', 127), '/')).toBeUndefined();
   });
 });
 

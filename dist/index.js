@@ -266719,6 +266719,11 @@ var dynamic_results_v1_schema_default = {
       type: "string",
       pattern: "^[0-9a-f]{64}$"
     },
+    nodeVersion: {
+      description: "Version of Node.js the project's install, build and tests ran with.",
+      type: "string",
+      pattern: "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"
+    },
     checks: {
       type: "array",
       minItems: 3,
@@ -266976,6 +266981,18 @@ var remediation_run_v1_schema_default = {
       type: "array",
       items: {
         $ref: "common.v1.schema.json#/$defs/verificationResult"
+      }
+    },
+    dynamicVerification: {
+      description: "Environment of the dynamic verification (V8-V10), when it ran.",
+      type: "object",
+      additionalProperties: false,
+      required: ["nodeVersion"],
+      properties: {
+        nodeVersion: {
+          type: "string",
+          pattern: "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"
+        }
       }
     },
     publication: {
@@ -269712,6 +269729,7 @@ function buildRunRecord(input) {
     decisions: analysis.decisions,
     remediations: input.candidates?.remediations ?? [],
     combinedVerification: input.candidates?.combinedVerification ?? [],
+    ...input.nodeVersion ? { dynamicVerification: { nodeVersion: input.nodeVersion } } : {},
     publication: input.publication,
     cost: {
       actionsMinutesByJob: input.actionsMinutesByJob ?? {},
@@ -270756,7 +270774,8 @@ function dynamicLine(run2) {
   const parts = run2.combinedVerification.map(
     (v) => `${v.checkId} ${CHECK_NAME[v.checkId]}: ${resultCell(v)}`
   );
-  return ["", `**Dynamic verification** (all fixes together): ${parts.join(" \xB7 ")}`];
+  const node = run2.dynamicVerification ? `, Node.js ${run2.dynamicVerification.nodeVersion}` : "";
+  return ["", `**Dynamic verification** (all fixes together${node}): ${parts.join(" \xB7 ")}`];
 }
 function renderComment(run2) {
   const lines = [SUMMARY_MARKER, "## \u{1F512} Remediation Engine", "", statusLine(run2)];
@@ -270901,6 +270920,12 @@ function renderPullRequestBody(run2, originalPr) {
   lines.push("", "### Changes");
   for (const r of fixes) lines.push(changeLine(r));
   lines.push("", "### Verification", ...verificationTable({ ...run2, remediations: fixes }));
+  if (run2.dynamicVerification) {
+    lines.push(
+      "",
+      `Install, build and tests ran with Node.js ${run2.dynamicVerification.nodeVersion}.`
+    );
+  }
   const pending = run2.findings.new.filter((f) => !findingIds.has(f.id));
   if (pending.length > 0) {
     const decisions = new Map(run2.decisions.map((d) => [d.findingId, d]));
@@ -272690,6 +272715,15 @@ var notRun2 = (reasonCode) => CHECKS.map((checkId) => ({ checkId, status: "Not R
 function quoteUntrusted(text2) {
   return text2.split(/[\r\n]+/).filter((l) => l.trim() !== "").slice(-TAIL_LINES).map((l) => `| ${l.slice(0, 500).replace(/##\[/g, "## [")}`);
 }
+async function projectNodeVersion(runner, dir) {
+  const res = await runner.run({
+    command: "node",
+    args: ["--version"],
+    cwd: dir,
+    timeoutMs: 3e4
+  });
+  return res.exitCode === 0 ? /^v(\d{1,4}\.\d{1,4}\.\d{1,4})\s*$/.exec(res.stdout)?.[1] : void 0;
+}
 async function verifyDynamic(input) {
   const rooted = input.remediations.some((r) => projectDirOf(r.plan) === "");
   if (!rooted || !await exists(join16(input.head.dir, "package-lock.json"))) {
@@ -272999,7 +273033,7 @@ async function runPublish(ctx) {
   const proposals = await loadProposals(ctx, dir, analysis);
   const agentUsage = totalUsage(proposals);
   const decided = withProposals(analysis, proposals);
-  const { candidates, dynamicMs } = await finalCandidates(
+  const { candidates, dynamicMs, nodeVersion } = await finalCandidates(
     ctx,
     analysis,
     await loadCandidates(ctx, dir, analysis)
@@ -273008,29 +273042,16 @@ async function runPublish(ctx) {
   const run2 = readRunInfo(ctx.env);
   const client = clientFor(ctx, analysis, run2.repository);
   const publisher = analysis.effectiveConfig?.publish.identity === "github-app" ? clientFor(ctx, analysis, run2.repository, "RE_APP_TOKEN") : client;
-  const remediation = client && !publisher && candidates?.remediations.some(isVerified) ? APP_UNAVAILABLE : await publishBranch(
-    ctx,
-    publisher ?? client,
-    decided,
-    candidates,
-    agentUsage,
-    actionsMinutesByJob
-  );
-  const publication = await publishComment(
-    ctx,
-    client,
-    decided,
-    candidates,
-    remediation,
-    agentUsage,
-    actionsMinutesByJob
-  );
+  const facts = { agentUsage, actionsMinutesByJob, nodeVersion };
+  const remediation = client && !publisher && candidates?.remediations.some(isVerified) ? APP_UNAVAILABLE : await publishBranch(ctx, publisher ?? client, decided, candidates, facts);
+  const publication = await publishComment(ctx, client, decided, candidates, remediation, facts);
   const record = buildRunRecord({
     analysis: decided,
     agentUsage,
     ...candidates ? { candidates } : {},
     publication,
     actionsMinutesByJob,
+    ...nodeVersion ? { nodeVersion } : {},
     finishedAt: ctx.now().toISOString()
   });
   await writeArtifact(dir, ARTIFACT_FILES["remediation-run"], "remediation-run", record);
@@ -273087,7 +273108,8 @@ async function finalCandidates(ctx, analysis, candidates) {
   }
   return {
     candidates: { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) },
-    ...results ? { dynamicMs: results.checks.reduce((ms, c) => ms + c.durationMs, 0) } : {}
+    ...results ? { dynamicMs: results.checks.reduce((ms, c) => ms + c.durationMs, 0) } : {},
+    ...results?.nodeVersion ? { nodeVersion: results.nodeVersion } : {}
   };
 }
 function minutesByJob(env, dynamicMs) {
@@ -273102,6 +273124,11 @@ function minutesByJob(env, dynamicMs) {
     Object.entries(reported).filter(([, ms]) => Number(ms) > 0).map(([job, ms]) => [job, billableMinutes(Number(ms))])
   );
 }
+var recordFacts = ({ agentUsage, actionsMinutesByJob, nodeVersion }) => ({
+  agentUsage,
+  actionsMinutesByJob,
+  ...nodeVersion ? { nodeVersion } : {}
+});
 function clientFor(ctx, analysis, repository, tokenName = "GITHUB_TOKEN") {
   if (analysis.mode === "SKIP") return void 0;
   if (analysis.pullRequest.origin === "fork") return void 0;
@@ -273114,7 +273141,7 @@ function clientFor(ctx, analysis, repository, tokenName = "GITHUB_TOKEN") {
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
   });
 }
-async function publishBranch(ctx, client, analysis, candidates, agentUsage, actionsMinutesByJob) {
+async function publishBranch(ctx, client, analysis, candidates, facts) {
   if (!client || analysis.mode !== "FULL") return void 0;
   const verified = (candidates?.remediations ?? []).filter(isVerified);
   const n = analysis.pullRequest.number;
@@ -273123,8 +273150,7 @@ async function publishBranch(ctx, client, analysis, candidates, agentUsage, acti
     analysis,
     ...candidates ? { candidates } : {},
     publication: { status: "comment-updated", remediation: { status: "created" } },
-    agentUsage,
-    actionsMinutesByJob,
+    ...recordFacts(facts),
     finishedAt: analysis.run.finishedAt
   });
   try {
@@ -273144,7 +273170,7 @@ async function publishBranch(ctx, client, analysis, candidates, agentUsage, acti
     throw e instanceof EngineError ? e : new EngineError("GITHUB_API_ERROR", toErrorMessage(e));
   }
 }
-async function publishComment(ctx, client, analysis, candidates, remediation, agentUsage, actionsMinutesByJob) {
+async function publishComment(ctx, client, analysis, candidates, remediation, facts) {
   const extra = remediation ? { remediation } : {};
   if (analysis.mode === "SKIP") {
     return { status: "skipped", reason: analysis.modeReason ?? "SKIP", ...extra };
@@ -273157,8 +273183,7 @@ async function publishComment(ctx, client, analysis, candidates, remediation, ag
     analysis,
     ...candidates ? { candidates } : {},
     publication: { status: "comment-updated", ...extra },
-    agentUsage,
-    actionsMinutesByJob,
+    ...recordFacts(facts),
     finishedAt: analysis.run.finishedAt
   });
   try {
@@ -273220,6 +273245,8 @@ async function runVerifyDynamic(ctx) {
   }
   const config = configOf(analysis);
   const scratchDir = await mkdtemp4(join19(ctx.env["RUNNER_TEMP"] ?? tmpdir5(), "re-dynamic-"));
+  const nodeVersion = await projectNodeVersion(ctx.runner, targetDir(ctx));
+  ctx.log.info(`Node.js of the project: ${nodeVersion ?? "unknown"}.`);
   const checks = await ctx.log.group(
     "Verify (dynamic)",
     () => verifyDynamic({
@@ -273236,6 +273263,7 @@ async function runVerifyDynamic(ctx) {
     schemaVersion: "1.0.0",
     headSha,
     combinedPatchSha256: candidates.manifest.combinedPatchSha256,
+    ...nodeVersion ? { nodeVersion } : {},
     checks
   };
   await writeArtifact(dir, ARTIFACT_FILES["dynamic-results"], "dynamic-results", results);

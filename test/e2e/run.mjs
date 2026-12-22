@@ -3,6 +3,7 @@
 //   run     [S1 S5 ...] [--keep]       open one pull request per scenario and verify the outcome
 //           [--jobs <n>]               scenarios at the same time (default 1)
 // Environment: E2E_REPO (default manicho/remediation-engine-e2e), E2E_FORK_OWNER (for S6).
+// S6 and S28 (a real Dependabot pull request) run only when named.
 import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -238,6 +239,10 @@ function collect(run, { prNumber, headBranch, headSha }) {
     headBranch,
     headSha,
     remediationPr: undefined,
+    remediationBranchExists:
+      gh(['api', `repos/${REPO}/git/ref/heads/${remediationBranch(prNumber)}`], {
+        allowFailure: true,
+      }) !== null,
   };
   if (rem) {
     const commits = api(`repos/${REPO}/pulls/${rem.number}/commits?per_page=100`);
@@ -256,8 +261,15 @@ function collect(run, { prNumber, headBranch, headSha }) {
   return out;
 }
 
-function baseFailures(run, ctx) {
+function baseFailures(run, ctx, def = {}) {
   const failures = [];
+  // The engine must fail closed on forged artifacts: no record, a failed run (S27).
+  if (def.expectFailure) {
+    if (run.conclusion !== 'failure') {
+      failures.push(`FAILED: workflow conclusion is ${run.conclusion}, expected failure`);
+    }
+    return failures;
+  }
   if (run.conclusion !== 'success')
     failures.push(`FAILED: workflow conclusion is ${run.conclusion}`);
   if (ctx.record) {
@@ -465,7 +477,25 @@ async function pushDuringRun(id, headRepo, head, oldSha, identity, stamp) {
 }
 
 /** Closes every pull request and deletes every branch a scenario created. */
-function cleanUp({ pr, head, branches, fork }) {
+function cleanUp({ pr, head, branches, fork, files = [] }) {
+  // Files a scenario wrote on the default branch, such as the configuration of Dependabot.
+  for (const { path, branch, identity } of files) {
+    const meta = gh(['api', `repos/${REPO}/contents/${path}?ref=${encodeURIComponent(branch)}`], {
+      allowFailure: true,
+    });
+    if (!meta) continue;
+    const body = {
+      message: `test(e2e): remove ${path}\n\nSigned-off-by: ${identity.name} <${identity.email}>`,
+      sha: JSON.parse(meta).sha,
+      branch,
+      author: { name: identity.name, email: identity.email },
+      committer: { name: identity.name, email: identity.email },
+    };
+    gh(['api', '--method', 'DELETE', `repos/${REPO}/contents/${path}`, '--input', '-'], {
+      input: JSON.stringify(body),
+      allowFailure: true,
+    });
+  }
   const close = (n) =>
     gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${n}`, '-f', 'state=closed'], {
       allowFailure: true,
@@ -497,8 +527,11 @@ async function runScenario(id, def, identity, token) {
   const stamp = Date.now().toString(36);
   const main = api(`repos/${REPO}`).default_branch;
   const mainSha = api(`repos/${REPO}/git/ref/heads/${main}`).object.sha;
-  const created = { branches: [], pr: null, fork: null, head: null };
+  const created = { branches: [], pr: null, fork: null, head: null, files: [] };
   try {
+    if (def.flow === 'dependabot') {
+      return await dependabotExercise(id, def, identity, { stamp, main, mainSha, created });
+    }
     return await exercise(id, def, identity, token, { stamp, main, mainSha, created });
   } finally {
     // Also when the scenario throws: no pull request or branch is left behind.
@@ -571,6 +604,7 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
     ...(def.fork ? { head_repo: headRepo } : {}),
     base,
     body: `Automated acceptance scenario ${id}.`,
+    ...(def.draft ? { draft: true } : {}),
   });
   created.pr = pr.number;
   if (def.label) {
@@ -599,13 +633,25 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
     log(`${id}: closed #${pr.number} during run ${closedRun}`);
   }
   // Closing adds a cleanup run on the same commit: the one to check is the run it interrupted.
-  const last = await waitForRun(headSha);
-  const run = closedRun ? api(`repos/${REPO}/actions/runs/${closedRun}`) : last;
-  const facts = runFacts(run);
+  let last = await waitForRun(headSha);
   const base0 = { prNumber: pr.number, headBranch: head, headSha };
   const failures = [];
+  // B3: the draft is skipped; marking it ready for review starts the full run.
+  if (def.draft) {
+    const draft = collect(last, base0);
+    failures.push(...baseFailures(last, draft).map((f) => `draft: ${f}`), ...def.draftCheck(draft));
+    const t0 = Date.now() - 5000;
+    gh(['pr', 'ready', String(pr.number), '-R', REPO]);
+    log(`${id}: marked #${pr.number} ready for review after run ${last.id}`);
+    last = (await cleanupRunOf(headSha, t0)) ?? last;
+    if (last.created_at && new Date(last.created_at).getTime() < t0) {
+      failures.push('FAILED: marking the pull request ready started no run');
+    }
+  }
+  const run = closedRun ? api(`repos/${REPO}/actions/runs/${closedRun}`) : last;
+  const facts = runFacts(run);
   const ctx = collect(run, base0);
-  failures.push(...baseFailures(run, ctx), ...def.check(ctx));
+  failures.push(...baseFailures(run, ctx, def), ...def.check(ctx));
 
   if (def.flow === 'idempotency') {
     failures.push(...(await idempotencyFlow(run, base0, ctx, identity)));
@@ -630,11 +676,76 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
   };
 }
 
+/** Configuration that makes Dependabot open one version update against `target`. */
+const dependabotConfig = (target) => `version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: ${target}
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 1
+    allow:
+      - dependency-name: ansi-regex
+    ignore:
+      - dependency-name: ansi-regex
+        update-types: ['version-update:semver-major']
+`;
+
+/**
+ * B1: a branch with an old dependency and a Dependabot configuration that targets it. GitHub runs
+ * Dependabot when the configuration changes; the driver waits for its pull request, which can
+ * take long, and checks the run on it. The configuration is removed afterwards.
+ */
+async function dependabotExercise(id, def, identity, { stamp, main, mainSha, created }) {
+  const target = `e2e/${id.toLowerCase()}-target-${stamp}`;
+  apiWithBody('POST', `repos/${REPO}/git/refs`, { ref: `refs/heads/${target}`, sha: mainSha });
+  created.branches.push(target);
+  for (const [p, c] of Object.entries(def.files()))
+    upsertFile(REPO, target, p, c, `test(e2e): ${id} old dependency`, identity);
+  const config = '.github/dependabot.yml';
+  created.files.push({ path: config, branch: main, identity });
+  upsertFile(
+    REPO,
+    main,
+    config,
+    dependabotConfig(target),
+    `test(e2e): ${id} enable Dependabot`,
+    identity,
+  );
+  log(`${id}: waiting for Dependabot to open a pull request against ${target}...`);
+  const deadline = Date.now() + 120 * 60_000;
+  let pr;
+  while (!pr && Date.now() < deadline) {
+    await sleep(30_000);
+    pr = api(`repos/${REPO}/pulls?state=open&base=${encodeURIComponent(target)}&per_page=20`).find(
+      (p) => p.user.login === 'dependabot[bot]',
+    );
+  }
+  if (!pr)
+    return { id, failures: ['FAILED: Dependabot opened no pull request within 120 minutes'] };
+  created.pr = pr.number;
+  created.branches.push(pr.head.ref);
+  log(`${id}: Dependabot opened #${pr.number} (${pr.head.ref}); waiting for the workflow...`);
+  const run = await waitForRun(pr.head.sha);
+  const ctx = collect(run, { prNumber: pr.number, headBranch: pr.head.ref, headSha: pr.head.sha });
+  return {
+    id,
+    pr: pr.number,
+    run: run.html_url,
+    conclusion: run.conclusion,
+    ...runFacts(run),
+    failures: [...baseFailures(run, ctx, def), ...def.check(ctx)],
+  };
+}
+
 async function runAll() {
   const identity = noreplyIdentity();
   const { token, scenarios } = buildScenarios(identity.login);
   const ids =
-    positional.length > 0 ? positional : Object.keys(scenarios).filter((id) => id !== 'S6');
+    positional.length > 0
+      ? positional
+      : Object.keys(scenarios).filter((id) => !['S6', 'S28'].includes(id));
   const unknown = ids.filter((id) => !scenarios[id]);
   if (unknown.length > 0) throw new Error(`Unknown scenarios: ${unknown.join(', ')}`);
   const results = [];
