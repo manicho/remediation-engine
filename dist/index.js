@@ -270967,13 +270967,15 @@ var package_default = {
     "check:dist": "node scripts/check-dist.mjs",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:rules": "node scripts/test-rules.mjs",
-    "test:db": "vitest run --config vitest.db.config.ts"
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "test:coverage": "vitest run --config vitest.coverage.config.ts --coverage"
   },
   devDependencies: {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/sqlstring": "^2.3.2",
+    "@vitest/coverage-v8": "^5.1.2",
     esbuild: "^0.28.2",
     eslint: "^10.17.0",
     "eslint-plugin-boundaries": "^7.4.5",

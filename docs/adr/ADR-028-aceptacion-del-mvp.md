@@ -52,7 +52,7 @@ Este documento enlaza cada requisito con las pruebas que lo cubren. Los escenari
 | RNF-07 Límites de gasto | S16; unit. `policy-sqli` |
 | RNF-08 Duración | Medida en los escenarios: menos de 3 minutos de reloj, con proyectos pequeños |
 | RNF-09 Trazabilidad | S2, S3; trailers y registro |
-| RNF-10 Cobertura ≥ 80 % | Líneas, con unitarias e integración: `domain` 95 %, `policy` 99 %, `verification` 93 %, `delta` 100 %, `config` 100 %. Se midió a mano; CI no la exige |
+| RNF-10 Cobertura ≥ 80 % | Líneas, con unitarias e integración: `domain` 95 %, `policy` 99 %, `verification` 93 %, `delta` 100 %, `config` 100 %. Se midió a mano; desde v1.0.1 la exige CI (`test:coverage`) |
 | RNF-11 Linux x64, Node 24 | Todos los escenarios |
 | RNF-12 Minimización de datos | Unit. `agents`; integr. `sqli` |
 | RNF-13 Transparencia | Códigos en el informe; S2b, S4, S16 |
