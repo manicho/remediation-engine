@@ -82,8 +82,9 @@ jobs:
           path: ~/.cache/remediation-engine/tools
           key: remediation-engine-tools-${{ runner.os }}-${{ hashFiles('tools/tools.lock.json') }}
       - run: npm ci --ignore-scripts
-      - name: Integration tests
-        run: npm run test:integration
+      # Unit and integration tests together, failing below 80 % of lines in a critical module (RNF-10).
+      - name: Unit and integration tests with coverage
+        run: npm run test:coverage
       - name: Fixed queries against PostgreSQL and MySQL
         env:
           RE_PG_URL: postgres://postgres@127.0.0.1:5432/postgres
