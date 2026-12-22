@@ -76,6 +76,8 @@ export interface DynamicResultsArtifact {
   readonly schemaVersion: '1.0.0';
   readonly headSha: string;
   readonly combinedPatchSha256: string;
+  /** Version of Node.js the install, build and tests ran with (`x.y.z`). */
+  readonly nodeVersion?: string;
   readonly checks: readonly DynamicCheck[];
 }
 
@@ -160,6 +162,8 @@ export interface FinalizeInput {
   readonly actionsMinutesByJob?: Record<string, number>;
   /** Tokens and cost billed by the agent provider, over every context. */
   readonly agentUsage?: ProviderUsage;
+  /** Node.js version of the dynamic verification, as `verify-dynamic` reported it. */
+  readonly nodeVersion?: string;
 }
 
 /** GitHub bills each job by the minute, rounded up. */
@@ -182,6 +186,7 @@ export function buildRunRecord(input: FinalizeInput): RunRecord {
     decisions: analysis.decisions,
     remediations: input.candidates?.remediations ?? [],
     combinedVerification: input.candidates?.combinedVerification ?? [],
+    ...(input.nodeVersion ? { dynamicVerification: { nodeVersion: input.nodeVersion } } : {}),
     publication: input.publication,
     cost: {
       actionsMinutesByJob: input.actionsMinutesByJob ?? {},

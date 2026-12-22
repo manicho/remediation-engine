@@ -895,11 +895,14 @@ Finding(new) ──policy──► Decision(remediate) ──remediator──►
   "decisions": [ /* Decision */ ],
   "remediations": [ /* Remediation */ ],
   "combinedVerification": [ /* VerificationResult for V8–V10 */ ],
+  "dynamicVerification": { "nodeVersion": "22.11.0" },
   "publication": { "status": "published", "remediationPr": 43, "branch": "remediation-engine/pr-42", "tipSha": "…", "commentId": 0 },
   "cost": { "actionsMinutesByJob": { "analyze": 0 }, "agentTokens": { "input": 0, "output": 0 }, "estimatedAgentCostUsd": 0 },
   "errors": [ { "code": "…", "stage": "…", "message": "…" } ]
 }
 ```
+
+`dynamicVerification` es opcional y existe desde v1.0.1: la versión de Node con la que se ejecutaron la instalación, el build y los tests del proyecto (ADR-032).
 
 ### 14.4 Qué se persiste y dónde
 

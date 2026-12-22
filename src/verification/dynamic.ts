@@ -78,6 +78,24 @@ export function quoteUntrusted(text: string): string[] {
     .map((l) => `| ${l.slice(0, 500).replace(/##\[/g, '## [')}`);
 }
 
+/**
+ * Version of the Node.js that runs the project's commands: the first `node` on the PATH, which the
+ * workflow chose from `.nvmrc`, `.node-version` or `engines.node` (plan B6). Read before any code
+ * of the pull request runs. `undefined` when it cannot be read.
+ */
+export async function projectNodeVersion(
+  runner: ToolRunner,
+  dir: string,
+): Promise<string | undefined> {
+  const res = await runner.run({
+    command: 'node',
+    args: ['--version'],
+    cwd: dir,
+    timeoutMs: 30_000,
+  });
+  return res.exitCode === 0 ? /^v(\d{1,4}\.\d{1,4}\.\d{1,4})\s*$/.exec(res.stdout)?.[1] : undefined;
+}
+
 export async function verifyDynamic(input: DynamicVerificationInput): Promise<DynamicCheck[]> {
   const rooted = input.remediations.some((r) => projectDirOf(r.plan) === '');
   if (!rooted || !(await exists(join(input.head.dir, 'package-lock.json')))) {

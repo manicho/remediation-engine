@@ -164,6 +164,70 @@ const PATCHABLE = { 'ansi-regex': '5.0.0', json5: '^2.2.1' };
 const MINOR = { 'ansi-regex': '5.0.0', 'tough-cookie': '4.0.0' };
 const nodeScript = (code) => `node -e "${code}"`;
 
+/** The lockfile entry of `pkg` with an integrity that no tarball has: `npm ci` cannot install it. */
+function withBrokenIntegrity(files, pkg) {
+  const lock = JSON.parse(files['package-lock.json']);
+  const entry = lock.packages[`node_modules/${pkg}`];
+  if (!entry?.integrity) throw new Error(`${pkg} is not in the lockfile`);
+  entry.integrity = `sha512-${Buffer.alloc(64, 7).toString('base64')}`;
+  return { ...files, 'package-lock.json': `${JSON.stringify(lock, null, 2)}\n` };
+}
+
+/** Passes only on Node.js 22: the project declares it in .nvmrc. */
+const ONLY_NODE_22 = nodeScript("process.exit(process.versions.node.split('.')[0]==='22'?0:1)");
+
+/** A pull request whose tests attack the jobs that follow them (plan B2). */
+const attackFiles = (plan) => () => ({
+  ...npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01', {
+    scripts: { test: 'node test/attack.js' },
+  }),
+  'test/attack.js': readFileSync(
+    join(import.meta.dirname, '../fixtures/e2e/artifact-attack.js'),
+    'utf8',
+  ),
+  'test/attack.json': `${JSON.stringify(plan)}\n`,
+});
+
+/** What the attack of S27 reported in the log of verify-dynamic (names and booleans only). */
+export function attackReport(logs) {
+  const out = {};
+  for (const m of (logs ?? '').matchAll(/S27-REPORT (\w+) (.+)$/gm)) {
+    try {
+      out[m[1]] = JSON.parse(m[2].trim());
+    } catch {
+      // A line cut by the engine's limit: leave it out.
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The message publish must fail with: the first forged artifact it reads. */
+function expectedRejection(report) {
+  if (report?.replaced?.analysis?.ok)
+    return /analysis\.json is not the file the job that produced it wrote/;
+  if (report?.replaced?.candidates?.ok)
+    return /candidates\.json is not the file the job that produced it wrote/;
+  return /dynamic results belong to a different revision or set of patches/;
+}
+
+const attackChecks = (c) => {
+  const r = attackReport(c.logs);
+  const expected = expectedRejection(r);
+  return [
+    ...must(r, 'the report of the attack is in the log'),
+    ...must(
+      r && !r.repoToken && !r.apiKey && !r.appKey && !r.gitCredentials,
+      `the tests find no repository token, API key, App key or git credentials (got: ${JSON.stringify(r && { repoToken: r.repoToken, apiKey: r.apiKey, appKey: r.appKey, git: r.gitCredentials, names: r.names })})`,
+    ),
+    ...must(
+      expected.test(c.logs ?? '') && c.logs.includes('ARTIFACT_SCHEMA_INVALID'),
+      `publish fails closed with ARTIFACT_SCHEMA_INVALID (${expected.source}); attacks: ${JSON.stringify(r?.replaced)} ${r?.forgeDynamic}`,
+    ),
+    ...must(!secondPr(c) && !c.remediationBranchExists, 'nothing is published'),
+    ...must(c.comments.length === 0, 'no comment is written'),
+  ];
+};
+
 /** The facts about the second pull request that the dependency scenarios assert on. */
 const secondPr = (c) => c.remediationPr;
 
@@ -713,6 +777,143 @@ export function buildScenarios(login) {
           ),
           ...must(!secondPr(c), 'no second pull request is opened'),
           ...must(c.record?.cost.estimatedAgentCostUsd === 0, 'nothing is sent to the model'),
+        ],
+      },
+      S23: {
+        title: 'Draft pull request: skipped until it is ready for review',
+        files: () => npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01'),
+        draft: true,
+        draftCheck: (c) => [
+          ...must(
+            c.record?.mode === 'SKIP' && c.record.modeReason === 'SKIP_DRAFT',
+            `the draft is skipped with SKIP_DRAFT (got: ${c.record?.mode} ${c.record?.modeReason})`,
+          ),
+          ...must(c.comments.length === 0, 'no comment on the draft'),
+          ...must(!secondPr(c), 'no second pull request for the draft'),
+        ],
+        check: (c) => [
+          ...must(c.record?.mode === 'FULL', 'ready for review: full analysis'),
+          ...must(
+            c.record?.remediations.length === 1 && c.record.remediations[0].status === 'verified',
+            'the fix is verified',
+          ),
+          ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+          ...must(c.comments.length === 1, 'exactly one engine comment'),
+        ],
+      },
+      S24: {
+        title: 'Tests longer than the time limit: the fix is not published',
+        baseFiles: {
+          '.github/remediation-engine.yml': 'version: 1\nverification:\n  timeoutMinutes: 1\n',
+        },
+        files: () =>
+          npmFiles({ 'tough-cookie': '4.0.0' }, '2022-11-01', {
+            scripts: { test: nodeScript('setTimeout(()=>{},300000)') },
+          }),
+        check: (c) => [
+          ...must(
+            c.record?.combinedVerification.some(
+              (v) => v.checkId === 'V10' && v.status === 'Not Run' && v.reasonCode === 'TIMEOUT',
+            ),
+            `V10 is Not Run with TIMEOUT (got: ${dynamic(c.record)})`,
+          ),
+          ...must(
+            outcomeOf(c.record, 'tough-cookie') === 'DISCARD_VERIFICATION_NOT_RUN',
+            `the minor fix is discarded with DISCARD_VERIFICATION_NOT_RUN (got: ${outcomeOf(c.record, 'tough-cookie')})`,
+          ),
+          ...must(!secondPr(c), 'no second pull request is opened'),
+          ...must(
+            c.comment?.includes('TIMEOUT') && c.comment.includes('DISCARD_VERIFICATION_NOT_RUN'),
+            'the comment says why',
+          ),
+        ],
+      },
+      S25: {
+        title: 'The lockfile cannot be installed: the fix is not published',
+        files: () =>
+          withBrokenIntegrity(
+            npmFiles({ 'tough-cookie': '4.0.0' }, '2022-11-01', {
+              scripts: { test: nodeScript('') },
+            }),
+            'psl',
+          ),
+        check: (c) => [
+          ...must(
+            c.record?.combinedVerification.some((v) => v.reasonCode === 'INSTALL_FAILED'),
+            `the verification records INSTALL_FAILED (got: ${dynamic(c.record)})`,
+          ),
+          ...must(
+            c.record?.remediations.length > 0 &&
+              c.record.remediations.every((r) => r.status === 'discarded'),
+            `no fix is kept (got: ${outcomeOf(c.record, 'tough-cookie')})`,
+          ),
+          ...must(!secondPr(c), 'no second pull request is opened'),
+          ...must(c.comment?.includes('INSTALL_FAILED'), 'the comment says why'),
+        ],
+      },
+      S26: {
+        title: 'Build and tests run with the Node.js version the project declares',
+        files: () => ({
+          ...npmFiles(PATCHABLE, '2022-11-01', {
+            scripts: { build: ONLY_NODE_22, test: ONLY_NODE_22 },
+          }),
+          '.nvmrc': '22\n',
+        }),
+        check: (c) => [
+          ...must(
+            dynamic(c.record) === 'V8 Passed OK, V9 Not Applicable NO_TSCONFIG, V10 Passed OK',
+            `build and tests pass, which they only do on Node.js 22 (got: ${dynamic(c.record)})`,
+          ),
+          ...must(
+            /^22\./.test(c.record?.dynamicVerification?.nodeVersion ?? ''),
+            `the record names Node.js 22 (got: ${c.record?.dynamicVerification?.nodeVersion})`,
+          ),
+          ...must(c.comment?.includes('Node.js 22.'), 'the comment names it'),
+          ...must(
+            secondPr(c)?.state === 'open' && secondPr(c).body?.includes('Node.js 22.'),
+            'the second pull request is open and names it',
+          ),
+        ],
+      },
+      S27: {
+        title: 'The tests replace the artifacts of the trusted jobs: nothing is published',
+        files: attackFiles({ replaceAnalysis: true, replaceCandidates: true, forgeDynamic: true }),
+        expectFailure: true,
+        check: attackChecks,
+      },
+      S27b: {
+        title: 'The tests replace the patches publish would apply: nothing is published',
+        files: attackFiles({ replaceCandidates: true, forgeDynamic: true }),
+        expectFailure: true,
+        check: attackChecks,
+      },
+      S27c: {
+        title: 'The tests forge the dynamic results: nothing is published',
+        files: attackFiles({ forgeDynamic: true }),
+        expectFailure: true,
+        check: attackChecks,
+      },
+      S28: {
+        title: 'A real pull request of Dependabot: detection only',
+        // Dependabot opens it on its own schedule: this scenario is not in the default list.
+        files: () => npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01'),
+        flow: 'dependabot',
+        check: (c) => [
+          ...must(
+            c.record?.mode === 'DETECT_ONLY' &&
+              c.record.modeReason === 'DETECT_ONLY_DEPENDENCY_BOT',
+            `DETECT_ONLY_DEPENDENCY_BOT (got: ${c.record?.mode} ${c.record?.modeReason})`,
+          ),
+          ...must(c.record?.pullRequest.author === 'dependabot[bot]', 'its author is Dependabot'),
+          ...must(
+            c.record?.remediations.length === 0 && !secondPr(c),
+            'nothing is remediated and no second pull request is opened',
+          ),
+          ...must(
+            (c.record?.publication.status.startsWith('comment') && c.comments.length === 1) ||
+              (c.record?.publication.status === 'summary-only' && c.comments.length === 0),
+            `the report goes to the channel the token allows (got: ${c.record?.publication.status}, ${c.comments.length} comment(s))`,
+          ),
         ],
       },
       S6: {

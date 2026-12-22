@@ -52,7 +52,7 @@ El informe mostraba «0.0 Actions minutes». Ahora cada job comunica cuánto tar
 | T13 | Mitigada | S2 (commit manual no sobrescrito). |
 | T14 | Mitigada | Topes de §25.4; S16 comprueba el límite por PR. |
 | T15 | Mitigada | S8. |
-| T16 | Mitigada | Hashes como salidas de job, sin cachés (ADR-017). No se ejecutó un ataque real de sustitución. |
+| T16 | Mitigada | Hashes como salidas de job, sin cachés (ADR-017). Ataque real ejecutado en v1.0.1 (S27, ADR-032): el artefacto falsificado llegó a `publish` y lo rechazó el hash. |
 | T17 | Mitigada | Prueba de integración con npm real y un programa trampa, que falla con el código anterior. |
 | T18 | Mitigada | Prueba de integración con los tres analizadores reales. |
 | T19 | Mitigada | Clave de la App: solo la recibe la action que crea el token; token limitado al repositorio y a dos permisos; fallo cerrado (ADR-025). Es de larga duración. |

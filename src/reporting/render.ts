@@ -318,7 +318,8 @@ function dynamicLine(run: RunRecord): string[] {
   const parts = run.combinedVerification.map(
     (v) => `${v.checkId} ${CHECK_NAME[v.checkId]}: ${resultCell(v)}`,
   );
-  return ['', `**Dynamic verification** (all fixes together): ${parts.join(' · ')}`];
+  const node = run.dynamicVerification ? `, Node.js ${run.dynamicVerification.nodeVersion}` : '';
+  return ['', `**Dynamic verification** (all fixes together${node}): ${parts.join(' · ')}`];
 }
 
 /** The single, sticky comment of the original pull request (docs §21.2). */
@@ -494,6 +495,12 @@ export function renderPullRequestBody(run: RunRecord, originalPr: number): strin
   lines.push('', '### Changes');
   for (const r of fixes) lines.push(changeLine(r));
   lines.push('', '### Verification', ...verificationTable({ ...run, remediations: fixes }));
+  if (run.dynamicVerification) {
+    lines.push(
+      '',
+      `Install, build and tests ran with Node.js ${run.dynamicVerification.nodeVersion}.`,
+    );
+  }
   const pending = run.findings.new.filter((f) => !findingIds.has(f.id));
   if (pending.length > 0) {
     const decisions = new Map(run.decisions.map((d) => [d.findingId, d]));

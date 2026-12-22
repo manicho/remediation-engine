@@ -45,6 +45,13 @@ const APP_UNAVAILABLE: RemediationPublication = {
   detail: 'Check the app-id and app-private-key secrets and that the App is installed here.',
 };
 
+/** What every record of this run carries besides the artifacts. */
+interface RecordFacts {
+  readonly agentUsage: ProviderUsage;
+  readonly actionsMinutesByJob: Record<string, number>;
+  readonly nodeVersion: string | undefined;
+}
+
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
     () => true,
@@ -68,7 +75,7 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
   const proposals = await loadProposals(ctx, dir, analysis);
   const agentUsage = totalUsage(proposals);
   const decided = withProposals(analysis, proposals);
-  const { candidates, dynamicMs } = await finalCandidates(
+  const { candidates, dynamicMs, nodeVersion } = await finalCandidates(
     ctx,
     analysis,
     await loadCandidates(ctx, dir, analysis),
@@ -83,26 +90,12 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
     analysis.effectiveConfig?.publish.identity === 'github-app'
       ? clientFor(ctx, analysis, run.repository, 'RE_APP_TOKEN')
       : client;
+  const facts: RecordFacts = { agentUsage, actionsMinutesByJob, nodeVersion };
   const remediation =
     client && !publisher && candidates?.remediations.some(isVerified)
       ? APP_UNAVAILABLE
-      : await publishBranch(
-          ctx,
-          publisher ?? client,
-          decided,
-          candidates,
-          agentUsage,
-          actionsMinutesByJob,
-        );
-  const publication = await publishComment(
-    ctx,
-    client,
-    decided,
-    candidates,
-    remediation,
-    agentUsage,
-    actionsMinutesByJob,
-  );
+      : await publishBranch(ctx, publisher ?? client, decided, candidates, facts);
+  const publication = await publishComment(ctx, client, decided, candidates, remediation, facts);
 
   const record = buildRunRecord({
     analysis: decided,
@@ -110,6 +103,7 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
     ...(candidates ? { candidates } : {}),
     publication,
     actionsMinutesByJob,
+    ...(nodeVersion ? { nodeVersion } : {}),
     finishedAt: ctx.now().toISOString(),
   });
   await writeArtifact(dir, ARTIFACT_FILES['remediation-run'], 'remediation-run', record);
@@ -162,7 +156,11 @@ async function finalCandidates(
   ctx: PipelineContext,
   analysis: AnalysisArtifact,
   candidates: CandidatesArtifact | undefined,
-): Promise<{ candidates: CandidatesArtifact | undefined; dynamicMs?: number }> {
+): Promise<{
+  candidates: CandidatesArtifact | undefined;
+  dynamicMs?: number;
+  nodeVersion?: string;
+}> {
   if (analysis.mode !== 'FULL' || !candidates?.remediations.some((r) => r.status === 'verified')) {
     return { candidates };
   }
@@ -187,6 +185,7 @@ async function finalCandidates(
   return {
     candidates: { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) },
     ...(results ? { dynamicMs: results.checks.reduce((ms, c) => ms + c.durationMs, 0) } : {}),
+    ...(results?.nodeVersion ? { nodeVersion: results.nodeVersion } : {}),
   };
 }
 
@@ -208,6 +207,12 @@ function minutesByJob(env: NodeJS.ProcessEnv, dynamicMs?: number): Record<string
       .map(([job, ms]) => [job, billableMinutes(Number(ms))]),
   );
 }
+
+const recordFacts = ({ agentUsage, actionsMinutesByJob, nodeVersion }: RecordFacts) => ({
+  agentUsage,
+  actionsMinutesByJob,
+  ...(nodeVersion ? { nodeVersion } : {}),
+});
 
 function clientFor(
   ctx: PipelineContext,
@@ -234,8 +239,7 @@ async function publishBranch(
   client: GitHubClient | undefined,
   analysis: AnalysisArtifact,
   candidates: CandidatesArtifact | undefined,
-  agentUsage: ProviderUsage,
-  actionsMinutesByJob: Record<string, number>,
+  facts: RecordFacts,
 ): Promise<RemediationPublication | undefined> {
   if (!client || analysis.mode !== 'FULL') return undefined;
   const verified: Remediation[] = (candidates?.remediations ?? []).filter(isVerified);
@@ -245,8 +249,7 @@ async function publishBranch(
     analysis,
     ...(candidates ? { candidates } : {}),
     publication: { status: 'comment-updated', remediation: { status: 'created' } },
-    agentUsage,
-    actionsMinutesByJob,
+    ...recordFacts(facts),
     finishedAt: analysis.run.finishedAt,
   });
   try {
@@ -274,8 +277,7 @@ async function publishComment(
   analysis: AnalysisArtifact,
   candidates: CandidatesArtifact | undefined,
   remediation: RemediationPublication | undefined,
-  agentUsage: ProviderUsage,
-  actionsMinutesByJob: Record<string, number>,
+  facts: RecordFacts,
 ): Promise<PublicationRecord> {
   const extra = remediation ? { remediation } : {};
   if (analysis.mode === 'SKIP') {
@@ -290,8 +292,7 @@ async function publishComment(
     analysis,
     ...(candidates ? { candidates } : {}),
     publication: { status: 'comment-updated', ...extra },
-    agentUsage,
-    actionsMinutesByJob,
+    ...recordFacts(facts),
     finishedAt: analysis.run.finishedAt,
   });
   try {

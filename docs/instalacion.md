@@ -15,6 +15,8 @@
 
 Si una organización restringe las actions permitidas, debe admitir este repositorio y las de `actions/*`.
 
+En los PR de Dependabot, GitHub no entrega los secretos de Actions, y el token solo tiene los permisos que pide el workflow. El motor solo detecta y deja el informe como comentario, gracias al permiso `pull-requests: write` del workflow del README. No hace falta configurar nada.
+
 ### SHA o `v1`
 
 El SHA de una release no cambia nunca. `v1` apunta a la última versión 1.x: recibe correcciones sin hacer nada, a cambio de confiar en cada versión futura. Recomendamos el SHA. Dependabot y Renovate pueden proponer su actualización.
