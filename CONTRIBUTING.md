@@ -16,6 +16,10 @@ npm test            # Vitest
 npm run build       # bundles the action into dist/
 ```
 
+`npm run test:coverage` runs the unit and integration tests together (the integration tests
+download the pinned analyzers) and fails when a critical module (`domain`, `policy`,
+`verification`, `delta`, `config`) drops below 80 % line coverage, as CI does.
+
 `dist/` is committed. If you change anything under `src/`, run `npm run build` and commit
 the result; CI fails when `dist/` is out of date.
 

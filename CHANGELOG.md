@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- CI runs the unit and integration tests with line coverage and fails when a critical module
+  drops below 80 %.
+
 ## [1.0.0] - 2026-12-20
 
 First stable release.
