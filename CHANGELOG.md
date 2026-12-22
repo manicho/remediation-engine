@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-22
+
 ### Fixed
 
 - The engine retries the OSV query after a network error, a timeout or a temporary server error,
@@ -63,6 +65,7 @@ First stable release.
   nor silence its own findings with comments or ignore files.
 - External tools pinned and verified by SHA-256, and a provenance attestation for the bundle.
 
-[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/manicho/remediation-engine/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/manicho/remediation-engine/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/manicho/remediation-engine/releases/tag/v1.0.0
