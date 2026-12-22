@@ -34,5 +34,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-028](ADR-028-aceptacion-del-mvp.md) | Aceptación del MVP (v1.0.0) | D20, D21 |
 | [ADR-029](ADR-029-pr-cerrado-durante-la-ejecucion.md) | PR original cerrado durante la ejecución | D12 |
 | [ADR-030](ADR-030-decisiones-previas-al-plan-post-v1.md) | Decisiones previas al plan posterior a v1.0.0 (D1–D5) | D10, D20 |
+| [ADR-031](ADR-031-detector-propio-de-secretos.md) | Detector propio de secretos en el contexto del modelo | D9, D21 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.

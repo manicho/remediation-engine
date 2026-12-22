@@ -17,6 +17,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - If the original pull request is closed while the fixes are being published, the pull request
   with the fixes and its branch are withdrawn instead of being left open.
 
+### Security
+
+- Before a function is sent to the model, the engine also runs its own check for secrets, which
+  catches the random values gitleaks skips because they hold a common word.
+
 ## [1.0.0] - 2026-12-20
 
 First stable release.

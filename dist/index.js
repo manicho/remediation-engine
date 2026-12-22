@@ -1536,8 +1536,8 @@ var require_dataType = __commonJS({
       return types;
     }
     exports.getSchemaTypes = getSchemaTypes;
-    function getJSONTypes(ts3) {
-      const types = Array.isArray(ts3) ? ts3 : ts3 ? [ts3] : [];
+    function getJSONTypes(ts4) {
+      const types = Array.isArray(ts4) ? ts4 : ts4 ? [ts4] : [];
       if (types.every(rules_1.isJSONType))
         return types;
       throw new Error("type must be JSONType or JSONType[]: " + types.join(","));
@@ -2579,18 +2579,18 @@ var require_validate = __commonJS({
       });
       narrowSchemaTypes(it, types);
     }
-    function checkMultipleTypes(it, ts3) {
-      if (ts3.length > 1 && !(ts3.length === 2 && ts3.includes("null"))) {
+    function checkMultipleTypes(it, ts4) {
+      if (ts4.length > 1 && !(ts4.length === 2 && ts4.includes("null"))) {
         strictTypesError(it, "use allowUnionTypes to allow union type keyword");
       }
     }
-    function checkKeywordTypes(it, ts3) {
+    function checkKeywordTypes(it, ts4) {
       const rules = it.self.RULES.all;
       for (const keyword in rules) {
         const rule = rules[keyword];
         if (typeof rule == "object" && (0, applicability_1.shouldUseRule)(it.schema, rule)) {
           const { type } = rule.definition;
-          if (type.length && !type.some((t) => hasApplicableType(ts3, t))) {
+          if (type.length && !type.some((t) => hasApplicableType(ts4, t))) {
             strictTypesError(it, `missing type "${type.join(",")}" for keyword "${keyword}"`);
           }
         }
@@ -2599,18 +2599,18 @@ var require_validate = __commonJS({
     function hasApplicableType(schTs, kwdT) {
       return schTs.includes(kwdT) || kwdT === "number" && schTs.includes("integer");
     }
-    function includesType(ts3, t) {
-      return ts3.includes(t) || t === "integer" && ts3.includes("number");
+    function includesType(ts4, t) {
+      return ts4.includes(t) || t === "integer" && ts4.includes("number");
     }
     function narrowSchemaTypes(it, withTypes) {
-      const ts3 = [];
+      const ts4 = [];
       for (const t of it.dataTypes) {
         if (includesType(withTypes, t))
-          ts3.push(t);
+          ts4.push(t);
         else if (withTypes.includes("integer") && t === "number")
-          ts3.push("integer");
+          ts4.push("integer");
       }
-      it.dataTypes = ts3;
+      it.dataTypes = ts4;
     }
     function strictTypesError(it, msg) {
       const schemaPath = it.schemaEnv.baseId + it.errSchemaPath;
@@ -7535,7 +7535,7 @@ var require__ = __commonJS({
 // node_modules/typescript/lib/typescript.js
 var require_typescript = __commonJS({
   "node_modules/typescript/lib/typescript.js"(exports, module) {
-    var ts3 = {};
+    var ts4 = {};
     ((module2) => {
       "use strict";
       var __defProp2 = Object.defineProperty;
@@ -219054,9 +219054,9 @@ Additional information: BADCLIENT: Bad error code, ${badCode} not found in range
         };
       }
     })({ get exports() {
-      return ts3;
+      return ts4;
     }, set exports(v) {
-      ts3 = v;
+      ts4 = v;
       if (typeof module !== "undefined" && module.exports) {
         module.exports = v;
       }
@@ -223630,9 +223630,9 @@ var require_resolve_block_scalar = __commonJS({
           default: {
             const message = `Unexpected token in block scalar header: ${token.type}`;
             onError(token, "UNEXPECTED_TOKEN", message);
-            const ts3 = token.source;
-            if (ts3 && typeof ts3 === "string")
-              length += ts3.length;
+            const ts4 = token.source;
+            if (ts4 && typeof ts4 === "string")
+              length += ts4.length;
           }
         }
       }
@@ -223942,9 +223942,9 @@ var require_compose_scalar = __commonJS({
       if (schema.compat) {
         const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity.SCALAR];
         if (tag.tag !== compat.tag) {
-          const ts3 = directives.tagString(tag.tag);
+          const ts4 = directives.tagString(tag.tag);
           const cs = directives.tagString(compat.tag);
-          const msg = `Value may be parsed as either ${ts3} or ${cs}`;
+          const msg = `Value may be parsed as either ${ts4} or ${cs}`;
           onError(token, "TAG_RESOLVE_FAILED", msg, true);
         }
       }
@@ -267128,6 +267128,9 @@ function assertSchema(id, data) {
   return data;
 }
 
+// src/shared/secret-literals.ts
+var import_typescript3 = __toESM(require_typescript(), 1);
+
 // src/shared/js-ast.ts
 var import_typescript2 = __toESM(require_typescript(), 1);
 
@@ -268095,6 +268098,61 @@ function onlyCallDiffers(before, after, target) {
   };
   return same(before, after) ? replaced : null;
 }
+
+// src/shared/secret-literals.ts
+var SECRET_MIN_LENGTH = 20;
+var SECRET_MIN_ENTROPY = 3.5;
+var SECRET_MIN_CLASS_CHANGES = 0.3;
+var SECRET_HIGH_ENTROPY = 4.3;
+function shannonEntropy(text2) {
+  const chars = [...text2];
+  const counts = /* @__PURE__ */ new Map();
+  for (const ch of chars) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  let bits = 0;
+  for (const c of counts.values()) bits -= c / chars.length * Math.log2(c / chars.length);
+  return bits;
+}
+var classOf = (ch) => ch >= "A" && ch <= "Z" ? 0 : ch >= "a" && ch <= "z" ? 1 : ch >= "0" && ch <= "9" ? 2 : 3;
+function classChanges(run2) {
+  let changes = 0;
+  for (let i = 1; i < run2.length; i++) {
+    if (classOf(run2.charAt(i)) !== classOf(run2.charAt(i - 1))) changes++;
+  }
+  return run2.length > 1 ? changes / (run2.length - 1) : 0;
+}
+function looksLikeSecret(run2) {
+  if (run2.length < SECRET_MIN_LENGTH) return false;
+  const entropy = shannonEntropy(run2);
+  return entropy >= SECRET_MIN_ENTROPY && (classChanges(run2) >= SECRET_MIN_CLASS_CHANGES || entropy >= SECRET_HIGH_ENTROPY);
+}
+var TOKEN_SEPARATORS = /[^A-Za-z0-9+/=_-]+/;
+function isModuleSpecifier(node) {
+  const parent = node.parent;
+  if (import_typescript3.default.isImportDeclaration(parent) || import_typescript3.default.isExportDeclaration(parent)) {
+    return parent.moduleSpecifier === node;
+  }
+  if (import_typescript3.default.isExternalModuleReference(parent)) return true;
+  return import_typescript3.default.isCallExpression(parent) && parent.arguments[0] === node && (parent.expression.kind === import_typescript3.default.SyntaxKind.ImportKeyword || import_typescript3.default.isIdentifier(parent.expression) && parent.expression.text === "require");
+}
+function literalTexts(sf) {
+  const out = [];
+  const visit = (node) => {
+    if (import_typescript3.default.isStringLiteral(node)) {
+      if (!isModuleSpecifier(node)) out.push(node.text);
+    } else if (import_typescript3.default.isNoSubstitutionTemplateLiteral(node) || import_typescript3.default.isTemplateHead(node) || import_typescript3.default.isTemplateMiddle(node) || import_typescript3.default.isTemplateTail(node)) {
+      out.push(node.text);
+    }
+    import_typescript3.default.forEachChild(node, visit);
+  };
+  visit(sf);
+  return out;
+}
+function secretCandidates(fileName, code2) {
+  return literalTexts(parseSource(fileName, code2)).flatMap(
+    (text2) => text2.split(TOKEN_SEPARATORS).filter(looksLikeSecret)
+  );
+}
+var hasSecretLiteral = (fileName, code2) => secretCandidates(fileName, code2).length > 0;
 
 // src/execution/tool-installer.ts
 function currentPlatform() {
@@ -271377,7 +271435,8 @@ async function assessSqliFindings(ctx, ws, config, headSha, sqli, all) {
     const reported = all.some(
       (o) => o.category === "security.secret" && "filePath" in o.location && o.location.filePath === filePath && o.location.startLine <= region.endLine && o.location.endLine >= region.startLine
     );
-    const found = reported || await gitleaks.containsSecret([...fileContext.imports, region.code].join("\n"));
+    const sent = [...fileContext.imports, region.code].join("\n");
+    const found = reported || hasSecretLiteral(filePath, sent) || await gitleaks.containsSecret(sent);
     if (found !== false) {
       abstain2(
         "ABSTAIN_SECRET_IN_CONTEXT",
