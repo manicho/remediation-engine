@@ -105,7 +105,7 @@ Los dos puntos quedan cubiertos en v1.0.1 (S23–S28).
 
 Los 32 escenarios, incluidos S6 y S28, se ejecutaron el 2026-12-22 (UTC) con el motor en `11b9441`, el commit que lleva la versión 1.0.1. Pasaron 30 a la primera; los dos que fallaron se repitieron con el mismo motor y pasaron:
 
-- **S14.** La consulta a OSV falló por red (`fetch failed`) y el motor se abstuvo con `ABSTAIN_REGISTRY_UNREACHABLE` en vez de proponer la subida minor. Es un fallo externo y el motor falló de forma segura. La consulta no se reintenta ([limitaciones](../limitaciones.md)).
+- **S14.** La consulta a OSV falló por red (`fetch failed`) y el motor se abstuvo con `ABSTAIN_REGISTRY_UNREACHABLE` en vez de proponer la subida minor. Es un fallo externo y el motor falló de forma segura. La consulta no se reintentaba; se corrigió después de la versión (ADR-033).
 - **S27b.** El escenario esperaba un mensaje concreto, pero `publish` puede recibir el artefacto auténtico o el falsificado (ADR-032). Rechazó los resultados dinámicos falsificados. Se corrigió la expectativa del escenario, no el motor.
 
 | Escenario | Qué comprueba | Ejecución |

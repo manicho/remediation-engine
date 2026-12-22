@@ -331,12 +331,82 @@ describe('VersionCatalog', () => {
       new VersionCatalog({ runner: runner({}), neutralDir: '/tmp' }).candidates('x', '1.0.0'),
     ).rejects.toThrow(/npm view failed/);
     const r = runner({ ' time': time, 'version deprecated': versions });
-    const down = (async () => new Response('', { status: 503 })) as unknown as typeof fetch;
+    let calls = 0;
+    const down = (async () => {
+      calls++;
+      return new Response('', { status: 503 });
+    }) as unknown as typeof fetch;
     await expect(
-      new VersionCatalog({ runner: r, neutralDir: '/tmp', fetchImpl: down }).candidates(
-        'lodash',
-        '4.17.20',
-      ),
-    ).rejects.toThrow(/HTTP 503/);
+      new VersionCatalog({
+        runner: r,
+        neutralDir: '/tmp',
+        fetchImpl: down,
+        retryDelayMs: 0,
+      }).candidates('lodash', '4.17.20'),
+    ).rejects.toThrow(/OSV query failed with HTTP 503/);
+    expect(calls).toBe(3);
+  });
+
+  describe('OSV retries', () => {
+    const catalog = (fetchImpl: typeof fetch, retryDelayMs = 0) =>
+      new VersionCatalog({
+        runner: runner({ ' time': time, 'version deprecated': versions }),
+        neutralDir: '/tmp',
+        fetchImpl,
+        retryDelayMs,
+      });
+    /** Fails the first `failures` calls with `fail`, then answers like OSV. */
+    const flaky = (failures: number, fail: () => Response | never) => {
+      const seen: RequestInit[] = [];
+      const impl = (async (u: string, init?: RequestInit) => {
+        seen.push(init ?? {});
+        if (seen.length <= failures) return fail();
+        return osv(['4.17.21'])(u, init);
+      }) as unknown as typeof fetch;
+      return { impl, seen };
+    };
+
+    it('retries a network error and uses the answer that follows', async () => {
+      const { impl, seen } = flaky(2, () => {
+        throw new TypeError('fetch failed');
+      });
+      const out = await catalog(impl).candidates('lodash', '4.17.20');
+      expect(seen).toHaveLength(3);
+      expect(out.find((c) => c.version === '4.17.22')?.vulnerable).toBe(false);
+      // Every attempt has its own time limit, so a hung request is retried too.
+      expect(seen.every((init) => init.signal instanceof AbortSignal)).toBe(true);
+    });
+
+    it('retries 429 and 5xx, and gives up after three attempts', async () => {
+      const { impl } = flaky(1, () => new Response('', { status: 429 }));
+      await expect(catalog(impl).candidates('lodash', '4.17.20')).resolves.toHaveLength(4);
+      const { impl: dead, seen } = flaky(9, () => {
+        throw new TypeError('fetch failed');
+      });
+      await expect(catalog(dead).candidates('lodash', '4.17.20')).rejects.toThrow(
+        'OSV query failed: fetch failed',
+      );
+      expect(seen).toHaveLength(3);
+    });
+
+    it('does not retry an answer that a retry cannot change', async () => {
+      const { impl, seen } = flaky(9, () => new Response('', { status: 400 }));
+      await expect(catalog(impl).candidates('lodash', '4.17.20')).rejects.toThrow(/HTTP 400/);
+      expect(seen).toHaveLength(1);
+    });
+
+    it('waits longer before each retry', async () => {
+      const at: number[] = [];
+      const { impl } = flaky(2, () => new Response('', { status: 502 }));
+      const timed = ((u: string, init?: RequestInit) => {
+        at.push(performance.now());
+        return impl(u, init);
+      }) as unknown as typeof fetch;
+      await expect(catalog(timed, 50).candidates('lodash', '4.17.20')).resolves.toHaveLength(4);
+      expect(at).toHaveLength(3);
+      const [first, second, third] = at as [number, number, number];
+      expect(second - first).toBeGreaterThanOrEqual(45);
+      expect(third - second).toBeGreaterThanOrEqual(95);
+    });
   });
 });

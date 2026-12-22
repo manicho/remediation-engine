@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The engine retries the OSV query after a network error, a timeout or a temporary server error,
+  instead of giving up on the fix at the first failure.
+
 ## [1.0.1] - 2026-12-21
 
 ### Added

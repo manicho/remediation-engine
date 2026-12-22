@@ -270090,6 +270090,8 @@ var DEFAULT_REGISTRY = "https://registry.npmjs.org/";
 var OSV_QUERY_BATCH_URL = "https://api.osv.dev/v1/querybatch";
 var MAX_CANDIDATES = 200;
 var NPM_TIMEOUT_MS = 12e4;
+var OSV_ATTEMPTS = 3;
+var OSV_TIMEOUT_MS = 3e4;
 function npmFlags(registry2) {
   return ["--loglevel=error", `--registry=${registry2}`];
 }
@@ -270161,20 +270163,11 @@ var VersionCatalog = class {
   async vulnerableVersions(name, versions) {
     const out = /* @__PURE__ */ new Map();
     if (versions.length === 0) return out;
-    const doFetch = this.o.fetchImpl ?? fetch;
-    let res;
-    try {
-      res = await doFetch(OSV_QUERY_BATCH_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json", "user-agent": "remediation-engine" },
-        body: JSON.stringify({
-          queries: versions.map((version) => ({ package: { name, ecosystem: "npm" }, version }))
-        })
-      });
-    } catch (e) {
-      throw new Error(`OSV query failed: ${toErrorMessage(e)}`, { cause: e });
-    }
-    if (!res.ok) throw new Error(`OSV query failed with HTTP ${res.status}`);
+    const res = await this.queryOsv(
+      JSON.stringify({
+        queries: versions.map((version) => ({ package: { name, ecosystem: "npm" }, version }))
+      })
+    );
     const body = await res.json();
     const results = body.results ?? [];
     if (results.length !== versions.length) throw new Error("OSV returned an unexpected result.");
@@ -270183,6 +270176,31 @@ var VersionCatalog = class {
       out.set(v, (r?.vulns?.length ?? 0) > 0 || r?.next_page_token !== void 0);
     });
     return out;
+  }
+  /** POSTs one OSV batch, retrying what a later attempt can fix. */
+  async queryOsv(body) {
+    const doFetch = this.o.fetchImpl ?? fetch;
+    let failure = "";
+    for (let attempt = 0; attempt < OSV_ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        const ms = (this.o.retryDelayMs ?? 1e3) * 2 ** (attempt - 1);
+        await new Promise((r) => setTimeout(r, ms));
+      }
+      try {
+        const res = await doFetch(OSV_QUERY_BATCH_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json", "user-agent": "remediation-engine" },
+          body,
+          signal: AbortSignal.timeout(OSV_TIMEOUT_MS)
+        });
+        if (res.ok) return res;
+        failure = ` with HTTP ${String(res.status)}`;
+        if (res.status !== 429 && res.status < 500) break;
+      } catch (e) {
+        failure = `: ${toErrorMessage(e)}`;
+      }
+    }
+    throw new Error(`OSV query failed${failure}`);
   }
 };
 

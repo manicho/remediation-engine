@@ -1432,7 +1432,7 @@ Duración por etapa y job · analizadores (estado y duración) · nº de hallazg
 | API de GitHub | Plugins de retry/throttling de Octokit (respetan `retry-after`). |
 | API de Anthropic | Reintentos del SDK (por defecto 2) + 1 reintento de aplicación ante salida inválida. |
 | Descarga de herramientas | 3 intentos con backoff exponencial. |
-| Registro npm y OSV.dev | 2 intentos; luego `ABSTAIN_REGISTRY_UNREACHABLE` / `ANALYZER_FAILED`. |
+| Registro npm y OSV.dev | Registro: los reintentos de npm (`fetch-retries`, 2). OSV.dev: 3 intentos ante error de red, tiempo agotado, 429 o 5xx, con 30 s por intento (ADR-033). Después, `ABSTAIN_REGISTRY_UNREACHABLE` / `ANALYZER_FAILED`. |
 
 ---
 

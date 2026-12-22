@@ -9,6 +9,9 @@ export const OSV_QUERY_BATCH_URL = 'https://api.osv.dev/v1/querybatch';
 /** Upper bound of versions asked to OSV per package: the minimal clean one is near the front. */
 const MAX_CANDIDATES = 200;
 const NPM_TIMEOUT_MS = 120_000;
+/** OSV attempts per package: a network error, a timeout, 429 or 5xx is retried (npm retries itself). */
+const OSV_ATTEMPTS = 3;
+const OSV_TIMEOUT_MS = 30_000;
 
 /** Errors only, and the registry the engine trusts. `runNpm` adds what keeps npm from running code. */
 export function npmFlags(registry: string): string[] {
@@ -31,6 +34,8 @@ export interface RegistryOptions {
   readonly neutralDir: string;
   readonly registry?: string;
   readonly fetchImpl?: typeof fetch;
+  /** Wait before the first OSV retry, doubled for the next one (default 1000 ms). */
+  readonly retryDelayMs?: number;
 }
 
 /** Registry and OSV knowledge about the versions of a package (`npm view` + OSV `querybatch`). */
@@ -111,20 +116,11 @@ export class VersionCatalog {
   ): Promise<Map<string, boolean>> {
     const out = new Map<string, boolean>();
     if (versions.length === 0) return out;
-    const doFetch = this.o.fetchImpl ?? fetch;
-    let res: Response;
-    try {
-      res = await doFetch(OSV_QUERY_BATCH_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'user-agent': 'remediation-engine' },
-        body: JSON.stringify({
-          queries: versions.map((version) => ({ package: { name, ecosystem: 'npm' }, version })),
-        }),
-      });
-    } catch (e) {
-      throw new Error(`OSV query failed: ${toErrorMessage(e)}`, { cause: e });
-    }
-    if (!res.ok) throw new Error(`OSV query failed with HTTP ${res.status}`);
+    const res = await this.queryOsv(
+      JSON.stringify({
+        queries: versions.map((version) => ({ package: { name, ecosystem: 'npm' }, version })),
+      }),
+    );
     const body = (await res.json()) as {
       results?: { vulns?: unknown[]; next_page_token?: string }[];
     };
@@ -135,5 +131,31 @@ export class VersionCatalog {
       out.set(v, (r?.vulns?.length ?? 0) > 0 || r?.next_page_token !== undefined);
     });
     return out;
+  }
+
+  /** POSTs one OSV batch, retrying what a later attempt can fix. */
+  private async queryOsv(body: string): Promise<Response> {
+    const doFetch = this.o.fetchImpl ?? fetch;
+    let failure = '';
+    for (let attempt = 0; attempt < OSV_ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        const ms = (this.o.retryDelayMs ?? 1000) * 2 ** (attempt - 1);
+        await new Promise((r) => setTimeout(r, ms));
+      }
+      try {
+        const res = await doFetch(OSV_QUERY_BATCH_URL, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'user-agent': 'remediation-engine' },
+          body,
+          signal: AbortSignal.timeout(OSV_TIMEOUT_MS),
+        });
+        if (res.ok) return res;
+        failure = ` with HTTP ${String(res.status)}`;
+        if (res.status !== 429 && res.status < 500) break;
+      } catch (e) {
+        failure = `: ${toErrorMessage(e)}`;
+      }
+    }
+    throw new Error(`OSV query failed${failure}`);
   }
 }
