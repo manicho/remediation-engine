@@ -98,8 +98,10 @@ En S18, la App abrió el PR de arreglo y [su CI](https://github.com/manicho/reme
 
 - Un PR auténtico de Dependabot: S7 simula su autor.
 - Los PR en borrador, los tiempos límite, los fallos de instalación y la elección de la versión de Node.
+- Un ataque real de sustitución de artefactos.
+- Un cierre del PR original mientras `publish` escribe (ADR-029).
 
-Los dos puntos quedan cubiertos en v1.0.1 (S23–S28).
+En v1.0.1, los tres primeros puntos quedan cubiertos con S23–S28. El cierre durante la publicación se cubre con pruebas unitarias (punto A2 del plan), pero sigue sin escenario E2E.
 
 ## Resultados de v1.0.1
 
@@ -146,5 +148,12 @@ Los 32 escenarios, incluidos S6 y S28, se ejecutaron el 2026-12-22 (UTC) con el 
 - **Duración**: 137 segundos de reloj como máximo por escenario, sin contar la espera a Dependabot.
 - **Coste de API**: 0,07 USD en toda la versión, según la estimación del motor (S3, S16 y S20). El límite era de 5 USD (D3).
 - **B7**: la release de v1.0.1 se publicó el 2026-12-22 desde `ca52acb` ([ejecución](https://github.com/manicho/remediation-engine/actions/runs/50952011811)). El tag `v1` pasó de `f75d5ea` a `ca52acb` en el repositorio remoto, y la API marca v1.0.1 como la última release. El bundle de la release es idéntico a `dist/index.js` y su atestación se verifica con `gh attestation verify`. Queda pendiente el caso de una corrección de una línea antigua, que no debe mover `v1`: solo se podrá probar cuando exista v2.
-- Un ataque real de sustitución de artefactos.
-- Un cierre del PR original mientras `publish` escribe (ADR-029).
+
+## Resultados de v1.0.2
+
+v1.0.2 solo añade al motor el reintento de la consulta a OSV (ADR-033). Los 32 escenarios, incluidos S6 y S28, se ejecutaron el 2026-12-22 con el motor en `57258cb`, el commit que lleva la versión 1.0.2, y pasaron todos a la primera:
+
+[S1](https://github.com/manicho/remediation-engine-e2e/actions/runs/51183515590) · [S2](https://github.com/manicho/remediation-engine-e2e/actions/runs/51184142703) · [S2b](https://github.com/manicho/remediation-engine-e2e/actions/runs/51184227193) · [S2c](https://github.com/manicho/remediation-engine-e2e/actions/runs/51184305776) · [S3](https://github.com/manicho/remediation-engine-e2e/actions/runs/51183566157) · [S4](https://github.com/manicho/remediation-engine-e2e/actions/runs/51183618168) · [S5](https://github.com/manicho/remediation-engine-e2e/actions/runs/51183649026) · [S6](https://github.com/manicho/remediation-engine-e2e/actions/runs/51187311801) · [S7](https://github.com/manicho/remediation-engine-e2e/actions/runs/51183814503) · [S8](https://github.com/manicho/remediation-engine-e2e/actions/runs/51184525370) · [S9](https://github.com/manicho/remediation-engine-e2e/actions/runs/51184704566) · [S10](https://github.com/manicho/remediation-engine-e2e/actions/runs/51183937147) · [S11](https://github.com/manicho/remediation-engine-e2e/actions/runs/51184058231) · [S12](https://github.com/manicho/remediation-engine-e2e/actions/runs/51184801294) · [S13](https://github.com/manicho/remediation-engine-e2e/actions/runs/51185064366) · [S14](https://github.com/manicho/remediation-engine-e2e/actions/runs/51185155074) · [S15](https://github.com/manicho/remediation-engine-e2e/actions/runs/51185380316) · [S16](https://github.com/manicho/remediation-engine-e2e/actions/runs/51185461691) · [S17](https://github.com/manicho/remediation-engine-e2e/actions/runs/51185555970) · [S18](https://github.com/manicho/remediation-engine-e2e/actions/runs/51185668816) · [S19](https://github.com/manicho/remediation-engine-e2e/actions/runs/51185848909) · [S20](https://github.com/manicho/remediation-engine-e2e/actions/runs/51185945274) · [S21](https://github.com/manicho/remediation-engine-e2e/actions/runs/51186189104) · [S22](https://github.com/manicho/remediation-engine-e2e/actions/runs/51186270979) · [S23](https://github.com/manicho/remediation-engine-e2e/actions/runs/51186703591) · [S24](https://github.com/manicho/remediation-engine-e2e/actions/runs/51186510630) · [S25](https://github.com/manicho/remediation-engine-e2e/actions/runs/51186592306) · [S26](https://github.com/manicho/remediation-engine-e2e/actions/runs/51186670820) · [S27](https://github.com/manicho/remediation-engine-e2e/actions/runs/51186986472) · [S27b](https://github.com/manicho/remediation-engine-e2e/actions/runs/51187105746) · [S27c](https://github.com/manicho/remediation-engine-e2e/actions/runs/51187223590) · [S28](https://github.com/manicho/remediation-engine-e2e/actions/runs/51187590818)
+
+- **Duración**: 177 segundos de reloj como máximo por escenario (S24, que espera a propósito al límite de tiempo), sin contar la espera a Dependabot.
+- **Coste de API**: 0,07 USD, según la estimación del motor.
