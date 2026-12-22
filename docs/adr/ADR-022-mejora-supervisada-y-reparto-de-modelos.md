@@ -1,8 +1,8 @@
 # ADR-022 — Mejora supervisada y reparto de modelos para llegar a Haiku
 
-- **Estado**: Propuesta. Solo la fase M5 está aceptada e implementada ([ADR-024](ADR-024-registro-de-abstenciones-y-desenlaces.md)); el resto no forma parte del MVP
+- **Estado**: Aceptada el 2026-12-22, con los valores de D1–D4 de [ADR-030](ADR-030-decisiones-previas-al-plan-post-v1.md). La fase M5 está implementada ([ADR-024](ADR-024-registro-de-abstenciones-y-desenlaces.md)); `v1.1` y `v1.2` se implementan según el bloque C del [plan posterior a v1.0.0](../plan-post-v1.md)
 - **Fecha**: 2026-12-19
-- **Relacionadas**: ADR-005, ADR-006, ADR-007, ADR-009, ADR-019, ADR-021
+- **Relacionadas**: ADR-005, ADR-006, ADR-007, ADR-009, ADR-019, ADR-021, ADR-030
 
 ## Contexto
 
@@ -53,13 +53,14 @@ El objetivo es poder usar modelos más baratos, con Haiku como meta, mediante un
 
 La fase de M5 se confirmó al empezar ese hito.
 
-## Por decidir antes de implementar
+## Decisiones previas a la implementación
 
-Decidido el 2026-12-21 en [ADR-030](ADR-030-decisiones-previas-al-plan-post-v1.md) (D1–D4).
+Lo que quedaba por decidir se decidió el 2026-12-21 en [ADR-030](ADR-030-decisiones-previas-al-plan-post-v1.md):
 
-- El umbral exacto de «casi tantos arreglos» y «claramente menor».
-- El tamaño del conjunto ampliado y de su parte reservada. Hoy son 39 casos, todos escritos para el proyecto.
-- El presupuesto por ronda de medición (la de casos difíciles costó unos 1,40 USD).
+- **«Casi tantos arreglos» y «claramente menor» (D1).** Un modelo más barato es aceptable si consigue al menos el 95 % de los arreglos verificados de Opus con no más de la mitad de su coste por arreglo verificado.
+- **Conjunto ampliado (D2).** 100 casos, 30 de ellos reservados. Hoy son 39, todos escritos para el proyecto.
+- **Presupuesto (D3).** 2 USD por ronda de medición y 5 USD por versión. La ronda de casos difíciles costó unos 1,40 USD.
+- **Parte reservada (D4).** En un repositorio privado aparte, que solo lee el workflow de medición.
 
 ## Alternativas
 

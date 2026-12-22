@@ -120,7 +120,7 @@ Cada punto añade un escenario al driver (`test/e2e/scenarios.mjs`), salvo B7, q
 
 ## Bloque C: después del MVP (ADR-022)
 
-Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. Antes de empezarlo, ADR-022 pasa de «Propuesta» a «Aceptada» con las decisiones D1–D4 de ADR-030.
+Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-022 se aceptó el 2026-12-22 con las decisiones D1–D4 de ADR-030.
 
 ### C1. Conjunto de calidad ampliado (v1.1)
 
