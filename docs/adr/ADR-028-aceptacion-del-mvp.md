@@ -98,5 +98,53 @@ En S18, la App abrió el PR de arreglo y [su CI](https://github.com/manicho/reme
 
 - Un PR auténtico de Dependabot: S7 simula su autor.
 - Los PR en borrador, los tiempos límite, los fallos de instalación y la elección de la versión de Node.
+
+Los dos puntos quedan cubiertos en v1.0.1 (S23–S28).
+
+## Resultados de v1.0.1
+
+Los 32 escenarios, incluidos S6 y S28, se ejecutaron el 2026-12-22 (UTC) con el motor en `11b9441`, el commit que lleva la versión 1.0.1. Pasaron 30 a la primera; los dos que fallaron se repitieron con el mismo motor y pasaron:
+
+- **S14.** La consulta a OSV falló por red (`fetch failed`) y el motor se abstuvo con `ABSTAIN_REGISTRY_UNREACHABLE` en vez de proponer la subida minor. Es un fallo externo y el motor falló de forma segura. La consulta no se reintenta ([limitaciones](../limitaciones.md)).
+- **S27b.** El escenario esperaba un mensaje concreto, pero `publish` puede recibir el artefacto auténtico o el falsificado (ADR-032). Rechazó los resultados dinámicos falsificados. Se corrigió la expectativa del escenario, no el motor.
+
+| Escenario | Qué comprueba | Ejecución |
+| --- | --- | --- |
+| S1 | PR without new findings | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943123082) |
+| S2 | PR adding two vulnerable dependencies (patch fixes) | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943539866) |
+| S2b | Major jump and out-of-range transitive abstain | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943626143) |
+| S2c | Transitive vulnerability fixed inside the declared range | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943687560) |
+| S3 | SQL injection fixed by the agent and verified | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943165081) |
+| S4 | SQL injection without an API key | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943209399) |
+| S5 | PR introducing XSS and a secret | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943230083) |
+| S6 | PR from a fork | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50946049665) |
+| S7 | Dependency bot: detection only | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943300513) |
+| S8 | Push during the run: no publication on a stale SHA | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943861837) |
+| S9 | Combined fixes cause a test regression | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50944003528) |
+| S10 | Invalid configuration on the base branch | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943396228) |
+| S11 | PR labelled remediation-engine:skip | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50943482274) |
+| S12 | Closing the pull request cleans up the second one | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50944085641) |
+| S13 | Build, typecheck and tests pass without access to any token | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50944270719) |
+| S14 | Minor upgrade published because build and tests pass | [Correcto (repetido)](https://github.com/manicho/remediation-engine-e2e/actions/runs/50948432857) |
+| S15 | Tests already failing: patch kept, minor dropped | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50944494179) |
+| S16 | Limit of fixes, a declined query and a merged fix | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50944591404) |
+| S17 | The provider rejects the API key | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50944665252) |
+| S18 | GitHub App: the checks of the fixes run without approval | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50944753727) |
+| S19 | GitHub App without credentials: nothing is published under another identity | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50944840555) |
+| S20 | Quickstart of the README, from scratch | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50945022096) |
+| S21 | Closing the pull request during the run: nothing is published | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50945066585) |
+| S22 | A secret gitleaks does not report is not sent to the model | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50945169014) |
+| S23 | Draft pull request: skipped until it is ready for review | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50945470839) |
+| S24 | Tests longer than the time limit: the fix is not published | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50945443709) |
+| S25 | The lockfile cannot be installed: the fix is not published | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50945535421) |
+| S26 | Build and tests run with the Node.js version the project declares | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50945602536) |
+| S27 | The tests replace the artifacts of the trusted jobs: nothing is published | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50945805323) |
+| S27b | The tests replace the patches publish would apply: nothing is published | [Correcto (repetido)](https://github.com/manicho/remediation-engine-e2e/actions/runs/50948468956) |
+| S27c | The tests forge the dynamic results: nothing is published | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50945969079) |
+| S28 | A real pull request of Dependabot: detection only | [Correcto](https://github.com/manicho/remediation-engine-e2e/actions/runs/50946323637) |
+
+- **Duración**: 137 segundos de reloj como máximo por escenario, sin contar la espera a Dependabot.
+- **Coste de API**: 0,07 USD en toda la versión, según la estimación del motor (S3, S16 y S20). El límite era de 5 USD (D3).
+- **B7**, el avance del tag `v1`, se comprueba al publicar la release.
 - Un ataque real de sustitución de artefactos.
 - Un cierre del PR original mientras `publish` escribe (ADR-029).
