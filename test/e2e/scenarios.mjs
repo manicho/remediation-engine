@@ -19,6 +19,17 @@ export function detectableToken() {
   }
 }
 
+/**
+ * A fake secret gitleaks does not report: one of the random values it let through in a sample
+ * (test/fixtures/secrets), most holding a common word. The engine's own check must stop it.
+ */
+export function undetectedToken() {
+  const { values } = JSON.parse(
+    readFileSync(join(import.meta.dirname, '../fixtures/secrets/gitleaks-misses.json'), 'utf8'),
+  );
+  return values[randomInt(values.length)];
+}
+
 export const MARKER = '<!-- remediation-engine:summary -->';
 export const SKIP_LABEL = 'remediation-engine:skip';
 
@@ -158,6 +169,7 @@ const secondPr = (c) => c.remediationPr;
 
 export function buildScenarios(login) {
   const token = detectableToken();
+  const hidden = undetectedToken();
   return {
     token,
     scenarios: {
@@ -676,6 +688,31 @@ export function buildScenarios(login) {
             c.remediationCommits?.length === 1 && c.remediationCommits[0].includes('ansi-regex'),
             'the second pull request only carries the patch fix',
           ),
+        ],
+      },
+      S22: {
+        title: 'A secret gitleaks does not report is not sent to the model',
+        files: () => ({
+          'src/invoices.js': fixture('sqli-with-secret', 'billing.js.tpl').replace(
+            '__TOKEN__',
+            hidden,
+          ),
+        }),
+        check: (c) => [
+          ...must(
+            sqliDecision(c.record, 'src/invoices.js') === 'ABSTAIN_SECRET_IN_CONTEXT',
+            `the function abstains with ABSTAIN_SECRET_IN_CONTEXT (got: ${sqliDecision(c.record, 'src/invoices.js')})`,
+          ),
+          ...must(
+            !c.record?.findings.new.some((f) => f.category === 'security.secret'),
+            'gitleaks does not report the value',
+          ),
+          ...must(
+            ![c.comment, c.summaryText, c.logs, secondPr(c)?.body].some((t) => t?.includes(hidden)),
+            'the value appears nowhere (comment, record, logs, pull request)',
+          ),
+          ...must(!secondPr(c), 'no second pull request is opened'),
+          ...must(c.record?.cost.estimatedAgentCostUsd === 0, 'nothing is sent to the model'),
         ],
       },
       S6: {

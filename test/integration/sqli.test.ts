@@ -116,8 +116,8 @@ function codesByFile(record: {
   );
 }
 
-async function pipeline(rewrite: (code: string) => string, key?: string) {
-  const repo = buildRepo('sqli-pg-template', { headFiles: FILES });
+async function pipeline(rewrite: (code: string) => string, key?: string, token?: string) {
+  const repo = buildRepo('sqli-pg-template', { headFiles: FILES, ...(token ? { token } : {}) });
   const model = fakeModel(rewrite);
   expect(await run(repo, 'analyze')).toBe(0);
   expect(await run(repo, 'propose', model.fetchImpl, key)).toBe(0);
@@ -180,6 +180,23 @@ describe('SQL injection remediation', () => {
     expect(readFileSync(join(repo.artifactDir, '..', 'summary.md'), 'utf8')).toContain(
       '3600 model tokens (~$0.02)',
     );
+  });
+
+  it('abstains on a secret that gitleaks does not report (ADR-031)', async () => {
+    const missed = (
+      JSON.parse(
+        readFileSync(join(import.meta.dirname, '../fixtures/secrets/gitleaks-misses.json'), 'utf8'),
+      ) as { values: string[] }
+    ).values[0] as string;
+    const { repo, model, record } = await pipeline(correct, FAKE_TOKEN, missed);
+    // gitleaks itself does not see it: no secret finding comes from it.
+    expect(record.findings.new.filter((f) => f.category === 'security.secret')).toEqual([]);
+    expect(codesByFile(record)['src/billing.js']).toBe('ABSTAIN_SECRET_IN_CONTEXT');
+    expect(model.prompts).toHaveLength(3);
+    expect(model.prompts.join('\n')).not.toContain(repo.token);
+    for (const file of ['analysis.json', 'proposals.json', 'remediation-run.json']) {
+      expect(readFileSync(join(repo.artifactDir, file), 'utf8')).not.toContain(repo.token);
+    }
   });
 
   it('S4: without a key, reports the findings and calls nobody', async () => {

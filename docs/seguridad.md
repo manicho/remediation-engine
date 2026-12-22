@@ -20,7 +20,7 @@ El análisis completo está en el [threat model](MVP-IMPLEMENTATION.md#18-seguri
 
 | Destino | Datos |
 | --- | --- |
-| Anthropic | La función con la inyección y los imports de su archivo. Nada si se detecta un secreto en ellos ([límites de la detección](limitaciones.md)). |
+| Anthropic | La función con la inyección y los imports de su archivo. Nada si gitleaks o el detector propio del motor encuentran un posible secreto en ellos ([ADR-031](adr/ADR-031-detector-propio-de-secretos.md), [límites de la detección](limitaciones.md)). |
 | OSV.dev | Nombres y versiones de paquetes. |
 | Registro npm | Nombres de paquetes. |
 

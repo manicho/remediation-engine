@@ -37,7 +37,12 @@ import type { ModeDecision } from '../policy/index.ts';
 import { decideExecutionMode, decideFindings } from '../policy/index.ts';
 import { DependencyRemediator, assessSqli } from '../remediation/index.ts';
 import { renderJobSummary } from '../reporting/index.ts';
-import { EngineError, registerSecretsFromEnv, toErrorMessage } from '../shared/index.ts';
+import {
+  EngineError,
+  hasSecretLiteral,
+  registerSecretsFromEnv,
+  toErrorMessage,
+} from '../shared/index.ts';
 import { getInput } from './context.ts';
 import { applyChainOutcomes, groupSteps } from './dependencies.ts';
 import { installTools } from './tools.ts';
@@ -521,8 +526,11 @@ async function assessSqliFindings(
         o.location.startLine <= region.endLine &&
         o.location.endLine >= region.startLine,
     );
+    // gitleaks skips values holding a common word; the engine's own check has no word list
+    // (ADR-031). Either one is enough to keep the code on the runner.
+    const sent = [...fileContext.imports, region.code].join('\n');
     const found =
-      reported || (await gitleaks.containsSecret([...fileContext.imports, region.code].join('\n')));
+      reported || hasSecretLiteral(filePath, sent) || (await gitleaks.containsSecret(sent));
     if (found !== false) {
       abstain(
         'ABSTAIN_SECRET_IN_CONTEXT',

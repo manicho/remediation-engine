@@ -34,6 +34,8 @@ export interface BuiltRepo {
 }
 
 export interface BuildOptions {
+  /** The value written in place of `__TOKEN__`; a random high-entropy one by default. */
+  readonly token?: string;
   readonly baseFiles?: Record<string, string>;
   readonly headFiles?: Record<string, string>;
   readonly pullRequest?: Partial<{
@@ -126,7 +128,7 @@ export function buildRepo(fixture: string, options: BuildOptions = {}): BuiltRep
   const root = mkdtempSync(join(tmpdir(), `re-${fixture}-`));
   const dir = join(root, 'repo');
   mkdirSync(dir);
-  const token = highEntropyToken();
+  const token = options.token ?? highEntropyToken();
 
   git(dir, 'init', '-q', '-b', 'main');
   cpSync(join(FIXTURES, fixture, 'base'), dir, { recursive: true });

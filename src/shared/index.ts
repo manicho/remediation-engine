@@ -17,6 +17,7 @@ export {
   registerSecretsFromEnv,
 } from './masking.ts';
 export { assertSchema, schemaErrors } from './schemas.ts';
+export { hasSecretLiteral } from './secret-literals.ts';
 export type { SchemaId } from './schemas.ts';
 export {
   affixedTemplate,
