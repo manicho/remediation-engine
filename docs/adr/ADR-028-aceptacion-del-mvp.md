@@ -145,6 +145,6 @@ Los 32 escenarios, incluidos S6 y S28, se ejecutaron el 2026-12-22 (UTC) con el 
 
 - **Duración**: 137 segundos de reloj como máximo por escenario, sin contar la espera a Dependabot.
 - **Coste de API**: 0,07 USD en toda la versión, según la estimación del motor (S3, S16 y S20). El límite era de 5 USD (D3).
-- **B7**, el avance del tag `v1`, se comprueba al publicar la release.
+- **B7**: la release de v1.0.1 se publicó el 2026-12-22 desde `ca52acb` ([ejecución](https://github.com/manicho/remediation-engine/actions/runs/50952011811)). El tag `v1` pasó de `f75d5ea` a `ca52acb` en el repositorio remoto, y la API marca v1.0.1 como la última release. El bundle de la release es idéntico a `dist/index.js` y su atestación se verifica con `gh attestation verify`. Queda pendiente el caso de una corrección de una línea antigua, que no debe mover `v1`: solo se podrá probar cuando exista v2.
 - Un ataque real de sustitución de artefactos.
 - Un cierre del PR original mientras `publish` escribe (ADR-029).
