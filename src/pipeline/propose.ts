@@ -143,7 +143,8 @@ interface Answer {
 
 /**
  * Asks the models of the chain in order. The answer of the last model asked stands, whatever it
- * is; an earlier model's answer stands only when it is a proposal that passes the pre-check.
+ * is; an earlier model's answer stands when it is a decline or a proposal that passes the
+ * pre-check.
  */
 async function proposeOne(
   context: SqliContext,
@@ -211,14 +212,18 @@ type Outcome =
       readonly detail: string;
     };
 
-/** Why the next model should be asked after `outcome`, or `undefined` when it stands. */
+/**
+ * Why the next model should be asked after `outcome`, or `undefined` when it stands. A decline
+ * stands: abstaining is the safe answer, and asking the capable model again only adds its cost
+ * (ADR-035).
+ */
 function escalationReason(context: SqliContext, outcome: Outcome): EscalationReason | undefined {
   if (outcome.status === 'proposed') {
     return precheckSqliProposal(context, outcome.code).ok ? undefined : 'precheck-failed';
   }
   switch (outcome.abstention) {
     case 'ABSTAIN_AGENT_DECLINED':
-      return 'declined';
+      return undefined;
     case 'ABSTAIN_AGENT_REFUSED':
       return 'refused';
     case 'ABSTAIN_AGENT_INVALID_OUTPUT':

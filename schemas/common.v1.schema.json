@@ -916,7 +916,7 @@
             "type": "string"
           },
           "reason": {
-            "enum": ["declined", "refused", "invalid-output", "unavailable", "precheck-failed"]
+            "enum": ["refused", "invalid-output", "unavailable", "precheck-failed"]
           }
         }
       }

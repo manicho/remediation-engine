@@ -430,7 +430,6 @@ function changeLine(r: Remediation): string {
 }
 
 const ESCALATION_TEXT: Record<EscalationReason, string> = {
-  declined: 'declined',
   refused: 'refused',
   'invalid-output': 'gave no valid answer',
   unavailable: 'was unavailable',

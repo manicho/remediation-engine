@@ -266353,7 +266353,7 @@ var common_v1_schema_default = {
             type: "string"
           },
           reason: {
-            enum: ["declined", "refused", "invalid-output", "unavailable", "precheck-failed"]
+            enum: ["refused", "invalid-output", "unavailable", "precheck-failed"]
           }
         }
       }
@@ -271080,7 +271080,6 @@ function changeLine(r) {
   return `- \`fix(security)\`: parameterized the ${plan.driver} query at ${code(`${plan.filePath}:${plan.callRange.line}`)}${by}${why}`;
 }
 var ESCALATION_TEXT = {
-  declined: "declined",
   refused: "refused",
   "invalid-output": "gave no valid answer",
   unavailable: "was unavailable",
@@ -273279,7 +273278,7 @@ function escalationReason(context2, outcome) {
   }
   switch (outcome.abstention) {
     case "ABSTAIN_AGENT_DECLINED":
-      return "declined";
+      return void 0;
     case "ABSTAIN_AGENT_REFUSED":
       return "refused";
     case "ABSTAIN_AGENT_INVALID_OUTPUT":

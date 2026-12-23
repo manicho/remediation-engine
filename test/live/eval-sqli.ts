@@ -80,7 +80,14 @@ function casesOf(set: string): EvalCase[] {
     ...reserved.map((c, i) => ({ ...c, id: `reserved-${i + 1}`, reserved: true })),
   ];
 }
-const CASES = casesOf(CASE_SET);
+/** `ONLY_CLASSES` keeps the cases of the classes listed: a cheaper round on what changed. */
+const ONLY_CLASSES = (process.env['ONLY_CLASSES'] ?? '')
+  .split(',')
+  .map((c) => c.trim())
+  .filter(Boolean);
+const CASES = casesOf(CASE_SET).filter(
+  (c) => ONLY_CLASSES.length === 0 || ONLY_CLASSES.includes(assessed(c).context.caseClass),
+);
 
 const runner = new ProcessToolRunner();
 const config = loadConfig(null, '0'.repeat(40)).config;
@@ -113,6 +120,11 @@ interface CaseResult {
   ms: number;
   /** Models passed over before the answer that counts (routing only). */
   escalations: number;
+}
+
+/** Artifact file names cannot hold `:`, `<`, `>`, `|`, `*`, `?` or quotes. */
+function fileSafe(name: string): string {
+  return name.replace(/[^A-Za-z0-9._+-]+/g, '_');
 }
 
 function assessed(c: SqliCase) {
@@ -181,7 +193,7 @@ async function runCase(model: string, c: EvalCase, run: number): Promise<CaseRes
     // and nothing about a reserved case leaves the runner.
     if (!c.reserved) {
       writeFileSync(
-        join(OUT, 'responses', `${model}--${c.id}--${run}-${++response}.json`),
+        join(OUT, 'responses', `${fileSafe(model)}--${c.id}--${run}-${++response}.json`),
         await res.clone().text(),
       );
     }
@@ -392,7 +404,7 @@ const verdicts = aggregates.map(({ group, models }) => {
 });
 
 const lines = [
-  `Cases: ${CASES.length} × ${REPEATS} (${CASES.filter((c) => c.reserved).length} reserved) · set: ${CASE_SET} · effort: ${config.agent.effort} · total spent: $${spent.toFixed(4)}`,
+  `Cases: ${CASES.length} × ${REPEATS} (${CASES.filter((c) => c.reserved).length} reserved) · set: ${CASE_SET}${ONLY_CLASSES.length ? ` (classes: ${ONLY_CLASSES.join(', ')})` : ''} · effort: ${config.agent.effort} · total spent: $${spent.toFixed(4)}`,
   '',
   `| Group | Model ${HEADER}`,
   `|---|---${'|---'.repeat(10)}|`,

@@ -147,7 +147,6 @@ describe('escalation and resilience (ADR-035)', () => {
 
   it.each([
     ['precheck-failed', { kind: 'propose', code: bad } as Step],
-    ['declined', { kind: 'decline' } as Step],
     ['refused', { kind: 'fail', failure: 'refused' } as Step],
     ['invalid-output', { kind: 'fail', failure: 'invalid-output' } as Step],
     ['unavailable', { kind: 'fail', failure: 'unavailable' } as Step],
@@ -169,17 +168,30 @@ describe('escalation and resilience (ADR-035)', () => {
     expect(outcome?.requests).toBe(reason === 'invalid-output' ? 3 : 2);
   });
 
+  it('keeps a decline of the cheaper model: abstaining is safe', async () => {
+    const { calls, providerFor } = scripted({ [CHEAP]: [{ kind: 'decline' }] });
+    const [outcome] = await proposeAll([context], options(providerFor));
+    expect(calls).toEqual([CHEAP]);
+    expect(outcome).toMatchObject({
+      status: 'abstained',
+      abstention: 'ABSTAIN_AGENT_DECLINED',
+      model: CHEAP,
+      attempts: 1,
+    });
+    expect(outcome?.escalations).toBeUndefined();
+  });
+
   it('lets the last model have the last word, even a failing one', async () => {
-    const declined = scripted({
-      [CHEAP]: [{ kind: 'decline' }],
+    const refused = scripted({
+      [CHEAP]: [{ kind: 'fail', failure: 'refused' }],
       [CAPABLE]: [{ kind: 'fail', failure: 'unavailable' }],
     });
-    const [abstained] = await proposeAll([context], options(declined.providerFor));
+    const [abstained] = await proposeAll([context], options(refused.providerFor));
     expect(abstained).toMatchObject({
       status: 'abstained',
       abstention: 'ABSTAIN_AGENT_UNAVAILABLE',
       model: CAPABLE,
-      escalations: [{ model: CHEAP, reason: 'declined' }],
+      escalations: [{ model: CHEAP, reason: 'refused' }],
     });
     // A wrong proposal of the last model is not retried: verification discards it on record.
     const wrong = scripted({ [CAPABLE]: [{ kind: 'propose', code: bad }] });
@@ -214,19 +226,18 @@ describe('escalation and resilience (ADR-035)', () => {
     const { calls, providerFor } = scripted({
       [CHEAP]: [
         { kind: 'fail', failure: 'invalid-output' },
-        { kind: 'decline', requests: 2 },
+        { kind: 'propose', code: bad, requests: 2 },
       ],
       [CAPABLE]: [{ kind: 'propose', code: good, requests: 2 }],
     });
-    // Budget 6: the first context spends 4 (2 + 2); the second gets the cheaper model only (2);
-    // nothing is left for the third.
+    // Budget 6: the first context spends 4 (a retry, then the escalation). The second one has room
+    // for the cheaper model only: its failing proposal stands, for verification to discard.
+    // Nothing is left for the third.
     const outcomes = await proposeAll(contexts, options(providerFor, [CHEAP, CAPABLE], 6));
     expect(calls).toEqual([CHEAP, CAPABLE, CHEAP]);
     expect(outcomes.map((o) => o.requests ?? 0)).toEqual([4, 2, 0]);
-    expect(outcomes[1]).toMatchObject({
-      status: 'abstained',
-      abstention: 'ABSTAIN_AGENT_DECLINED',
-    });
+    expect(outcomes[1]).toMatchObject({ status: 'proposed', code: bad, model: CHEAP, attempts: 1 });
+    expect(outcomes[1]?.escalations).toBeUndefined();
     expect(outcomes[2]).toMatchObject({
       status: 'abstained',
       abstention: 'ABSTAIN_AGENT_CAP_REACHED',

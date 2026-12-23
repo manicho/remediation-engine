@@ -64,8 +64,7 @@ export function modelChain(
 }
 
 /** Why a model's answer was not the last word and the next model was asked (ADR-035). */
-export type EscalationReason =
-  'declined' | 'refused' | 'invalid-output' | 'unavailable' | 'precheck-failed';
+export type EscalationReason = 'refused' | 'invalid-output' | 'unavailable' | 'precheck-failed';
 
 export interface Escalation {
   readonly model: string;
