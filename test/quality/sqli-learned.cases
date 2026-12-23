@@ -1,3 +1,22 @@
 Cases the supervised improvement loop learned from recorded failures (ADR-040). Each one is synthetic,
 came with one rule of src/domain/learned-rules.json and was approved by a person. The loop only
 appends to this file. The format is described in case-format.ts.
+
+=== l-1-helper-call-pg
+kind: decline
+driver: pg
+file: case.js
+expected: declined
+--- prelude
+const { renderValue } = require('./sql-text-encoder');
+--- code
+async function findParcelsByCarrier(carrierName) {
+  const { rows } = await db.query(`SELECT id, tracking_code, weight_grams FROM parcels WHERE carrier = ${renderValue(carrierName)}`);
+  return rows.map((row) => ({
+    id: row.id,
+    trackingCode: row.tracking_code,
+    weightKg: row.weight_grams / 1000,
+  }));
+}
+--- call
+db.query(`SELECT id, tracking_code, weight_grams FROM parcels WHERE carrier = ${renderValue(carrierName)}`)

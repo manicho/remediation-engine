@@ -265032,7 +265032,14 @@ import { fileURLToPath } from "node:url";
 
 // src/domain/learned-rules.json
 var learned_rules_default = {
-  rules: []
+  rules: [
+    {
+      id: "L1",
+      action: "decline",
+      text: "An interpolated value is the result of a helper whose name, import path or visible body shows that it returns SQL text (an encoded or quoted literal, an expression or a fragment) rather than plain data; helpers that only compute, look up or normalize data do not count.",
+      caseId: "l-1-helper-call-pg"
+    }
+  ]
 };
 
 // src/domain/learned-rules.ts
