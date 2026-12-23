@@ -1536,8 +1536,8 @@ var require_dataType = __commonJS({
       return types;
     }
     exports.getSchemaTypes = getSchemaTypes;
-    function getJSONTypes(ts4) {
-      const types = Array.isArray(ts4) ? ts4 : ts4 ? [ts4] : [];
+    function getJSONTypes(ts5) {
+      const types = Array.isArray(ts5) ? ts5 : ts5 ? [ts5] : [];
       if (types.every(rules_1.isJSONType))
         return types;
       throw new Error("type must be JSONType or JSONType[]: " + types.join(","));
@@ -2579,18 +2579,18 @@ var require_validate = __commonJS({
       });
       narrowSchemaTypes(it, types);
     }
-    function checkMultipleTypes(it, ts4) {
-      if (ts4.length > 1 && !(ts4.length === 2 && ts4.includes("null"))) {
+    function checkMultipleTypes(it, ts5) {
+      if (ts5.length > 1 && !(ts5.length === 2 && ts5.includes("null"))) {
         strictTypesError(it, "use allowUnionTypes to allow union type keyword");
       }
     }
-    function checkKeywordTypes(it, ts4) {
+    function checkKeywordTypes(it, ts5) {
       const rules = it.self.RULES.all;
       for (const keyword in rules) {
         const rule = rules[keyword];
         if (typeof rule == "object" && (0, applicability_1.shouldUseRule)(it.schema, rule)) {
           const { type } = rule.definition;
-          if (type.length && !type.some((t) => hasApplicableType(ts4, t))) {
+          if (type.length && !type.some((t) => hasApplicableType(ts5, t))) {
             strictTypesError(it, `missing type "${type.join(",")}" for keyword "${keyword}"`);
           }
         }
@@ -2599,18 +2599,18 @@ var require_validate = __commonJS({
     function hasApplicableType(schTs, kwdT) {
       return schTs.includes(kwdT) || kwdT === "number" && schTs.includes("integer");
     }
-    function includesType(ts4, t) {
-      return ts4.includes(t) || t === "integer" && ts4.includes("number");
+    function includesType(ts5, t) {
+      return ts5.includes(t) || t === "integer" && ts5.includes("number");
     }
     function narrowSchemaTypes(it, withTypes) {
-      const ts4 = [];
+      const ts5 = [];
       for (const t of it.dataTypes) {
         if (includesType(withTypes, t))
-          ts4.push(t);
+          ts5.push(t);
         else if (withTypes.includes("integer") && t === "number")
-          ts4.push("integer");
+          ts5.push("integer");
       }
-      it.dataTypes = ts4;
+      it.dataTypes = ts5;
     }
     function strictTypesError(it, msg) {
       const schemaPath = it.schemaEnv.baseId + it.errSchemaPath;
@@ -7535,7 +7535,7 @@ var require__ = __commonJS({
 // node_modules/typescript/lib/typescript.js
 var require_typescript = __commonJS({
   "node_modules/typescript/lib/typescript.js"(exports, module) {
-    var ts4 = {};
+    var ts5 = {};
     ((module2) => {
       "use strict";
       var __defProp2 = Object.defineProperty;
@@ -165009,9 +165009,9 @@ interface Symbol {
         const firstType = getFirstTypeAt(file, startPosition, range, isCursorRequest);
         if (!firstType || !isTypeNode(firstType)) return { info: { error: getLocaleSpecificMessage(Diagnostics.Selection_is_not_a_valid_type_node) }, affectedTextRange: void 0 };
         const checker = context2.program.getTypeChecker();
-        const enclosingNode = getEnclosingNode(firstType, isJS);
-        if (enclosingNode === void 0) return { info: { error: getLocaleSpecificMessage(Diagnostics.No_type_could_be_extracted_from_this_type_node) }, affectedTextRange: void 0 };
-        const expandedFirstType = getExpandedSelectionNode(firstType, enclosingNode);
+        const enclosingNode2 = getEnclosingNode(firstType, isJS);
+        if (enclosingNode2 === void 0) return { info: { error: getLocaleSpecificMessage(Diagnostics.No_type_could_be_extracted_from_this_type_node) }, affectedTextRange: void 0 };
+        const expandedFirstType = getExpandedSelectionNode(firstType, enclosingNode2);
         if (!isTypeNode(expandedFirstType)) return { info: { error: getLocaleSpecificMessage(Diagnostics.Selection_is_not_a_valid_type_node) }, affectedTextRange: void 0 };
         const typeList = [];
         if ((isUnionTypeNode(expandedFirstType.parent) || isIntersectionTypeNode(expandedFirstType.parent)) && range.end > firstType.end) {
@@ -165023,10 +165023,10 @@ interface Symbol {
           );
         }
         const selection = typeList.length > 1 ? typeList : expandedFirstType;
-        const { typeParameters, affectedTextRange } = collectTypeParameters(checker, selection, enclosingNode, file);
+        const { typeParameters, affectedTextRange } = collectTypeParameters(checker, selection, enclosingNode2, file);
         if (!typeParameters) return { info: { error: getLocaleSpecificMessage(Diagnostics.No_type_could_be_extracted_from_this_type_node) }, affectedTextRange: void 0 };
         const typeElements = flattenTypeLiteralNodeReference(checker, selection);
-        return { info: { isJS, selection, enclosingNode, typeParameters, typeElements }, affectedTextRange };
+        return { info: { isJS, selection, enclosingNode: enclosingNode2, typeParameters, typeElements }, affectedTextRange };
       }
       function getFirstTypeAt(file, startPosition, range, isCursorRequest) {
         const currentNodes = [
@@ -165075,7 +165075,7 @@ interface Symbol {
       function rangeContainsSkipTrivia(r1, node, file) {
         return rangeContainsStartEnd(r1, skipTrivia(file.text, node.pos), node.end);
       }
-      function collectTypeParameters(checker, selection, enclosingNode, file) {
+      function collectTypeParameters(checker, selection, enclosingNode2, file) {
         const result3 = [];
         const selectionArray = toArray(selection);
         const selectionRange = { pos: selectionArray[0].getStart(file), end: selectionArray[selectionArray.length - 1].end };
@@ -165099,7 +165099,7 @@ interface Symbol {
                   if (decl.name.escapedText === typeName.escapedText && rangeContainsSkipTrivia(decl, selectionRange, file)) {
                     return true;
                   }
-                  if (rangeContainsSkipTrivia(enclosingNode, decl, file) && !rangeContainsSkipTrivia(selectionRange, decl, file)) {
+                  if (rangeContainsSkipTrivia(enclosingNode2, decl, file) && !rangeContainsSkipTrivia(selectionRange, decl, file)) {
                     pushIfUnique(result3, decl);
                     break;
                   }
@@ -165125,7 +165125,7 @@ interface Symbol {
                 /*excludeGlobals*/
                 false
               );
-              if ((symbol == null ? void 0 : symbol.valueDeclaration) && rangeContainsSkipTrivia(enclosingNode, symbol.valueDeclaration, file) && !rangeContainsSkipTrivia(selectionRange, symbol.valueDeclaration, file)) {
+              if ((symbol == null ? void 0 : symbol.valueDeclaration) && rangeContainsSkipTrivia(enclosingNode2, symbol.valueDeclaration, file) && !rangeContainsSkipTrivia(selectionRange, symbol.valueDeclaration, file)) {
                 return true;
               }
             } else {
@@ -165145,7 +165145,7 @@ interface Symbol {
         }
       }
       function doTypeAliasChange(changes, file, name, info) {
-        const { enclosingNode, typeParameters } = info;
+        const { enclosingNode: enclosingNode2, typeParameters } = info;
         const { firstTypeNode, lastTypeNode, newTypeNode } = getNodesToEdit(info);
         const newTypeDeclaration = factory.createTypeAliasDeclaration(
           /*modifiers*/
@@ -165163,7 +165163,7 @@ interface Symbol {
         );
         changes.insertNodeBefore(
           file,
-          enclosingNode,
+          enclosingNode2,
           ignoreSourceNewlines(newTypeDeclaration),
           /*blankLineBetween*/
           true
@@ -165176,7 +165176,7 @@ interface Symbol {
       }
       function doInterfaceChange(changes, file, name, info) {
         var _a2;
-        const { enclosingNode, typeParameters, typeElements } = info;
+        const { enclosingNode: enclosingNode2, typeParameters, typeElements } = info;
         const newTypeNode = factory.createInterfaceDeclaration(
           /*modifiers*/
           void 0,
@@ -165189,7 +165189,7 @@ interface Symbol {
         setTextRange(newTypeNode, (_a2 = typeElements[0]) == null ? void 0 : _a2.parent);
         changes.insertNodeBefore(
           file,
-          enclosingNode,
+          enclosingNode2,
           ignoreSourceNewlines(newTypeNode),
           /*blankLineBetween*/
           true
@@ -165210,7 +165210,7 @@ interface Symbol {
             /* NoNestedComments */
           );
         });
-        const { enclosingNode, typeParameters } = info;
+        const { enclosingNode: enclosingNode2, typeParameters } = info;
         const { firstTypeNode, lastTypeNode, newTypeNode } = getNodesToEdit(info);
         const node = factory.createJSDocTypedefTag(
           factory.createIdentifier("typedef"),
@@ -165237,16 +165237,16 @@ interface Symbol {
           void 0,
           factory.createNodeArray(concatenate(templates, [node]))
         );
-        if (isJSDoc(enclosingNode)) {
-          const pos = enclosingNode.getStart(file);
+        if (isJSDoc(enclosingNode2)) {
+          const pos = enclosingNode2.getStart(file);
           const newLineCharacter = getNewLineOrDefaultFromHost(context2.host, (_a2 = context2.formatContext) == null ? void 0 : _a2.options);
-          changes.insertNodeAt(file, enclosingNode.getStart(file), jsDoc, {
+          changes.insertNodeAt(file, enclosingNode2.getStart(file), jsDoc, {
             suffix: newLineCharacter + newLineCharacter + file.text.slice(getPrecedingNonSpaceCharacterPosition(file.text, pos - 1), pos)
           });
         } else {
           changes.insertNodeBefore(
             file,
-            enclosingNode,
+            enclosingNode2,
             jsDoc,
             /*blankLineBetween*/
             true
@@ -165275,9 +165275,9 @@ interface Symbol {
       function getEnclosingNode(node, isJS) {
         return findAncestor(node, isStatement) || (isJS ? findAncestor(node, isJSDoc) : void 0);
       }
-      function getExpandedSelectionNode(firstType, enclosingNode) {
+      function getExpandedSelectionNode(firstType, enclosingNode2) {
         return findAncestor(firstType, (node) => {
-          if (node === enclosingNode) return "quit";
+          if (node === enclosingNode2) return "quit";
           if (isUnionTypeNode(node.parent) || isIntersectionTypeNode(node.parent)) {
             return true;
           }
@@ -171366,9 +171366,9 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
             return void 0;
           }
           const endToken = findTokenOnLeftOfPosition(file, textSpanEnd(span)) || file;
-          const enclosingNode = findAncestor(endToken, (node) => textRangeContainsTextSpan(node, span));
+          const enclosingNode2 = findAncestor(endToken, (node) => textRangeContainsTextSpan(node, span));
           const nodes = [];
-          chooseOverlappingNodes(span, enclosingNode, nodes);
+          chooseOverlappingNodes(span, enclosingNode2, nodes);
           if (file.end === span.start + span.length) {
             nodes.push(file.endOfFileToken);
           }
@@ -202242,17 +202242,17 @@ ${options.prefix}` : "\n" : options.prefix
           return false;
         }
       }
-      function getScanStartPosition(enclosingNode, originalRange, sourceFile) {
-        const start = enclosingNode.getStart(sourceFile);
-        if (start === originalRange.pos && enclosingNode.end === originalRange.end) {
+      function getScanStartPosition(enclosingNode2, originalRange, sourceFile) {
+        const start = enclosingNode2.getStart(sourceFile);
+        if (start === originalRange.pos && enclosingNode2.end === originalRange.end) {
           return start;
         }
         const precedingToken = findPrecedingToken(originalRange.pos, sourceFile);
         if (!precedingToken) {
-          return enclosingNode.pos;
+          return enclosingNode2.pos;
         }
         if (precedingToken.end >= originalRange.pos) {
-          return enclosingNode.pos;
+          return enclosingNode2.pos;
         }
         return precedingToken.end;
       }
@@ -202299,17 +202299,17 @@ ${options.prefix}` : "\n" : options.prefix
         return formatSpan(span, sourceFile, formatContext, requestKind);
       }
       function formatSpan(originalRange, sourceFile, formatContext, requestKind) {
-        const enclosingNode = findEnclosingNode(originalRange, sourceFile);
+        const enclosingNode2 = findEnclosingNode(originalRange, sourceFile);
         return getFormattingScanner(
           sourceFile.text,
           sourceFile.languageVariant,
-          getScanStartPosition(enclosingNode, originalRange, sourceFile),
+          getScanStartPosition(enclosingNode2, originalRange, sourceFile),
           originalRange.end,
           (scanner2) => formatSpanWorker(
             originalRange,
-            enclosingNode,
-            SmartIndenter.getIndentationForNode(enclosingNode, originalRange, sourceFile, formatContext.options),
-            getOwnOrInheritedDelta(enclosingNode, formatContext.options, sourceFile),
+            enclosingNode2,
+            SmartIndenter.getIndentationForNode(enclosingNode2, originalRange, sourceFile, formatContext.options),
+            getOwnOrInheritedDelta(enclosingNode2, formatContext.options, sourceFile),
             scanner2,
             formatContext,
             requestKind,
@@ -202318,7 +202318,7 @@ ${options.prefix}` : "\n" : options.prefix
           )
         );
       }
-      function formatSpanWorker(originalRange, enclosingNode, initialIndentation, delta, formattingScanner, { options, getRules, host }, requestKind, rangeContainsError, sourceFile) {
+      function formatSpanWorker(originalRange, enclosingNode2, initialIndentation, delta, formattingScanner, { options, getRules, host }, requestKind, rangeContainsError, sourceFile) {
         var _a2;
         const formattingContext = new FormattingContext(sourceFile, requestKind, options);
         let previousRangeTriviaEnd;
@@ -202330,18 +202330,18 @@ ${options.prefix}` : "\n" : options.prefix
         const edits = [];
         formattingScanner.advance();
         if (formattingScanner.isOnToken()) {
-          const startLine = sourceFile.getLineAndCharacterOfPosition(enclosingNode.getStart(sourceFile)).line;
+          const startLine = sourceFile.getLineAndCharacterOfPosition(enclosingNode2.getStart(sourceFile)).line;
           let undecoratedStartLine = startLine;
-          if (hasDecorators(enclosingNode)) {
-            undecoratedStartLine = sourceFile.getLineAndCharacterOfPosition(getNonDecoratorTokenPosOfNode(enclosingNode, sourceFile)).line;
+          if (hasDecorators(enclosingNode2)) {
+            undecoratedStartLine = sourceFile.getLineAndCharacterOfPosition(getNonDecoratorTokenPosOfNode(enclosingNode2, sourceFile)).line;
           }
-          processNode(enclosingNode, enclosingNode, startLine, undecoratedStartLine, initialIndentation, delta);
+          processNode(enclosingNode2, enclosingNode2, startLine, undecoratedStartLine, initialIndentation, delta);
         }
         const remainingTrivia = formattingScanner.getCurrentLeadingTrivia();
         if (remainingTrivia) {
           const indentation = SmartIndenter.nodeWillIndentChild(
             options,
-            enclosingNode,
+            enclosingNode2,
             /*child*/
             void 0,
             sourceFile,
@@ -202357,8 +202357,8 @@ ${options.prefix}` : "\n" : options.prefix
               processRange(
                 item,
                 sourceFile.getLineAndCharacterOfPosition(item.pos),
-                enclosingNode,
-                enclosingNode,
+                enclosingNode2,
+                enclosingNode2,
                 /*dynamicIndentation*/
                 void 0
               );
@@ -202375,9 +202375,9 @@ ${options.prefix}` : "\n" : options.prefix
           }
         }
         if (previousRange && formattingScanner.getTokenFullStart() >= originalRange.end) {
-          const tokenInfo = formattingScanner.isOnEOF() ? formattingScanner.readEOFTokenRange() : formattingScanner.isOnToken() ? formattingScanner.readTokenInfo(enclosingNode).token : void 0;
+          const tokenInfo = formattingScanner.isOnEOF() ? formattingScanner.readEOFTokenRange() : formattingScanner.isOnToken() ? formattingScanner.readTokenInfo(enclosingNode2).token : void 0;
           if (tokenInfo && tokenInfo.pos === previousRangeTriviaEnd) {
-            const parent2 = ((_a2 = findPrecedingToken(tokenInfo.end, sourceFile, enclosingNode)) == null ? void 0 : _a2.parent) || previousParent;
+            const parent2 = ((_a2 = findPrecedingToken(tokenInfo.end, sourceFile, enclosingNode2)) == null ? void 0 : _a2.parent) || previousParent;
             processPair(
               tokenInfo,
               sourceFile.getLineAndCharacterOfPosition(tokenInfo.pos).line,
@@ -203674,12 +203674,12 @@ ${options.prefix}` : "\n" : options.prefix
       function preparePasteEdits(sourceFile, copiedFromRange, checker) {
         let shouldProvidePasteEdits = false;
         copiedFromRange.forEach((range) => {
-          const enclosingNode = findAncestor(
+          const enclosingNode2 = findAncestor(
             getTokenAtPosition(sourceFile, range.pos),
             (ancestorNode) => rangeContainsRange(ancestorNode, range)
           );
-          if (!enclosingNode) return;
-          forEachChild(enclosingNode, function checkNameResolution(node) {
+          if (!enclosingNode2) return;
+          forEachChild(enclosingNode2, function checkNameResolution(node) {
             var _a2;
             if (shouldProvidePasteEdits) return;
             if (isIdentifier(node) && rangeContainsPosition(range, node.getStart(sourceFile))) {
@@ -203764,12 +203764,12 @@ ${options.prefix}` : "\n" : options.prefix
               const endPos = startPos + textToBePasted.length;
               const range = { pos: startPos, end: endPos };
               offset += textToBePasted.length - oldTextLength;
-              const enclosingNode = findAncestor(
+              const enclosingNode2 = findAncestor(
                 getTokenAtPosition(context2.sourceFile, range.pos),
                 (ancestorNode) => rangeContainsRange(ancestorNode, range)
               );
-              if (!enclosingNode) return;
-              forEachChild(enclosingNode, function importUnresolvedIdentifiers(node) {
+              if (!enclosingNode2) return;
+              forEachChild(enclosingNode2, function importUnresolvedIdentifiers(node) {
                 const isImportCandidate = isIdentifier(node) && rangeContainsPosition(range, node.getStart(updatedFile)) && !(updatedProgram == null ? void 0 : updatedProgram.getTypeChecker().resolveName(
                   node.text,
                   node,
@@ -219054,9 +219054,9 @@ Additional information: BADCLIENT: Bad error code, ${badCode} not found in range
         };
       }
     })({ get exports() {
-      return ts4;
+      return ts5;
     }, set exports(v) {
-      ts4 = v;
+      ts5 = v;
       if (typeof module !== "undefined" && module.exports) {
         module.exports = v;
       }
@@ -223630,9 +223630,9 @@ var require_resolve_block_scalar = __commonJS({
           default: {
             const message = `Unexpected token in block scalar header: ${token.type}`;
             onError(token, "UNEXPECTED_TOKEN", message);
-            const ts4 = token.source;
-            if (ts4 && typeof ts4 === "string")
-              length += ts4.length;
+            const ts5 = token.source;
+            if (ts5 && typeof ts5 === "string")
+              length += ts5.length;
           }
         }
       }
@@ -223942,9 +223942,9 @@ var require_compose_scalar = __commonJS({
       if (schema.compat) {
         const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity.SCALAR];
         if (tag.tag !== compat.tag) {
-          const ts4 = directives.tagString(tag.tag);
+          const ts5 = directives.tagString(tag.tag);
           const cs = directives.tagString(compat.tag);
-          const msg = `Value may be parsed as either ${ts4} or ${cs}`;
+          const msg = `Value may be parsed as either ${ts5} or ${cs}`;
           onError(token, "TAG_RESOLVE_FAILED", msg, true);
         }
       }
@@ -265031,7 +265031,15 @@ var init_sdk = __esm({
 import { fileURLToPath } from "node:url";
 
 // src/domain/agent.ts
-var PROMPT_TEMPLATE_VERSION = "sqli-parameterize@2";
+var PROMPT_TEMPLATE_VERSION = "sqli-parameterize@3";
+function classifySqliCase(f) {
+  if (f.helperCall) return "helper-call";
+  if (f.intermediate) return "intermediate";
+  if (f.comments) return "comments";
+  if (f.multiQuery) return "multi-query";
+  if (f.typescript) return "typescript";
+  return "literal";
+}
 
 // src/domain/findings.ts
 import { createHash } from "node:crypto";
@@ -266314,14 +266322,24 @@ var common_v1_schema_default = {
         }
       }
     },
+    sqliCaseClass: {
+      enum: ["helper-call", "intermediate", "comments", "multi-query", "typescript", "literal"]
+    },
     sqliContext: {
       type: "object",
       additionalProperties: false,
-      required: ["findingId", "request"],
+      required: ["findingId", "request", "caseClass", "callOffset"],
       properties: {
         findingId: {
           type: "string",
           pattern: "^[0-9a-f]{64}$"
+        },
+        caseClass: {
+          $ref: "#/$defs/sqliCaseClass"
+        },
+        callOffset: {
+          type: "integer",
+          minimum: 0
         },
         request: {
           type: "object",
@@ -266336,6 +266354,7 @@ var common_v1_schema_default = {
             "language",
             "filePath",
             "line",
+            "call",
             "region",
             "fileContext",
             "constraints"
@@ -266357,7 +266376,7 @@ var common_v1_schema_default = {
               ]
             },
             promptTemplateVersion: {
-              const: "sqli-parameterize@2"
+              const: "sqli-parameterize@3"
             },
             driver: {
               enum: ["pg", "mysql2"]
@@ -266374,6 +266393,10 @@ var common_v1_schema_default = {
             line: {
               type: "integer",
               minimum: 1
+            },
+            call: {
+              type: "string",
+              minLength: 1
             },
             region: {
               type: "object",
@@ -268170,6 +268193,95 @@ function secretCandidates(fileName, code2) {
   );
 }
 var hasSecretLiteral = (fileName, code2) => secretCandidates(fileName, code2).length > 0;
+
+// src/shared/sqli-features.ts
+var import_typescript4 = __toESM(require_typescript(), 1);
+var CONVERSIONS = /* @__PURE__ */ new Set(["String", "Number", "parseInt", "parseFloat", "Boolean", "BigInt"]);
+var CONVERTING_METHODS = /* @__PURE__ */ new Set([
+  "trim",
+  "trimStart",
+  "trimEnd",
+  "toLowerCase",
+  "toUpperCase",
+  "toLocaleLowerCase",
+  "toLocaleUpperCase",
+  "toString",
+  "toFixed",
+  "toISOString"
+]);
+function enclosingNode(call) {
+  let current = call;
+  while (current.parent && !import_typescript4.default.isSourceFile(current.parent) && !import_typescript4.default.isFunctionLike(current)) {
+    current = current.parent;
+  }
+  return current;
+}
+function isConversion(call) {
+  const callee = call.expression;
+  if (import_typescript4.default.isIdentifier(callee)) return CONVERSIONS.has(callee.text);
+  if (import_typescript4.default.isPropertyAccessExpression(callee)) {
+    return CONVERTING_METHODS.has(callee.name.text) || import_typescript4.default.isIdentifier(callee.expression) && callee.expression.text === "Math";
+  }
+  return false;
+}
+function parameterNames(fn) {
+  const names = /* @__PURE__ */ new Set();
+  if (!import_typescript4.default.isFunctionLike(fn)) return names;
+  const add = (n) => {
+    if (import_typescript4.default.isIdentifier(n)) names.add(n.text);
+    else for (const e of n.elements) if (!import_typescript4.default.isOmittedExpression(e)) add(e.name);
+  };
+  for (const p of fn.parameters) add(p.name);
+  return names;
+}
+function isValueReference(id) {
+  const p = id.parent;
+  if (import_typescript4.default.isPropertyAccessExpression(p) && p.name === id) return false;
+  if (import_typescript4.default.isCallExpression(p) && p.expression === id && CONVERSIONS.has(id.text)) return false;
+  if (id.text === "undefined" || id.text === "Math") return false;
+  return true;
+}
+function holdsComments(sf, fn) {
+  const start = fn.getStart(sf);
+  const end = fn.getEnd();
+  const text2 = sf.getFullText();
+  let found = false;
+  const visit = (n) => {
+    if (found) return;
+    const ranges = [
+      ...import_typescript4.default.getLeadingCommentRanges(text2, n.getFullStart()) ?? [],
+      ...import_typescript4.default.getTrailingCommentRanges(text2, n.getEnd()) ?? []
+    ];
+    if (ranges.some((r) => r.pos >= start && r.end <= end)) found = true;
+    else n.getChildren(sf).forEach(visit);
+  };
+  fn.getChildren(sf).forEach(visit);
+  return found;
+}
+function sqliFeatures(sf, call, expressions) {
+  const fn = enclosingNode(call);
+  const params = parameterNames(fn);
+  let helperCall = false;
+  let intermediate = false;
+  const visit = (n) => {
+    if (import_typescript4.default.isTypeNode(n)) return;
+    if (import_typescript4.default.isCallExpression(n) && !isConversion(n)) helperCall = true;
+    if (n.kind === import_typescript4.default.SyntaxKind.ThisKeyword) intermediate = true;
+    if (import_typescript4.default.isIdentifier(n) && isValueReference(n) && !params.has(n.text)) intermediate = true;
+    import_typescript4.default.forEachChild(n, visit);
+  };
+  expressions.forEach(visit);
+  const from = fn.getStart(sf);
+  const queries = findCalls(sf, ["query", "execute"]).filter(
+    (c) => c.getStart(sf) >= from && c.getEnd() <= fn.getEnd()
+  );
+  return {
+    helperCall,
+    intermediate,
+    comments: holdsComments(sf, fn),
+    multiQuery: queries.length > 1
+  };
+}
 
 // src/execution/tool-installer.ts
 function currentPlatform() {
@@ -270466,6 +270578,12 @@ function assessSqli(finding, content, maxChangedLines) {
   const code2 = content.split("\n").slice(range.startLine - 1, range.endLine).join("\n");
   if (code2.length > MAX_REGION_CHARS) return unsupported("The enclosing function is too large.");
   const start = call.getStart(sf);
+  const language = /\.(ts|tsx|mts|cts)$/i.test(filePath) ? "typescript" : "javascript";
+  const caseClass = classifySqliCase({
+    ...sqliFeatures(sf, call, shape.expressions),
+    typescript: language === "typescript"
+  });
+  const regionStart = content.split("\n").slice(0, range.startLine - 1).join("\n").length;
   const plan = {
     kind: "sqli",
     patternId,
@@ -270482,14 +270600,23 @@ function assessSqli(finding, content, maxChangedLines) {
     promptTemplateVersion: PROMPT_TEMPLATE_VERSION,
     driver,
     method,
-    language: /\.(ts|tsx|mts|cts)$/i.test(filePath) ? "typescript" : "javascript",
+    language,
     filePath,
     line: plan.callRange.line,
+    call: content.slice(start, call.getEnd()),
     region: { ...range, code: code2 },
     fileContext: { imports: importsOf(sf) },
     constraints: { maxChangedLines, allowNewImports: false, allowSignatureChange: false }
   };
-  return { facts: { ok: true, plan }, context: { findingId: finding.id, request } };
+  return {
+    facts: { ok: true, plan },
+    context: {
+      findingId: finding.id,
+      request,
+      caseClass,
+      callOffset: start - regionStart - (range.startLine > 1 ? 1 : 0)
+    }
+  };
 }
 function replaceLines(text2, start, end, code2) {
   const lines = text2.split("\n");
@@ -271910,7 +272037,7 @@ var AgentError = class extends Error {
 init_sdk();
 
 // src/agents/prompt.ts
-var SYSTEM_PROMPT = `You are a code remediation component. You receive ONE JavaScript or TypeScript function that contains a SQL query built by string interpolation and passed to a database driver. Rewrite ONLY that call so that the query is fully parameterized.
+var SYSTEM_PROMPT = `You are a code remediation component. You receive ONE JavaScript or TypeScript function that contains a SQL query built by string interpolation and passed to a database driver. The call to fix is quoted in <call>. Rewrite ONLY that call so that the query is fully parameterized; any other query in the function stays exactly as it is, even if it is also unsafe.
 
 Rules for the rewritten call:
 1. The first argument is a single string literal containing the whole query, with no interpolation and no concatenation. Keep the SQL text exactly as it was; only each interpolated value becomes a placeholder.
@@ -271946,6 +272073,9 @@ function userMessage(request) {
   return [
     `<finding pattern="${request.patternId}" line="${request.line}" rule="${request.ruleId}" />`,
     `The call is ${request.driver} .${request.method}(); placeholders: ${placeholder}. Language: ${request.language}.`,
+    `<call line="${request.line}">`,
+    request.call,
+    "</call>",
     "<imports>",
     ...request.fileContext.imports,
     "</imports>",
