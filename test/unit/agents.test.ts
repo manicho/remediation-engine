@@ -36,7 +36,7 @@ interface Sent {
   body: Record<string, unknown>;
 }
 
-function provider(responses: (string | number)[], model = 'claude-opus-5-5') {
+function provider(responses: (string | number)[], model = 'claude-opus-5-5', errorMessage = 'x') {
   const sent: Sent[] = [];
   const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
     sent.push({
@@ -46,10 +46,13 @@ function provider(responses: (string | number)[], model = 'claude-opus-5-5') {
     });
     const next = responses.shift() ?? 500;
     return typeof next === 'number'
-      ? new Response('{"type":"error","error":{"type":"api_error","message":"x"}}', {
-          status: next,
-          headers: { 'content-type': 'application/json' },
-        })
+      ? new Response(
+          JSON.stringify({ type: 'error', error: { type: 'api_error', message: errorMessage } }),
+          {
+            status: next,
+            headers: { 'content-type': 'application/json' },
+          },
+        )
       : new Response(recorded(next), { headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
   const agent = new AnthropicProvider({
@@ -224,6 +227,20 @@ describe('a model that needs data retention (ADR-038)', () => {
   ])('does not blame the retention for HTTP %i of %s', async (status, model) => {
     const error = await failureOf(provider([status], model).propose());
     expect(error.message).toBe(`The provider answered HTTP ${status}.`);
+  });
+});
+
+describe('an account that cannot spend more (ADR-041)', () => {
+  it.each([
+    // As the API answered on 2026-12-23.
+    'You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.',
+    'Your credit balance is too low to access the Anthropic API.',
+  ])('says so, and does not blame the retention: %s', async (message) => {
+    const error = await failureOf(provider([400], 'claude-opus-5-6', message).propose());
+    expect(error.failure).toBe('unavailable');
+    expect(error.message).toBe(
+      'The provider answered HTTP 400. The Anthropic account of the API key has no credit left or has reached its spending limit.',
+    );
   });
 });
 

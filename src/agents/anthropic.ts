@@ -18,11 +18,20 @@ const WITH_FALLBACK = new Set([
 /** Models the API only serves to organizations that retain data for 30 days (ADR-038). */
 const NEEDS_RETENTION = new Set(['claude-opus-5-6']);
 
-/** What the report says when the API answers with an error status. */
-function statusDetail(status: number, model: string): string {
+/** How the API says that the organization or workspace cannot spend more; it is also an HTTP 400. */
+const NO_MONEY = /usage limits?\b|credit balance/i;
+
+/**
+ * What the report says when the API answers with an error status (ADR-041). The message of the API
+ * only chooses the text: it is never copied.
+ */
+function statusDetail(status: number, message: string, model: string): string {
   if (status === 401 || status === 403)
     return `The provider rejected the API key (HTTP ${status}).`;
   const answered = `The provider answered HTTP ${status}.`;
+  if (NO_MONEY.test(message)) {
+    return `${answered} The Anthropic account of the API key has no credit left or has reached its spending limit.`;
+  }
   return status === 400 && NEEDS_RETENTION.has(model)
     ? `${answered} ${model} is not available to organizations with zero data retention: if that is yours, set agent.model to claude-opus-5-5.`
     : answered;
@@ -157,12 +166,13 @@ export class AnthropicProvider implements AgentProvider {
       );
     } catch (e) {
       const status = e instanceof Anthropic.APIError ? e.status : undefined;
+      const message = toErrorMessage(e);
       const keyRejected = status === 401 || status === 403;
       throw new AgentError(
         'unavailable',
         status === undefined
-          ? `The provider could not be reached: ${toErrorMessage(e).slice(0, 200)}`
-          : statusDetail(status, this.o.model),
+          ? `The provider could not be reached: ${message.slice(0, 200)}`
+          : statusDetail(status, message, this.o.model),
         this.o.model,
         spent,
         { requests, keyRejected },

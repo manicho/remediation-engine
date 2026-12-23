@@ -116,6 +116,25 @@ describe('report rendering', () => {
     expect(c).toContain('DETECT_ONLY_CATEGORY');
   });
 
+  it('says why the model provider failed (ADR-041)', () => {
+    const c = renderComment(
+      record({
+        findings: { new: [xssFinding], preexistingSummary: { count: 0, byCategory: {} } },
+        decisions: [
+          {
+            findingId: xssFinding.id,
+            action: 'abstain',
+            code: 'ABSTAIN_AGENT_UNAVAILABLE',
+            detail: 'The provider answered HTTP 400. The account | reached its limit.',
+          },
+        ],
+      }),
+    );
+    expect(c).toContain(
+      '`ABSTAIN_AGENT_UNAVAILABLE`: The provider answered HTTP 400. The account \\| reached its limit)',
+    );
+  });
+
   it('explains detection-only modes and configuration errors (S6, S10)', () => {
     const fork = renderComment(
       record({

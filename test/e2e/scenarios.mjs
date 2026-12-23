@@ -600,7 +600,7 @@ export function buildScenarios(login) {
             c.record?.decisions.some((d) => d.detail?.includes('rejected the API key (HTTP 401)')),
             'the record says the key was rejected',
           ),
-          ...must(c.comment?.includes('ABSTAIN_AGENT_UNAVAILABLE'), 'the comment says why'),
+          ...must(c.comment?.includes('rejected the API key'), 'the comment says why'),
           ...must(!secondPr(c), 'no second pull request is opened'),
           ...must(c.record?.cost.estimatedAgentCostUsd === 0, 'nothing was spent'),
         ],
