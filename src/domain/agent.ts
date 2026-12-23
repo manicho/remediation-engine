@@ -1,8 +1,13 @@
 import type { SqliPatternId } from './findings.ts';
+import { LEARNED_RULES } from './learned-rules.ts';
 import type { AbstentionCode, SqlDriver } from './remediation.ts';
 
-/** Version of the prompt template sent to the agent (docs §15.3, ADR-034). */
-export const PROMPT_TEMPLATE_VERSION = 'sqli-parameterize@3';
+/** Template `@3` with `learned` rules appended is `@3.<learned>` (ADR-040). */
+export const promptTemplateVersion = (learned: number): string =>
+  `sqli-parameterize@3${learned > 0 ? `.${learned}` : ''}`;
+
+/** Version of the prompt sent to the agent (docs §15.3, ADR-034, ADR-040). */
+export const PROMPT_TEMPLATE_VERSION = promptTemplateVersion(LEARNED_RULES.length);
 
 /**
  * Case classes of a SQL injection context (ADR-034), from the most to the least demanding. The
@@ -76,7 +81,7 @@ export interface RemediationRequest {
   readonly findingId: string;
   readonly ruleId: string;
   readonly patternId: SqliPatternId;
-  readonly promptTemplateVersion: typeof PROMPT_TEMPLATE_VERSION;
+  readonly promptTemplateVersion: string;
   readonly driver: SqlDriver;
   readonly method: string;
   readonly language: 'javascript' | 'typescript';

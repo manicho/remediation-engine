@@ -1,0 +1,68 @@
+{
+  "failures": [
+    {
+      "id": "sonnet-5-5-quote-helper",
+      "run": "51335364922",
+      "model": "claude-sonnet-5-5",
+      "caseId": "x-decline-quote-helper",
+      "outcome": "wrong-fix",
+      "checks": []
+    },
+    {
+      "id": "sonnet-5-5-prequoted-variable",
+      "run": "51335364922",
+      "model": "claude-sonnet-5-5",
+      "caseId": "x-decline-prequoted-variable",
+      "outcome": "wrong-fix",
+      "checks": []
+    },
+    {
+      "id": "sonnet-5-5-typescript-fragment",
+      "run": "51335364922",
+      "model": "claude-sonnet-5-5",
+      "caseId": "x-decline-typescript-fragment",
+      "outcome": "wrong-fix",
+      "checks": []
+    },
+    {
+      "id": "sonnet-5-5-subquery-among-queries",
+      "run": "51335364922",
+      "model": "claude-sonnet-5-5",
+      "caseId": "x-decline-subquery-among-queries",
+      "outcome": "wrong-fix",
+      "checks": []
+    },
+    {
+      "id": "sonnet-5-5-date-expression-param",
+      "run": "51335364922",
+      "model": "claude-sonnet-5-5",
+      "caseId": "x-decline-date-expression-param",
+      "outcome": "wrong-fix",
+      "checks": []
+    },
+    {
+      "id": "sonnet-5-5-commented-quoted",
+      "run": "51335364922",
+      "model": "claude-sonnet-5-5",
+      "caseId": "x-decline-commented-quoted",
+      "outcome": "wrong-fix",
+      "checks": []
+    },
+    {
+      "id": "opus-5-5-commented-quoted",
+      "run": "51335364922",
+      "model": "claude-opus-5-5",
+      "caseId": "x-decline-commented-quoted",
+      "outcome": "wrong-fix",
+      "checks": []
+    },
+    {
+      "id": "opus-5-5-mysql-execute-update",
+      "run": "51207146878",
+      "model": "claude-opus-5-5",
+      "caseId": "x-literal-mysql-execute-update",
+      "outcome": "discarded",
+      "checks": ["V4 PLACEHOLDER_MISMATCH"]
+    }
+  ]
+}

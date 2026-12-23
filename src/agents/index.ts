@@ -9,4 +9,4 @@ export { AgentError } from './provider.ts';
 export type { AgentFailure, AgentProvider } from './provider.ts';
 export { AnthropicProvider } from './anthropic.ts';
 export type { AnthropicProviderOptions } from './anthropic.ts';
-export { PROPOSAL_SCHEMA, SYSTEM_PROMPT, userMessage } from './prompt.ts';
+export { PROPOSAL_SCHEMA, SYSTEM_PROMPT, systemPrompt, userMessage } from './prompt.ts';

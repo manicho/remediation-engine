@@ -1,0 +1,3 @@
+Cases the supervised improvement loop learned from recorded failures (ADR-040). Each one is synthetic,
+came with one rule of src/domain/learned-rules.json and was approved by a person. The loop only
+appends to this file. The format is described in case-format.ts.

@@ -972,7 +972,8 @@
               ]
             },
             "promptTemplateVersion": {
-              "const": "sqli-parameterize@3"
+              "type": "string",
+              "pattern": "^sqli-parameterize@3(\\.[1-9][0-9]*)?$"
             },
             "driver": {
               "enum": ["pg", "mysql2"]

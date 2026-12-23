@@ -43,5 +43,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-037](ADR-037-casos-que-deben-declinarse.md) | Más casos que deben declinarse en el conjunto de calidad | D9, D10 |
 | [ADR-038](ADR-038-modelos-claude-5-6.md) | Modelos Claude 5.6: nuevos valores por defecto | D9, D10, D20 |
 | [ADR-039](ADR-039-descartes-tras-v1-v6-o-v7.md) | Un descarte de V1, V6 o V7 no escala | D9, D10 |
+| [ADR-040](ADR-040-bucle-de-mejora-supervisada.md) | Bucle de mejora supervisada | D9, D10, D11 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.

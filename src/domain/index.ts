@@ -9,6 +9,7 @@ export * from './agent.ts';
 export * from './config.ts';
 export * from './decisions.ts';
 export * from './findings.ts';
+export * from './learned-rules.ts';
 export * from './modes.ts';
 export * from './outcome.ts';
 export * from './pull-request.ts';

@@ -44,6 +44,14 @@ podman machine stop remediation-engine
 `dist/` is committed. If you change anything under `src/`, run `npm run build` and commit
 the result; CI fails when `dist/` is out of date.
 
+### Improvement loop
+
+Maintainers can turn a recorded failure of an SQL injection fix into a test case and a prompt rule
+with the `Improvement loop` workflow of the acceptance repository. It opens a pull request here only
+when no case class gets worse, and a person reviews it like any other. After merging it, record the
+new results in `test/quality/baselines.json`. The design and its limits are in
+[ADR-040](docs/adr/ADR-040-bucle-de-mejora-supervisada.md).
+
 ## Architecture rules
 
 The code is a modular monolith. Each folder in `src/` is a module whose only public surface

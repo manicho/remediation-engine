@@ -1,0 +1,14 @@
+{
+  "case": {
+    "kind": "decline",
+    "expected": "declined",
+    "prelude": "const { sqlText } = require('./sql-text');",
+    "code": "async function parcelsTo(city) {\n  const res = await db.query(`SELECT id, weight FROM parcels WHERE city = ${sqlText(city)}`);\n  return res.rows;\n}",
+    "call": "db.query(`SELECT id, weight FROM parcels WHERE city = ${sqlText(city)}`)",
+    "fixed": ""
+  },
+  "rule": {
+    "action": "decline",
+    "text": "A value goes through a function whose name says it returns SQL text or an already quoted literal, so binding its result would compare against the quotes themselves."
+  }
+}
