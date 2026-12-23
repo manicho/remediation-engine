@@ -41,9 +41,13 @@ describe.each(SETS)('enlarged quality set, %s part', (_name, cases, size) => {
     expect(cases.filter((c) => c.expected === 'declined').length).toBeGreaterThanOrEqual(6);
   });
 
-  it('covers every case class of the routing', () => {
-    const classes = new Set(cases.map((c) => assess(c).context.caseClass));
-    expect([...classes].sort()).toEqual([...SQLI_CASE_CLASSES].sort());
+  it('covers every case class of the routing, with cases to fix and to decline', () => {
+    for (const expected of ['proposed', 'declined']) {
+      const classes = new Set(
+        cases.filter((c) => c.expected === expected).map((c) => assess(c).context.caseClass),
+      );
+      expect([...classes].sort(), expected).toEqual([...SQLI_CASE_CLASSES].sort());
+    }
   });
 
   it.each(cases.map((c) => [c.id, c] as const))(
@@ -83,6 +87,18 @@ describe.each(SETS)('enlarged quality set, %s part', (_name, cases, size) => {
       }
     },
   );
+});
+
+it('has at least five cases to decline in every class (ADR-037)', () => {
+  const declined = SETS.flatMap(([, cases]) => cases.filter((c) => c.expected === 'declined'));
+  const perClass = new Map<string, number>();
+  for (const c of declined) {
+    const { caseClass } = assess(c).context;
+    perClass.set(caseClass, (perClass.get(caseClass) ?? 0) + 1);
+  }
+  // The public part alone holds three of the five.
+  const least = reservedPath ? 5 : 3;
+  expect(SQLI_CASE_CLASSES.filter((k) => (perClass.get(k) ?? 0) < least)).toEqual([]);
 });
 
 it('keeps the reserved part out of the public one', () => {

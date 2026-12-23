@@ -8,7 +8,12 @@ import type { AgentProvider } from './provider.ts';
 
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 /** Haiku 5.5 has no server-side fallback: a refusal stays a refusal (ADR-019). */
-const WITH_FALLBACK = new Set(['claude-opus-5-5', 'claude-sonnet-5-5']);
+const WITH_FALLBACK = new Set([
+  'claude-opus-5-6',
+  'claude-sonnet-5-6',
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+]);
 
 export interface AnthropicProviderOptions {
   readonly apiKey: string;

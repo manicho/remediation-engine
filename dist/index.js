@@ -265130,6 +265130,8 @@ function pullRequestOrigin(pr) {
 
 // src/domain/pricing.ts
 var PRICE_TABLE = {
+  "claude-opus-5-6": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   "claude-haiku-5-5": {
@@ -272176,7 +272178,12 @@ function userMessage(request) {
 
 // src/agents/anthropic.ts
 var FALLBACK_BETA = "server-side-fallback-2026-07-01";
-var WITH_FALLBACK = /* @__PURE__ */ new Set(["claude-opus-5-5", "claude-sonnet-5-5"]);
+var WITH_FALLBACK = /* @__PURE__ */ new Set([
+  "claude-opus-5-6",
+  "claude-sonnet-5-6",
+  "claude-opus-5-5",
+  "claude-sonnet-5-5"
+]);
 var AnthropicProvider = class {
   id = "anthropic";
   o;
