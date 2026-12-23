@@ -19,6 +19,8 @@ export {
 export { assertSchema, schemaErrors } from './schemas.ts';
 export { hasSecretLiteral } from './secret-literals.ts';
 export type { SchemaId } from './schemas.ts';
+export { sqliFeatures } from './sqli-features.ts';
+export type { SqliFeatureFacts } from './sqli-features.ts';
 export {
   affixedTemplate,
   arrayElements,

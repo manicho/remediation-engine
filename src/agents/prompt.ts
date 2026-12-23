@@ -1,7 +1,10 @@
 import type { RemediationRequest } from '../domain/index.ts';
 
-/** `sqli-parameterize@2` (docs §15.3, ADR-018, ADR-019, ADR-020). Static so that it can be cached. */
-export const SYSTEM_PROMPT = `You are a code remediation component. You receive ONE JavaScript or TypeScript function that contains a SQL query built by string interpolation and passed to a database driver. Rewrite ONLY that call so that the query is fully parameterized.
+/**
+ * `sqli-parameterize@3` (docs §15.3, ADR-018, ADR-019, ADR-020, ADR-034). Static so that it can be
+ * cached.
+ */
+export const SYSTEM_PROMPT = `You are a code remediation component. You receive ONE JavaScript or TypeScript function that contains a SQL query built by string interpolation and passed to a database driver. The call to fix is quoted in <call>. Rewrite ONLY that call so that the query is fully parameterized; any other query in the function stays exactly as it is, even if it is also unsafe.
 
 Rules for the rewritten call:
 1. The first argument is a single string literal containing the whole query, with no interpolation and no concatenation. Keep the SQL text exactly as it was; only each interpolated value becomes a placeholder.
@@ -40,6 +43,9 @@ export function userMessage(request: RemediationRequest): string {
   return [
     `<finding pattern="${request.patternId}" line="${request.line}" rule="${request.ruleId}" />`,
     `The call is ${request.driver} .${request.method}(); placeholders: ${placeholder}. Language: ${request.language}.`,
+    `<call line="${request.line}">`,
+    request.call,
+    '</call>',
     '<imports>',
     ...request.fileContext.imports,
     '</imports>',

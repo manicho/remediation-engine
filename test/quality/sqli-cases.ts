@@ -14,6 +14,8 @@ export interface SqliCase {
   /** `abstained`: the engine's own checks stop it, so no model is asked. */
   readonly expected: 'proposed' | 'declined' | 'abstained';
   readonly fixed?: string;
+  /** Extra top-of-file lines after the driver import (requires of helpers, constants). */
+  readonly prelude?: string;
 }
 
 export function sourceOf(c: SqliCase): string {
@@ -26,7 +28,7 @@ export function sourceOf(c: SqliCase): string {
       : c.driver === 'pg'
         ? `const { Pool } = require('${client}');\nconst db = new Pool();\n`
         : `const mysql = require('${client}');\nconst db = mysql.createPool({});\n`;
-  return `${header}\n${c.code}\n`;
+  return `${header}${c.prelude ? `${c.prelude}\n` : ''}\n${c.code}\n`;
 }
 
 const pg = (id: string, code: string, call: string, fixed: string): SqliCase => ({

@@ -889,14 +889,24 @@
         }
       }
     },
+    "sqliCaseClass": {
+      "enum": ["helper-call", "intermediate", "comments", "multi-query", "typescript", "literal"]
+    },
     "sqliContext": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["findingId", "request"],
+      "required": ["findingId", "request", "caseClass", "callOffset"],
       "properties": {
         "findingId": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "caseClass": {
+          "$ref": "#/$defs/sqliCaseClass"
+        },
+        "callOffset": {
+          "type": "integer",
+          "minimum": 0
         },
         "request": {
           "type": "object",
@@ -911,6 +921,7 @@
             "language",
             "filePath",
             "line",
+            "call",
             "region",
             "fileContext",
             "constraints"
@@ -932,7 +943,7 @@
               ]
             },
             "promptTemplateVersion": {
-              "const": "sqli-parameterize@2"
+              "const": "sqli-parameterize@3"
             },
             "driver": {
               "enum": ["pg", "mysql2"]
@@ -949,6 +960,10 @@
             "line": {
               "type": "integer",
               "minimum": 1
+            },
+            "call": {
+              "type": "string",
+              "minLength": 1
             },
             "region": {
               "type": "object",

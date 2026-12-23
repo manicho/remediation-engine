@@ -14,12 +14,13 @@ const request: RemediationRequest = {
   findingId: 'e'.repeat(64),
   ruleId: 're.sqli.pg.template-literal',
   patternId: 'sqli.pg.template-literal',
-  promptTemplateVersion: 'sqli-parameterize@2',
+  promptTemplateVersion: 'sqli-parameterize@3',
   driver: 'pg',
   method: 'query',
   language: 'javascript',
   filePath: 'src/users.js',
   line: 2,
+  call: 'db.query(`SELECT * FROM users WHERE id = ${id}`)',
   region: {
     startLine: 1,
     endLine: 3,
@@ -91,6 +92,8 @@ describe('AnthropicProvider', () => {
     const messages = call?.body['messages'] as { role: string; content: string }[];
     expect(messages.map((m) => m.role)).toEqual(['user']);
     expect(messages[0]?.content).toContain(request.region.code);
+    // The flagged call is quoted on its own (ADR-034), so a sibling query cannot be taken for it.
+    expect(messages[0]?.content).toContain(`<call line="2">\n${request.call}\n</call>`);
     expect(messages[0]?.content).not.toContain(request.filePath);
   });
 

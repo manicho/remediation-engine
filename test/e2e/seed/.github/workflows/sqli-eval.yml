@@ -1,5 +1,7 @@
 # Live test and model comparison of the engine's SQL injection fixes. It spends API credit, so it
-# only runs by hand.
+# only runs by hand. The enlarged set (`extended`) includes the reserved cases of a private
+# repository (D4, ADR-034): they are read with a read-only installation token of the project's App,
+# and only their aggregate results are logged, summarised or uploaded.
 name: SQLi model evaluation
 on:
   workflow_dispatch:
@@ -12,9 +14,17 @@ on:
         required: true
         default: claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5
       case_set:
-        description: base or hard
+        description: base, hard or extended
         required: true
-        default: base
+        default: extended
+      mode:
+        description: models (each model on every case) or routing (the engine's routing and escalation)
+        required: true
+        default: models
+      routing_classes:
+        description: In routing mode, the case classes the cheaper model may take (comma-separated)
+        required: false
+        default: ''
       repeats:
         description: Times each case is asked
         required: true
@@ -22,20 +32,38 @@ on:
       max_usd:
         description: Stop before starting a case once this much was spent
         required: true
-        default: '1.5'
+        default: '1.9'
 
 permissions: {}
 
 jobs:
   evaluate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions: {}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: manicho/remediation-engine
           ref: ${{ inputs.engine_ref }}
+          persist-credentials: false
+      - name: Token to read the reserved cases
+        if: inputs.case_set == 'extended'
+        id: reserved-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.REMEDIATION_ENGINE_APP_ID }}
+          private-key: ${{ secrets.REMEDIATION_ENGINE_APP_PRIVATE_KEY }}
+          owner: manicho
+          repositories: remediation-engine-quality-reserved
+          permission-contents: read
+      - name: Check out the reserved cases
+        if: inputs.case_set == 'extended'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: manicho/remediation-engine-quality-reserved
+          token: ${{ steps.reserved-token.outputs.token }}
+          path: reserved-cases
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -48,8 +76,16 @@ jobs:
           MODELS: ${{ inputs.models }}
           MAX_USD: ${{ inputs.max_usd }}
           CASE_SET: ${{ inputs.case_set }}
+          MODE: ${{ inputs.mode }}
+          ROUTING_CLASSES: ${{ inputs.routing_classes }}
           REPEATS: ${{ inputs.repeats }}
+          RESERVED_CASES: ${{ inputs.case_set == 'extended' && format('{0}/reserved-cases/sqli-reserved.cases', github.workspace) || '' }}
         run: node test/live/eval-sqli.ts "$RUNNER_TEMP/eval"
+      - name: Remove the reserved cases
+        if: always()
+        run: rm -rf reserved-cases
+      # Only the public results: the report holds aggregates and per-case results of public cases,
+      # and the recorded responses are of public cases only.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
