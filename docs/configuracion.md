@@ -92,5 +92,28 @@ Si alguien añade commits a la rama de arreglo, el motor deja de actualizarla (`
 | --- | --- |
 | `remediation-run.json` | Hallazgos, decisiones con su código, verificaciones, publicación, modelo y coste. |
 | `remediation-outcome.json` | Si el PR de arreglo se fusionó o se cerró, y con qué modelo se hizo cada arreglo. Lo escribe el job `cleanup`. |
+| `remediation-fix-states.json` | Si cada arreglo fusionado seguía en pie al terminar el PR original. Lo escribe el job `cleanup`. |
 
-En un repositorio público cualquiera puede descargarlos. No contienen secretos ni prompts. Los códigos están en el [Anexo A de la especificación](MVP-IMPLEMENTATION.md#anexo-a-catálogo-de-códigos).
+En un repositorio público cualquiera puede descargarlos. No contienen secretos ni prompts. Los códigos de decisión están en el [Anexo A de la especificación](MVP-IMPLEMENTATION.md#anexo-a-catálogo-de-códigos).
+
+### Estado de los arreglos fusionados
+
+`remediation-fix-states.json` está en el artefacto `remediation-engine-fix-states-…` de la ejecución que cerró el PR original. Solo existe si se fusionó algún arreglo en él, y no contiene código, rutas ni mensajes de commit. El resumen del job muestra los totales.
+
+| `state` | Significado |
+| --- | --- |
+| `kept` | El arreglo seguía como el motor lo escribió. |
+| `reverted` | Volvió lo que el arreglo quitó y ya no estaba lo que puso. |
+| `undetermined` | No se puede afirmar ninguna de las dos cosas. `reason` dice por qué. |
+
+| `reason` | Causa |
+| --- | --- |
+| `changed` | El código o la versión cambiaron después, sin volver a como estaban. |
+| `file-not-found` | El archivo se borró o se movió. |
+| `file-not-readable` | El archivo pasa de 5 MB o no se puede interpretar. |
+| `changed-before-merge` | El arreglo ya se había cambiado al fusionarse su PR. |
+| `head-before-merge` | El último commit conocido es anterior a la fusión. |
+| `fix-not-recognized` | No se pudo identificar qué cambió el arreglo. |
+| `limit-reached`, `api-error` | Se agotó el límite de peticiones o de tiempo, o falló la API de GitHub. |
+
+Si `complete` es `false`, puede faltar algún arreglo.

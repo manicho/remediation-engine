@@ -46,5 +46,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-040](ADR-040-bucle-de-mejora-supervisada.md) | Bucle de mejora supervisada | D9, D10, D11 |
 | [ADR-041](ADR-041-causa-del-fallo-del-proveedor.md) | El informe dice por qué falló el proveedor | D9 |
 | [ADR-042](ADR-042-reintentos-de-la-descarga-de-herramientas.md) | Reintentos de la descarga de herramientas | D3 |
+| [ADR-043](ADR-043-senal-de-arreglo-revertido.md) | Señal de arreglo revertido | D12, D15 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.

@@ -10,7 +10,7 @@ El análisis completo está en el [threat model](MVP-IMPLEMENTATION.md#18-seguri
 | `propose` | No lo descarga | Sí | No |
 | `verify-static` | Lo lee como datos | No | No |
 | `verify-dynamic` | **Lo ejecuta** | No | No |
-| `publish`, `cleanup` | No lo descargan | No | Sí |
+| `publish`, `cleanup` | No lo descargan; leen por la API, como texto, los archivos que cambia un arreglo | No | Sí |
 
 - `publish` solo acepta parches cuyo SHA-256 registró un job de confianza antes de que se ejecutara código del PR.
 - Los jobs de confianza ejecutan npm sin scripts, sin dependencias git y sin las opciones del `.npmrc` del PR que podrían lanzar programas.

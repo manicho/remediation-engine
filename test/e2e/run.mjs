@@ -174,6 +174,7 @@ function downloadRecord(run) {
     record: read('remediation-run.json'),
     analysis: read('analysis.json'),
     outcome: read('remediation-outcome.json'),
+    fixStates: read('remediation-fix-states.json'),
   };
 }
 
@@ -384,18 +385,18 @@ async function appFlow(base0, ctx) {
   return closeFlow(base0, ctx);
 }
 
-/** A person merges the second pull request: its outcome, with the models, must be recorded. */
-async function mergeFlow(base0, ctx) {
+/** A person merges the second pull request: its outcome must be recorded. */
+async function mergeSecond(id, base0, ctx) {
   const n = ctx.remediationPr?.number;
-  if (!n) return ['FAILED: there is no second pull request to merge'];
+  if (!n) return { failures: ['FAILED: there is no second pull request to merge'] };
   const t0 = Date.now() - 5000;
   apiWithBody('PUT', `repos/${REPO}/pulls/${n}/merge`, { merge_method: 'squash' });
   const done = await cleanupRunOf(ctx.remediationTip, t0);
-  if (!done) return ['FAILED: merging the second pull request started no run'];
+  if (!done) return { failures: ['FAILED: merging the second pull request started no run'] };
   if (done.conclusion !== 'success') {
-    return [`FAILED: the run of the merge is ${done.conclusion} (${done.html_url})`];
+    return { failures: [`FAILED: the run of the merge is ${done.conclusion} (${done.html_url})`] };
   }
-  log(`S16: merge recorded by ${done.html_url}`);
+  log(`${id}: merge recorded by ${done.html_url}`);
   const failures = outcomeFailures(done, {
     originalPullRequest: base0.prNumber,
     remediationPullRequest: n,
@@ -403,10 +404,94 @@ async function mergeFlow(base0, ctx) {
     endedBy: 'remediation-pull-request',
     foreignCommits: 0,
   });
-  const { outcome } = downloadRecord(done);
-  if (!outcome?.fixes.every((f) => f.model?.startsWith('claude-opus-'))) {
+  return { failures, done };
+}
+
+/** S16: the record of a merge also names the model of each fix. */
+async function mergeFlow(id, base0, ctx) {
+  const { failures, done } = await mergeSecond(id, base0, ctx);
+  if (
+    done &&
+    !downloadRecord(done).outcome?.fixes.every((f) => f.model?.startsWith('claude-opus-'))
+  ) {
     failures.push('FAILED: the outcome names the model of each fix');
   }
+  return failures;
+}
+
+/** What `git revert` leaves: a new commit on `branch` with the files of an earlier one. */
+function restore(branch, sha, message, identity) {
+  const parent = api(`repos/${REPO}/git/ref/heads/${branch}`).object.sha;
+  const person = { name: identity.name, email: identity.email };
+  const commit = apiWithBody('POST', `repos/${REPO}/git/commits`, {
+    message: `${message}\n\nSigned-off-by: ${person.name} <${person.email}>`,
+    tree: api(`repos/${REPO}/git/commits/${sha}`).tree.sha,
+    parents: [parent],
+    author: person,
+    committer: person,
+  });
+  apiWithBody('PATCH', `repos/${REPO}/git/refs/heads/${branch}`, { sha: commit.sha });
+  return commit.sha;
+}
+
+/**
+ * S35-S37 (ADR-043): a person merges the fixes, maybe reverts them, and ends the original pull
+ * request. The engine records what became of the fixes and, if it had proposed them again, that the
+ * new pull request was closed.
+ */
+async function fixStateFlow(id, def, base0, ctx, identity) {
+  const { failures, done } = await mergeSecond(id, base0, ctx);
+  if (!done) return failures;
+  const must = (ok, what) => ok || failures.push(`FAILED: ${what}`);
+  const reverted = def.fixState === 'reverted';
+  const headSha = reverted
+    ? restore(base0.headBranch, base0.headSha, `test(e2e): ${id} revert the fixes`, identity)
+    : api(`repos/${REPO}/git/ref/heads/${base0.headBranch}`).object.sha;
+  const run = await waitForRun(headSha);
+  const base1 = { ...base0, headSha };
+  const next = collect(run, base1);
+  failures.push(...baseFailures(run, next));
+  const again = next.remediationPr?.number;
+  if (reverted) {
+    must(
+      again !== ctx.remediationPr.number && next.remediationPr?.state === 'open',
+      'the engine proposes the reverted fixes again',
+    );
+  } else must(again === ctx.remediationPr.number, 'there is nothing left to fix');
+
+  const t0 = Date.now() - 5000;
+  gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${base0.prNumber}`, '-f', 'state=closed']);
+  const cleanup = await cleanupRunOf(headSha, t0);
+  if (!cleanup) return [...failures, 'FAILED: the cleanup run did not complete'];
+  must(cleanup.conclusion === 'success', `the cleanup succeeds (got: ${cleanup.conclusion})`);
+  log(`${id}: state of the fixes recorded by ${cleanup.html_url}`);
+  const { outcome, fixStates } = downloadRecord(cleanup);
+  if (reverted) {
+    failures.push(
+      ...outcomeFailures(cleanup, {
+        originalPullRequest: base0.prNumber,
+        remediationPullRequest: again,
+        outcome: 'closed',
+        endedBy: 'original-pull-request',
+      }),
+    );
+  } else must(outcome === undefined, 'no closing is recorded: no second pull request was open');
+  if (!fixStates) return [...failures, 'FAILED: the state of the merged fixes is not recorded'];
+  try {
+    assertSchema('remediation-fix-states', fixStates);
+  } catch (e) {
+    failures.push(`FAILED: remediation-fix-states.json invalid: ${e.message}`);
+  }
+  must(
+    fixStates.complete &&
+      fixStates.originalPullRequest === base0.prNumber &&
+      fixStates.originalOutcome === 'closed' &&
+      fixStates.headSha === headSha,
+    `the record is about this pull request (got: ${JSON.stringify(fixStates)})`,
+  );
+  const fixes = fixStates.fixes.map((f) => `#${f.remediationPullRequest} ${f.state}`);
+  const expected = ctx.remediationCommits.map(() => `#${ctx.remediationPr.number} ${def.fixState}`);
+  must(fixes.join() === expected.join(), `the fixes are ${def.fixState} (got: ${fixes.join()})`);
   return failures;
 }
 
@@ -661,7 +746,10 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
     failures.push(...(await appFlow(base0, ctx)));
   }
   if (def.flow === 'merge') {
-    failures.push(...(await mergeFlow(base0, ctx)));
+    failures.push(...(await mergeFlow(id, base0, ctx)));
+  }
+  if (def.flow === 'fix-state') {
+    failures.push(...(await fixStateFlow(id, def, base0, ctx, identity)));
   }
   if (def.flow === 'reject') {
     failures.push(...(await rejectFlow(base0, { ...ctx, run })));

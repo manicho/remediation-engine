@@ -19,6 +19,8 @@ export type {
   ChainStep,
   DependencyRemediatorOptions,
 } from './dependency.ts';
+export { fixTarget, judgeFix } from './fix-state.ts';
+export type { FixTarget } from './fix-state.ts';
 export { DEFAULT_REGISTRY, VersionCatalog, npmFlags } from './registry.ts';
 export type { RegistryOptions } from './registry.ts';
 export {

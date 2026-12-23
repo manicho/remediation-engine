@@ -11,13 +11,15 @@ import {
   learnedRuleProblem,
   promptTemplateVersion,
 } from '../../src/domain/index.ts';
-import type { Remediation, SqliCaseClass } from '../../src/domain/index.ts';
+import type { Remediation, RemediationOutcome, SqliCaseClass } from '../../src/domain/index.ts';
 import { SYSTEM_PROMPT, systemPrompt } from '../../src/agents/index.ts';
 import { changeProblems, readPinned, sha256 } from '../../scripts/improve/change.ts';
 import type { Change, Counts } from '../../scripts/improve/change.ts';
 import { compare, isMistake } from '../../scripts/improve/compare.ts';
 import type { Baselines, EvalReport, ModelBaseline } from '../../scripts/improve/compare.ts';
 import {
+  FAILURE_OUTCOMES,
+  FAILURE_SOURCES,
   assertFailure,
   discardsOf,
   fromKnownFailure,
@@ -33,6 +35,7 @@ import {
 } from '../../scripts/improve/limits.ts';
 import { assertProposal, caseBlock, proposalProblems } from '../../scripts/improve/proposal.ts';
 import type { Proposal } from '../../scripts/improve/proposal.ts';
+import { schemaErrors } from '../../src/shared/index.ts';
 import { parseCases } from '../quality/case-format.ts';
 import { EXTENDED_PUBLIC_CASES, LEARNED_CASES, NEXT_REPLACED } from '../quality/sqli-extended.ts';
 
@@ -125,6 +128,43 @@ describe('recorded failures', () => {
     ]);
     expect(rejectionsOf({ ...outcome, endedBy: 'original-pull-request' }, recordOf)).toEqual([]);
     expect(rejectionsOf({ ...outcome, outcome: 'merged' }, recordOf)).toEqual([]);
+  });
+
+  it('does not learn from a reverted fix (ADR-043)', () => {
+    const fix = {
+      remediationPullRequest: 9,
+      remediatorId: 'sqli-parameterize',
+      findingIds: ['a'.repeat(64)],
+      runId: '77',
+      engineVersion: '1.3.0',
+      state: 'reverted',
+    };
+    const states = {
+      schemaVersion: '1.0.0',
+      repository: 'o/r',
+      recordedAt: '2026-12-23T00:00:00.000Z',
+      run: { id: '78' },
+      originalPullRequest: 7,
+      originalOutcome: 'closed',
+      headSha: 'a'.repeat(40),
+      complete: true,
+      fixes: [fix],
+    };
+    expect(schemaErrors('remediation-fix-states', states)).toEqual([]);
+    const recordOf = () => ({ remediations: [remediation({ status: 'verified' })] });
+    // Not even if someone hands the loop the record of the states as if it were an outcome.
+    expect(rejectionsOf(states as unknown as RemediationOutcome, recordOf)).toEqual([]);
+    // The outcome of that fix says it was merged, and it stays that way.
+    const merged = { outcome: 'merged', endedBy: 'remediation-pull-request', fixes: [fix] };
+    expect(rejectionsOf(merged as unknown as RemediationOutcome, recordOf)).toEqual([]);
+    expect(discardsOf({ remediations: [remediation({ status: 'verified' })] }, '77')).toEqual([]);
+    // There is no way to name it as a failure, and the intake downloads only what it did before.
+    expect(FAILURE_SOURCES).toEqual(['measurement', 'discard', 'closed-pull-request']);
+    expect(FAILURE_OUTCOMES).toEqual(['wrong-fix', 'discarded', 'closed']);
+    const loop = readdirSync(join(ENGINE, 'scripts/improve'))
+      .map((f) => readFileSync(join(ENGINE, 'scripts/improve', f), 'utf8'))
+      .join('\n');
+    expect(loop).not.toMatch(/fix-states|FixState|reverted/);
   });
 });
 

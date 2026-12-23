@@ -14,12 +14,15 @@ export {
   setOutput,
 } from './actions.ts';
 export type { RunInfo } from './actions.ts';
-export { GitHubApiError, GitHubClient } from './client.ts';
+export { GitHubApiError, GitHubClient, RequestLimitError } from './client.ts';
 export type {
   CommentInfo,
   CommitDetails,
   ComparedCommit,
+  FileText,
   GitHubClientOptions,
+  MergedPullRequest,
   PullRequestState,
   RemediationPullRequest,
+  RequestLimits,
 } from './client.ts';

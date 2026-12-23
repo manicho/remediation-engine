@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { EngineError, registerSecret, toErrorMessage } from '../shared/index.ts';
 
 export interface GitHubClientOptions {
@@ -6,6 +7,15 @@ export interface GitHubClientOptions {
   readonly apiUrl?: string;
   readonly fetchImpl?: typeof fetch;
   readonly retryDelayMs?: number;
+  /** Bounds of everything this client does; past them each request fails at once. */
+  readonly limits?: RequestLimits;
+}
+
+export interface RequestLimits {
+  /** Requests to send, retries included. */
+  readonly maxRequests: number;
+  /** Aborted when the time is over. */
+  readonly signal: AbortSignal;
 }
 
 export interface PullRequestState {
@@ -27,10 +37,12 @@ export interface ComparedCommit {
   readonly message: string;
   readonly authorLogin: string;
   readonly authorType: string;
+  readonly parents?: readonly string[];
 }
 
 interface ApiCommit {
   sha: string;
+  parents?: { sha: string }[];
   commit: { message: string };
   author?: { login?: string; type?: string } | null;
 }
@@ -40,6 +52,7 @@ const comparedCommit = (c: ApiCommit): ComparedCommit => ({
   message: c.commit.message,
   authorLogin: c.author?.login ?? '',
   authorType: c.author?.type ?? '',
+  parents: (c.parents ?? []).map((p) => p.sha),
 });
 
 export interface RemediationPullRequest {
@@ -47,6 +60,18 @@ export interface RemediationPullRequest {
   readonly url: string;
   readonly baseRef: string;
 }
+
+export interface MergedPullRequest {
+  readonly number: number;
+  readonly baseRef: string;
+  /** The commit the base branch pointed at after the merge, whatever the merge method. */
+  readonly mergeSha: string | null;
+}
+
+/** Text of a file, or why there is none. */
+export type FileText =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly reason: 'file-not-found' | 'file-not-readable' };
 
 export interface CommentInfo {
   readonly id: number;
@@ -58,6 +83,7 @@ export interface CommentInfo {
 export class GitHubClient {
   private readonly o: GitHubClientOptions;
   private readonly base: string;
+  private sent = 0;
 
   constructor(options: GitHubClientOptions) {
     registerSecret(options.token);
@@ -71,6 +97,7 @@ export class GitHubClient {
     let lastMessage = '';
     for (let attempt = 0; attempt < 4; attempt++) {
       let res: Response;
+      this.checkLimits();
       try {
         res = await doFetch(`${this.base}${path}`, {
           method,
@@ -82,6 +109,7 @@ export class GitHubClient {
             ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
           },
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+          ...(this.o.limits ? { signal: this.o.limits.signal } : {}),
         });
       } catch (e) {
         if (attempt === 3) {
@@ -103,6 +131,14 @@ export class GitHubClient {
     throw new GitHubApiError(method, path, lastStatus, lastMessage);
   }
 
+  private checkLimits(): void {
+    const { limits } = this.o;
+    if (limits && (limits.signal.aborted || this.sent >= limits.maxRequests)) {
+      throw new RequestLimitError();
+    }
+    this.sent++;
+  }
+
   private isRateLimited(res: Response): boolean {
     return res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0';
   }
@@ -113,7 +149,9 @@ export class GitHubClient {
       Number.isFinite(seconds) && seconds > 0
         ? Math.min(seconds * 1000, 60_000)
         : (this.o.retryDelayMs ?? 1000) * 2 ** attempt;
-    await new Promise((r) => setTimeout(r, ms));
+    await setTimeout(ms, undefined, this.o.limits ? { signal: this.o.limits.signal } : {}).catch(
+      () => undefined, // Aborted: the next request fails with the limit.
+    );
   }
 
   private get repoPath(): string {
@@ -202,6 +240,36 @@ export class GitHubClient {
     return Buffer.from(blob.content, 'base64').toString('utf8');
   }
 
+  /** Text of a file at a revision, when it is there and holds at most `maxBytes`. */
+  async readFileText(path: string, ref: string, maxBytes: number): Promise<FileText> {
+    let entry: { type?: string; sha: string; size: number; content?: string; encoding?: string };
+    try {
+      entry = await this.request(
+        'GET',
+        `${this.repoPath}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${ref}`,
+      );
+    } catch (e) {
+      if (e instanceof GitHubApiError && e.status === 404) {
+        return { ok: false, reason: 'file-not-found' };
+      }
+      throw e;
+    }
+    // A directory is a list. The size is known before the content of a large file is asked for.
+    if (entry.type !== 'file' || entry.size > maxBytes) {
+      return { ok: false, reason: 'file-not-readable' };
+    }
+    // Up to 1 MB the content comes with the entry.
+    const blob =
+      entry.encoding === 'base64'
+        ? entry
+        : await this.request<{ content: string; encoding: string }>(
+            'GET',
+            `${this.repoPath}/git/blobs/${entry.sha}`,
+          );
+    if (blob.encoding !== 'base64') return { ok: false, reason: 'file-not-readable' };
+    return { ok: true, text: Buffer.from(blob.content ?? '', 'base64').toString('utf8') };
+  }
+
   async createBlob(content: string): Promise<string> {
     const r = await this.request<{ sha: string }>('POST', `${this.repoPath}/git/blobs`, {
       content,
@@ -257,6 +325,35 @@ export class GitHubClient {
     );
     const first = list[0];
     return first ? { number: first.number, url: first.html_url, baseRef: first.base.ref } : null;
+  }
+
+  /** Merged pull requests whose head was `branch` of this repository, newest first (100 at most). */
+  async listMergedPullRequests(branch: string): Promise<MergedPullRequest[]> {
+    const owner = this.o.repository.split('/')[0] ?? '';
+    const list = await this.request<
+      {
+        number: number;
+        merged_at: string | null;
+        merge_commit_sha: string | null;
+        base: { ref: string };
+      }[]
+    >(
+      'GET',
+      `${this.repoPath}/pulls?state=closed&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=100`,
+    );
+    return list
+      .filter((p) => p.merged_at)
+      .map((p) => ({ number: p.number, baseRef: p.base.ref, mergeSha: p.merge_commit_sha }));
+  }
+
+  /** Whether `head` is an ancestor of `base`, and not `base` itself. */
+  async isBehind(base: string, head: string): Promise<boolean> {
+    // The list of changed files, with their patches, only comes with the first page.
+    const r = await this.request<{ status: string }>(
+      'GET',
+      `${this.repoPath}/compare/${base}...${head}?per_page=1&page=2`,
+    );
+    return r.status === 'behind';
   }
 
   async createPullRequest(spec: {
@@ -346,6 +443,13 @@ export class GitHubApiError extends EngineError {
     );
     this.status = status;
     this.apiMessage = apiMessage;
+  }
+}
+
+/** The client used up the requests or the time it was given. */
+export class RequestLimitError extends EngineError {
+  constructor() {
+    super('GITHUB_API_ERROR', 'The limit of requests or time was reached.');
   }
 }
 

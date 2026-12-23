@@ -30,6 +30,7 @@ describe('JSON schemas v1', () => {
       'config.v1.schema.json',
       'dynamic-results.v1.schema.json',
       'proposals.v1.schema.json',
+      'remediation-fix-states.v1.schema.json',
       'remediation-outcome.v1.schema.json',
       'remediation-run.v1.schema.json',
     ]);
@@ -50,6 +51,41 @@ describe('JSON schemas v1', () => {
     expect(
       validate('config', { version: 1, codeRemediation: { sqli: { maxPerPullRequest: 6 } } }),
     ).toBe(false);
+  });
+
+  it('fix states: a reason exactly when the state is not determined', () => {
+    const record = (fix: object) => ({
+      schemaVersion: '1.0.0',
+      repository: 'o/r',
+      recordedAt: '2026-12-23T00:00:00.000Z',
+      run: { id: '1' },
+      originalPullRequest: 7,
+      originalOutcome: 'merged',
+      headSha: 'a'.repeat(40),
+      complete: true,
+      fixes: [
+        {
+          remediationPullRequest: 9,
+          remediatorId: 'npm-dependency',
+          findingIds: [],
+          runId: '1',
+          engineVersion: '1.3.0',
+          ...fix,
+        },
+      ],
+    });
+    const ok = (fix: object) => validate('remediation-fix-states', record(fix));
+    expect(ok({ state: 'kept' })).toBe(true);
+    expect(ok({ state: 'undetermined', reason: 'changed' })).toBe(true);
+    expect(ok({ state: 'undetermined' })).toBe(false);
+    expect(ok({ state: 'reverted', reason: 'changed' })).toBe(false);
+    expect(ok({ state: 'undetermined', reason: 'free text' })).toBe(false);
+    expect(ok({ state: 'kept', filePath: 'src/a.js' })).toBe(false);
+  });
+
+  it('outcome: a record written by version 1.2.0 is still valid', () => {
+    const file = join(import.meta.dirname, '../fixtures/recorded/remediation-outcome-1.2.0.json');
+    expect(validate('remediation-outcome', JSON.parse(readFileSync(file, 'utf8')))).toBe(true);
   });
 
   it('artifacts: require their schemaVersion and key fields', () => {

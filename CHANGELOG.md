@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-23
+
+### Added
+
+- `remediation-fix-states.json`: when a pull request ends, the `cleanup` job records whether each fix
+  merged into it is still in place (`kept`), was undone (`reverted`) or cannot be told
+  (`undetermined`, with the reason). It says `reverted` only when what the fix removed is back and
+  what it put is gone. It is a separate artifact, holds no code, needs no new permission or change
+  in your workflow, and calls no model. `remediation-outcome.json` does not change. So far it has
+  been tested with synthetic scenarios only.
+
 ### Fixed
 
 - The engine keeps retrying the download of its analyzers for 30 seconds, instead of 3, before the
@@ -120,7 +131,8 @@ First stable release.
   nor silence its own findings with comments or ignore files.
 - External tools pinned and verified by SHA-256, and a provenance attestation for the bundle.
 
-[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/manicho/remediation-engine/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/manicho/remediation-engine/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/manicho/remediation-engine/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/manicho/remediation-engine/compare/v1.0.1...v1.0.2

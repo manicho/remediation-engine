@@ -8,9 +8,9 @@ El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, l
 
 ## Pendiente
 
-Las tres versiones están publicadas. Lo que sigue abierto depende de datos o situaciones que aún no existen:
+v1.0.1, v1.1 y v1.2 están publicadas, y C4 está implementado para v1.3.0. Lo que sigue abierto depende de datos o situaciones que aún no existen:
 
-- **C4**: la señal de arreglo revertido espera desenlaces de repositorios adoptantes.
+- **C4**: la señal de arreglo revertido solo está probada con escenarios sintéticos. Conectarla al bucle de mejora espera los datos que enumera [ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md).
 - **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida.
 - **B7**: que una corrección de una línea antigua no mueva `v1` solo se puede probar cuando exista v2.
 - **A2**: el cierre durante la publicación tiene pruebas unitarias, pero no escenario E2E ([ADR-028](adr/ADR-028-aceptacion-del-mvp.md)).
@@ -20,8 +20,9 @@ Las tres versiones están publicadas. Lo que sigue abierto depende de datos o si
 | Versión | Alcance | Puntos | Depende de |
 |---|---|---|---|
 | v1.0.1 | Correcciones y huecos de prueba | A1–A3, B1–B7 | — |
-| v1.1 | Conjunto de calidad ampliado, reparto y escalado de modelos | C1–C4 | v1.0.1 |
+| v1.1 | Conjunto de calidad ampliado, reparto y escalado de modelos | C1–C3 | v1.0.1 |
 | v1.2 | Bucle de mejora supervisada | C5 | v1.1 |
+| v1.3 | Señal de arreglo revertido | C4 | v1.2 |
 | Según los datos | Haiku por defecto donde lo supere | C6 | v1.1 sostenido y un ADR |
 
 Cada versión sigue el proceso de v1.0.0: ramas y PRs con Conventional Commits y DCO, CI verde, la ejecución completa de los escenarios E2E sobre el commit final y una aprobación expresa antes de crear el tag.
@@ -168,13 +169,13 @@ Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-
 
 **Estado (v1.1).** Hecho: [ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md), escenarios S17b, S29 y S30. Los declives del modelo barato no escalan.
 
-### C4. Señal de arreglo revertido (v1.1, opcional)
+### C4. Señal de arreglo revertido (v1.3)
 
 **Hoy.** ADR-022 la lista como no registrada.
 
 **Cambio.** Al registrar el desenlace (`remediation-outcome.json`), anotar si un commit posterior del PR original revierte un arreglo fusionado. Es opcional: decide si merece la pena según cuántos PRs de arreglo se fusionan en la práctica.
 
-**Estado (v1.2).** Aplazado: sigue sin haber desenlaces de repositorios adoptantes. [ADR-036](adr/ADR-036-senal-de-arreglo-revertido-aplazada.md) dice cuándo se reconsidera.
+**Estado (v1.3).** Hecho: [ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md), escenarios S35–S37. Va en un registro aparte, `remediation-fix-states.json`. [ADR-036](adr/ADR-036-senal-de-arreglo-revertido-aplazada.md) lo había aplazado por falta de desenlaces de repositorios adoptantes, que siguen sin existir.
 
 ### C5. Bucle de mejora supervisada (v1.2)
 

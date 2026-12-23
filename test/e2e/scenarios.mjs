@@ -845,6 +845,27 @@ export function buildScenarios(login) {
           ...must(secondPr(c)?.state === 'open', 'a second pull request was open before closing'),
         ],
       },
+      S35: {
+        title: 'Merged dependency fixes that a person reverts',
+        files: () => npmFiles(PATCHABLE, '2022-11-01'),
+        flow: 'fix-state',
+        fixState: 'reverted',
+        check: (c) => [...must(c.remediationCommits?.length === 2, 'two fixes to merge')],
+      },
+      S36: {
+        title: 'A merged SQL injection fix that a person reverts',
+        files: { 'src/users.js': fixture('sqli-pg-template', 'users.js') },
+        flow: 'fix-state',
+        fixState: 'reverted',
+        check: (c) => [...must(c.remediationCommits?.length === 1, 'one fix to merge')],
+      },
+      S37: {
+        title: 'A merged dependency fix that stays',
+        files: () => npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01'),
+        flow: 'fix-state',
+        fixState: 'kept',
+        check: (c) => [...must(c.remediationCommits?.length === 1, 'one fix to merge')],
+      },
       S21: {
         title: 'Closing the pull request during the run: nothing is published',
         files: () => npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01'),
