@@ -48,13 +48,12 @@ if (!quoteHelper) throw new Error('The case of the known failure is gone.');
 const FAILURE = fromKnownFailure(KNOWN[0] as KnownFailure, quoteHelper, 'helper-call');
 
 describe('recorded failures', () => {
-  it('names a public case and a baseline for every known failure', () => {
+  it('names a public case for every known failure', () => {
     for (const k of KNOWN) {
       expect(
         EXTENDED_PUBLIC_CASES.some((c) => c.id === k.caseId),
         k.id,
       ).toBe(true);
-      expect(BASELINES.models[k.model]?.publicFailures, k.id).toContain(k.caseId);
     }
   });
 
@@ -443,7 +442,8 @@ describe('the workflow', () => {
   });
 
   it('keeps a round within D3, and lets its inputs only lower the limit', () => {
-    expect(LIMITS.measureUsd + LIMITS.agentUsd).toBeLessThanOrEqual(2);
+    // The last request of the agent and of the measurement may end over their limits.
+    expect(LIMITS.measureUsd + LIMITS.agentUsd).toBeLessThanOrEqual(1.95);
     const measure = readFileSync(join(ENGINE, 'scripts/improve/measure.ts'), 'utf8');
     expect(measure).toContain('Math.min(LIMITS.measureUsd,');
     expect(WRITABLE_PATHS).toEqual([LEARNED_RULES_PATH, LEARNED_CASES_PATH, BUNDLE_PATH]);

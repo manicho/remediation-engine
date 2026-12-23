@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
 ### Changed
 
 - **The default model is now `claude-opus-5-6`** (`agent.model`), at the same price as
@@ -18,9 +20,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `claude-sonnet-5-6` first, instead of `literal` to `claude-sonnet-5-5`, which published a wrong
   fix in that class. If you turned routing on without setting `classes`, literal queries go back to
   the configured model.
+- The model declines an SQL injection fix when the interpolated value comes from a helper that returns
+  SQL text, such as an already quoted literal: binding it would break the query. This is the first
+  prompt rule learned from a recorded failure (`sqli-parameterize@3.1`).
 
 ### Added
 
+- A supervised improvement loop for maintainers: a recorded failure of a fix becomes a synthetic test
+  case and one prompt rule, which is measured and proposed in a pull request that a person approves.
+  It does not run in your repositories and reads nothing from them.
+- When the provider rejects a request because the default model needs 30-day data retention, the
+  report says which setting to change.
 - Claude Opus 5.6 (`claude-opus-5-6`) and Claude Sonnet 5.6 (`claude-sonnet-5-6`) are in the price
   table and use the server-side fallbacks of the API when a request is refused.
 
@@ -104,7 +114,8 @@ First stable release.
   nor silence its own findings with comments or ignore files.
 - External tools pinned and verified by SHA-256, and a provenance attestation for the bundle.
 
-[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/manicho/remediation-engine/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/manicho/remediation-engine/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/manicho/remediation-engine/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/manicho/remediation-engine/compare/v1.0.0...v1.0.1

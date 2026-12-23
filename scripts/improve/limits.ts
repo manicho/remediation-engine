@@ -6,8 +6,11 @@
  * write, where no dependency is installed.
  */
 export const LIMITS = {
-  /** Most the measurement of one round may spend (D3 allows 2 USD per round). */
-  measureUsd: 1.8,
+  /**
+   * Most the measurement of one round may spend. With the agent it stays under the 2 USD of D3, and
+   * leaves room for the last request of each, which starts under the limit and may end over it.
+   */
+  measureUsd: 1.75,
   /** Most the agent may spend, trying its cases included, and the answers it may give. */
   agentUsd: 0.2,
   agentAnswers: 5,

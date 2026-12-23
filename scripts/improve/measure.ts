@@ -27,7 +27,7 @@ import {
 import { changeProblems, readPinned, sha256 } from './change.ts';
 import type { Change, Verdict, VerdictRow } from './change.ts';
 import { compare, isMistake, isRight } from './compare.ts';
-import type { Baselines, CaseRef, Scope } from './compare.ts';
+import type { Baselines, CaseRef, ModelBaseline, Scope } from './compare.ts';
 import { askCase, evaluate } from './evaluate.ts';
 import { assertFailure } from './failure.ts';
 import { LEARNED_CASES_PATH, LEARNED_RULES_PATH, LIMITS } from './limits.ts';
@@ -80,6 +80,22 @@ const replacedCase = EXTENDED_PUBLIC_CASES.find(
 if (!replacedCase) throw new Error('No redundant case is left to replace (D2).');
 const newRef = refOf(newCase);
 const replacedRef = refOf(replacedCase);
+
+// The models to compare: the one that failed first, then the ones used by default.
+const { model: capable, routing } = DEFAULT_CONFIG.agent;
+const all: Scope[] = rehearsal
+  ? [{ model: failure.model, classes: [failure.caseClass], expected: newRef.expected }]
+  : [
+      { model: failure.model, classes: SQLI_CASE_CLASSES },
+      { model: capable, classes: SQLI_CASE_CLASSES },
+      { model: routing.model, classes: routing.classes },
+    ];
+const scopes = all.filter((s, i) => all.findIndex((o) => o.model === s.model) === i);
+// Checked before anything is spent.
+const missing = scopes.filter((s) => !baselines.models[s.model]).map((s) => s.model);
+if (missing.length > 0) {
+  throw new Error(`A person must measure the baseline of ${missing.join(', ')} first.`);
+}
 
 // The changed engine: the same commit with the two data files of the change. Its bundle is not used.
 const work = mkdtempSync(join(tmpdir(), 're-improve-'));
@@ -141,19 +157,9 @@ if (counted.after < LIMITS.newCaseRepeats) {
   finish(false, `${failure.model} still gets the new case wrong with the new rule`);
 }
 
-// 2. No class may get worse: first for the model that failed, then for the ones used by default.
-const { model: capable, routing } = DEFAULT_CONFIG.agent;
-const all: Scope[] = rehearsal
-  ? [{ model: failure.model, classes: [failure.caseClass], expected: newRef.expected }]
-  : [
-      { model: failure.model, classes: SQLI_CASE_CLASSES },
-      { model: capable, classes: SQLI_CASE_CLASSES },
-      { model: routing.model, classes: routing.classes },
-    ];
-const scopes = all.filter((s, i) => all.findIndex((o) => o.model === s.model) === i);
+// 2. No class may get worse.
 for (const scope of scopes) {
-  const baseline = baselines.models[scope.model];
-  if (!baseline) finish(false, `there is no baseline of ${scope.model}`);
+  const baseline = baselines.models[scope.model] as ModelBaseline;
   // The default models must also get the new case right, whatever its class.
   const classes = [...new Set([...scope.classes, newRef.caseClass])];
   const report = evaluate(candidate, {
