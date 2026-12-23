@@ -10,12 +10,13 @@ export { applyUnifiedDiff } from './patch.ts';
 export {
   cleanupRemediation,
   closedOriginalComment,
+  fixCommits,
   originalPullRequest,
   publishRemediations,
   publishedFixes,
   remediationBranch,
 } from './publisher.ts';
-export type { PublishInput, ScmPort } from './publisher.ts';
+export type { FixCommit, PublishInput, ScmPort } from './publisher.ts';
 export {
   TRAILER_BASE_SHA,
   TRAILER_ENGINE_VERSION,

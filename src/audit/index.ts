@@ -32,6 +32,7 @@ export const ARTIFACT_FILES = {
   'dynamic-results': 'dynamic-results.json',
   'remediation-run': 'remediation-run.json',
   'remediation-outcome': 'remediation-outcome.json',
+  'remediation-fix-states': 'remediation-fix-states.json',
 } as const;
 
 /** The analysis artifact is a partial run record: it lacks only what `publish` adds. */

@@ -43,3 +43,5 @@ export {
   syntaxError,
 } from './js-ast.ts';
 export type { CallExpression, Expression, QueryShape, SourceFile } from './js-ast.ts';
+export { queryCalls, replacedCall } from './query-calls.ts';
+export type { QueryCall } from './query-calls.ts';

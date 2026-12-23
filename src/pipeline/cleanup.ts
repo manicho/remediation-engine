@@ -8,6 +8,7 @@ import {
   readPullRequestEvent,
   readRunInfo,
 } from '../github/index.ts';
+import type { GitHubClientOptions } from '../github/index.ts';
 import {
   cleanupRemediation,
   closedOriginalComment,
@@ -17,10 +18,12 @@ import {
 import { EngineError, registerSecretsFromEnv, toErrorMessage } from '../shared/index.ts';
 import { artifactDir } from './analyze.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
+import { recordFixStates } from './fix-states.ts';
 
 /**
  * `cleanup` job (event `closed`). When the original pull request ends, closes the remediation one
- * and deletes its branch. When the remediation pull request itself ends, records how (ADR-024).
+ * and deletes its branch, and then records what became of the fixes merged before (ADR-043). When
+ * the remediation pull request itself ends, records how (ADR-024).
  * Needs only the event payload; it runs in its own concurrency group so that analyses never
  * cancel it (docs §9.3).
  */
@@ -38,12 +41,13 @@ export async function runCleanup(ctx: PipelineContext): Promise<RunOutcome> {
   }
   const token = ctx.env['GITHUB_TOKEN'];
   if (!token) throw new EngineError('GITHUB_API_ERROR', 'No token is available for cleanup.');
-  const client = new GitHubClient({
+  const options: GitHubClientOptions = {
     token,
     repository: run.repository,
     ...(ctx.env['GITHUB_API_URL'] ? { apiUrl: ctx.env['GITHUB_API_URL'] } : {}),
     ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
-  });
+  };
+  const client = new GitHubClient(options);
 
   const record = async (
     ended: Pick<
@@ -110,6 +114,14 @@ export async function runCleanup(ctx: PipelineContext): Promise<RunOutcome> {
       }`,
     );
     ctx.log.info(`Cleanup: ${result.status}.`);
+    // Last, and never an error: the cleanup is already done and recorded.
+    const states = await recordFixStates(ctx, {
+      pr,
+      merged: readClosing(ctx.env).merged,
+      run,
+      client: options,
+    });
+    if (states) appendStepSummary(states, ctx.env);
     return done;
   } catch (e) {
     throw e instanceof EngineError ? e : new EngineError('GITHUB_API_ERROR', toErrorMessage(e));

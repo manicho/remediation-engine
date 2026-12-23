@@ -396,3 +396,10 @@ jobs:
           name: remediation-engine-outcome-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/remediation-engine/remediation-outcome.json
           if-no-files-found: ignore
+      # A separate artifact: whoever reads the outcome finds exactly what was there before.
+      - name: Upload what became of the merged fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remediation-engine-fix-states-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/remediation-engine/remediation-fix-states.json
+          if-no-files-found: ignore

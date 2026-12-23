@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "1.0.0",
+  "repository": "manicho/remediation-engine-e2e",
+  "recordedAt": "2026-12-23T21:53:48.994Z",
+  "run": {
+    "id": "51446969948",
+    "url": "https://github.com/manicho/remediation-engine-e2e/actions/runs/51446969948"
+  },
+  "originalPullRequest": 523,
+  "remediationPullRequest": 526,
+  "outcome": "closed",
+  "endedBy": "remediation-pull-request",
+  "fixes": [
+    {
+      "remediatorId": "sqli-parameterize",
+      "findingIds": [
+        "1267d7a47a73dad7af5218690e3b3fd2000902dcba4108cef22e2fa67fbddf71"
+      ],
+      "runId": "51446529459",
+      "engineVersion": "1.2.0",
+      "model": "claude-sonnet-5-6",
+      "promptTemplateVersion": "sqli-parameterize@3.1"
+    },
+    {
+      "remediatorId": "sqli-parameterize",
+      "findingIds": [
+        "2d4a33b32d2a2c202e535b5415a9261551c22bf66ef0340b8fcc4574781158df"
+      ],
+      "runId": "51446529459",
+      "engineVersion": "1.2.0",
+      "model": "claude-opus-5-6",
+      "promptTemplateVersion": "sqli-parameterize@3.1"
+    }
+  ],
+  "foreignCommits": 0
+}

@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manicho/remediation-engine/schemas/remediation-fix-states.v1.schema.json",
+  "title": "What became of the merged fixes of a pull request (remediation-fix-states.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "repository",
+    "recordedAt",
+    "run",
+    "originalPullRequest",
+    "originalOutcome",
+    "headSha",
+    "complete",
+    "fixes"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[^/]+/[^/]+$"
+    },
+    "recordedAt": {
+      "type": "string"
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "originalPullRequest": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "originalOutcome": {
+      "enum": ["merged", "closed"]
+    },
+    "headSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "fixes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "remediationPullRequest",
+          "state",
+          "remediatorId",
+          "findingIds",
+          "runId",
+          "engineVersion"
+        ],
+        "properties": {
+          "remediationPullRequest": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "enum": ["kept", "reverted", "undetermined"]
+          },
+          "reason": {
+            "enum": [
+              "changed",
+              "file-not-found",
+              "file-not-readable",
+              "changed-before-merge",
+              "head-before-merge",
+              "fix-not-recognized",
+              "limit-reached",
+              "api-error"
+            ]
+          },
+          "remediatorId": {
+            "enum": ["npm-dependency", "sqli-parameterize"]
+          },
+          "findingIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "runId": {
+            "type": "string"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "promptTemplateVersion": {
+            "type": "string"
+          }
+        },
+        "if": {
+          "properties": {
+            "state": {
+              "const": "undetermined"
+            }
+          }
+        },
+        "then": {
+          "required": ["reason"],
+          "properties": {
+            "reason": true
+          }
+        },
+        "else": {
+          "properties": {
+            "reason": false
+          }
+        }
+      }
+    }
+  }
+}

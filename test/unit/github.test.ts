@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GitHubApiError, GitHubClient, parsePullRequestEvent } from '../../src/github/index.ts';
+import {
+  GitHubApiError,
+  GitHubClient,
+  RequestLimitError,
+  parsePullRequestEvent,
+} from '../../src/github/index.ts';
 
 type Call = { method: string; url: string; body?: unknown };
 
@@ -21,6 +26,32 @@ const json = (data: unknown, status = 200, headers: Record<string, string> = {})
 
 const make = (fetchImpl: typeof fetch): GitHubClient =>
   new GitHubClient({ token: 'tok-1234567', repository: 'o/r', fetchImpl, retryDelayMs: 1 });
+
+describe('GitHubClient limits', () => {
+  const limited = (fetchImpl: typeof fetch, maxRequests: number, signal: AbortSignal) =>
+    new GitHubClient({
+      token: 'tok-1234567',
+      repository: 'o/r',
+      fetchImpl,
+      limits: { maxRequests, signal },
+    });
+
+  it('counts the retries, and sends nothing past the limit', async () => {
+    const { fetchImpl, calls } = fakeFetch(() => json({}, 500));
+    const client = limited(fetchImpl, 1, new AbortController().signal);
+    await expect(client.getCurrentHeadSha(1)).rejects.toThrow(RequestLimitError);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not wait as long as GitHub asks once the time is over', async () => {
+    const { fetchImpl, calls } = fakeFetch(() => json({}, 429, { 'retry-after': '60' }));
+    const started = Date.now();
+    const client = limited(fetchImpl, 9, AbortSignal.timeout(50));
+    await expect(client.getCurrentHeadSha(1)).rejects.toThrow(RequestLimitError);
+    expect(calls).toHaveLength(1);
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+});
 
 describe('GitHubClient sticky comment', () => {
   it('creates the comment when none exists', async () => {

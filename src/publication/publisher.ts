@@ -238,28 +238,52 @@ export function originalPullRequest(branch: string): number | undefined {
   return m ? Number(m[1]) : undefined;
 }
 
+/** A fix and the commit that carries it. */
+export interface FixCommit {
+  readonly fix: PublishedFix;
+  readonly sha: string;
+  readonly parentSha: string | undefined;
+  readonly message: string;
+}
+
+/** The commits of a remediation pull request that carry a fix, and how many others it has. */
+export async function fixCommits(
+  scm: Pick<ScmPort, 'listPullRequestCommits'>,
+  prNumber: number,
+): Promise<{ commits: FixCommit[]; foreignCommits: number }> {
+  const all = await scm.listPullRequestCommits(prNumber);
+  const own = all.filter(isEngineCommit);
+  return {
+    foreignCommits: all.length - own.length,
+    commits: own.map(({ sha, parents, message }) => ({
+      fix: fixOf(message),
+      sha,
+      parentSha: parents?.[0],
+      message,
+    })),
+  };
+}
+
 /** The fixes a remediation pull request carries, read from the trailers of its commits. */
 export async function publishedFixes(
   scm: Pick<ScmPort, 'listPullRequestCommits'>,
   prNumber: number,
 ): Promise<{ fixes: PublishedFix[]; foreignCommits: number }> {
-  const commits = await scm.listPullRequestCommits(prNumber);
-  const own = commits.filter(isEngineCommit);
+  const { commits, foreignCommits } = await fixCommits(scm, prNumber);
+  return { fixes: commits.map((c) => c.fix), foreignCommits };
+}
+
+function fixOf(message: string): PublishedFix {
+  const t = parseTrailers(message);
+  const model = t[TRAILER_MODEL];
+  const prompt = t[TRAILER_PROMPT];
   return {
-    foreignCommits: commits.length - own.length,
-    fixes: own.map(({ message }) => {
-      const t = parseTrailers(message);
-      const model = t[TRAILER_MODEL];
-      const prompt = t[TRAILER_PROMPT];
-      return {
-        remediatorId: message.startsWith('fix(deps)') ? 'npm-dependency' : 'sqli-parameterize',
-        findingIds: trailerValues(message, TRAILER_FINDING_ID),
-        runId: t[TRAILER_RUN_ID] as string,
-        engineVersion: t[TRAILER_ENGINE_VERSION] ?? '',
-        ...(model ? { model } : {}),
-        ...(prompt ? { promptTemplateVersion: prompt } : {}),
-      };
-    }),
+    remediatorId: message.startsWith('fix(deps)') ? 'npm-dependency' : 'sqli-parameterize',
+    findingIds: trailerValues(message, TRAILER_FINDING_ID),
+    runId: t[TRAILER_RUN_ID] as string,
+    engineVersion: t[TRAILER_ENGINE_VERSION] ?? '',
+    ...(model ? { model } : {}),
+    ...(prompt ? { promptTemplateVersion: prompt } : {}),
   };
 }
 

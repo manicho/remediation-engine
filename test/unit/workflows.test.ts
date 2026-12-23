@@ -219,6 +219,30 @@ describe('remediation.yml (the product)', () => {
     expect(job.concurrency?.group).toMatch(/^remediation-engine-cleanup-/);
   });
 
+  it('cleanup uploads the outcome as before, and the state of the merged fixes apart', () => {
+    const uploads = (wf.jobs['cleanup']?.steps ?? [])
+      .filter((s) => s.uses?.startsWith('actions/upload-artifact@'))
+      .map((s) => s.with);
+    const run = '${{ github.run_id }}-${{ github.run_attempt }}';
+    const dir = '${{ runner.temp }}/remediation-engine';
+    expect(uploads).toEqual([
+      {
+        name: `remediation-engine-outcome-${run}`,
+        path: `${dir}/remediation-outcome.json`,
+        'if-no-files-found': 'ignore',
+      },
+      {
+        name: `remediation-engine-fix-states-${run}`,
+        path: `${dir}/remediation-fix-states.json`,
+        'if-no-files-found': 'ignore',
+      },
+    ]);
+    // It reads the pull request through the API: nothing of it is checked out, installed or run.
+    const steps = wf.jobs['cleanup']?.steps ?? [];
+    expect(steps.every((s) => s.run === undefined)).toBe(true);
+    expect(steps.filter((s) => s.uses?.startsWith('actions/checkout@'))).toHaveLength(1);
+  });
+
   describe('verify-dynamic, the only job that executes pull request code', () => {
     const job = wf.jobs['verify-dynamic'];
     const steps = job?.steps ?? [];
