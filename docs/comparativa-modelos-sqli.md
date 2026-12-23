@@ -61,6 +61,10 @@ Con el conjunto de [ADR-037](adr/ADR-037-casos-que-deben-declinarse.md), que tie
 
 Opus 5.6 es el nuevo valor por defecto. Sonnet 5.6 cuesta la mitad y se acerca mucho, pero solo cumple D1 en la clase `typescript`.
 
+## Quinta medición: primera regla aprendida (v1.2)
+
+La primera ronda del [bucle de mejora](adr/ADR-040-bucle-de-mejora-supervisada.md#primera-ronda) añadió la regla L1 al prompt, que pasa a `sqli-parameterize@3.1` ([run 51381964806](https://github.com/manicho/remediation-engine-e2e/actions/runs/51381964806), 2026-12-23). Sin contar el caso nuevo, Sonnet 5.5 pasó de 9 arreglos erróneos publicables a 1 en 30 casos que deben declinarse. Opus 5.6 siguió sin ninguno y con todos los arreglos verificados, y Sonnet 5.6 no cambió en las dos clases medidas.
+
 ## Conclusiones y límites
 
 - El valor por defecto es `claude-opus-5-6` desde v1.2: es el único que no produjo ningún arreglo erróneo. Hasta v1.1 lo fue `claude-opus-5-5` (ADR-006). Haiku es unas 34 veces más barato por arreglo verificado, pero verifica menos y publicó un arreglo que rompe la consulta.

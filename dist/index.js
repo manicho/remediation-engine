@@ -271271,7 +271271,7 @@ function isExcluded(path3, patterns) {
 // package.json
 var package_default = {
   name: "remediation-engine",
-  version: "1.1.0",
+  version: "1.2.0",
   description: "Automated security remediation for GitHub pull requests: detect, fix, verify, propose.",
   private: true,
   type: "module",

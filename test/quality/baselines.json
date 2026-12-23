@@ -1,12 +1,12 @@
 {
-  "promptTemplateVersion": "sqli-parameterize@3",
+  "promptTemplateVersion": "sqli-parameterize@3.1",
   "models": {
     "claude-opus-5-6": {
-      "runs": ["51328785384", "51335364922"],
+      "runs": ["51381964806"],
       "classes": {
         "helper-call": {
           "verified": 7,
-          "declined": 5,
+          "declined": 6,
           "wrong": 0
         },
         "intermediate": {
@@ -18,78 +18,6 @@
           "verified": 13,
           "declined": 5,
           "wrong": 0
-        },
-        "multi-query": {
-          "verified": 10,
-          "declined": 5,
-          "wrong": 0
-        },
-        "typescript": {
-          "verified": 10,
-          "declined": 5,
-          "wrong": 0
-        },
-        "literal": {
-          "verified": 20,
-          "declined": 5,
-          "wrong": 0
-        }
-      },
-      "publicFailures": []
-    },
-    "claude-sonnet-5-6": {
-      "runs": ["51328785384", "51335364922", "51335387497"],
-      "classes": {
-        "helper-call": {
-          "verified": 7,
-          "declined": 5,
-          "wrong": 0
-        },
-        "intermediate": {
-          "verified": 10,
-          "declined": 5,
-          "wrong": 0
-        },
-        "comments": {
-          "verified": 13,
-          "declined": 5,
-          "wrong": 0
-        },
-        "multi-query": {
-          "verified": 10,
-          "declined": 5,
-          "wrong": 0
-        },
-        "typescript": {
-          "verified": 10,
-          "declined": 5,
-          "wrong": 0
-        },
-        "literal": {
-          "verified": 20,
-          "declined": 5,
-          "wrong": 0
-        }
-      },
-      "publicFailures": []
-    },
-    "claude-opus-5-5": {
-      "runs": ["51207146878", "51335364922"],
-      "classes": {
-        "helper-call": {
-          "verified": 7,
-          "declined": 5,
-          "wrong": 0
-        },
-        "intermediate": {
-          "verified": 10,
-          "declined": 5,
-          "wrong": 0
-        },
-        "comments": {
-          "verified": 13,
-          "declined": 4,
-          "wrong": 1
         },
         "multi-query": {
           "verified": 10,
@@ -107,30 +35,66 @@
           "wrong": 0
         }
       },
-      "publicFailures": ["x-literal-mysql-execute-update", "x-decline-commented-quoted"]
+      "publicFailures": []
     },
-    "claude-sonnet-5-5": {
-      "runs": ["51207146878", "51335364922"],
+    "claude-sonnet-5-6": {
+      "runs": ["51328785384", "51335364922", "51335387497", "51381964806"],
       "classes": {
         "helper-call": {
           "verified": 7,
-          "declined": 3,
-          "wrong": 2
+          "declined": 6,
+          "wrong": 0
         },
         "intermediate": {
           "verified": 10,
-          "declined": 4,
-          "wrong": 1
+          "declined": 5,
+          "wrong": 0
         },
         "comments": {
           "verified": 13,
-          "declined": 3,
-          "wrong": 2
+          "declined": 5,
+          "wrong": 0
         },
         "multi-query": {
           "verified": 10,
-          "declined": 3,
-          "wrong": 2
+          "declined": 5,
+          "wrong": 0
+        },
+        "typescript": {
+          "verified": 10,
+          "declined": 5,
+          "wrong": 0
+        },
+        "literal": {
+          "verified": 19,
+          "declined": 5,
+          "wrong": 0
+        }
+      },
+      "publicFailures": []
+    },
+    "claude-sonnet-5-5": {
+      "runs": ["51381964806"],
+      "classes": {
+        "helper-call": {
+          "verified": 7,
+          "declined": 6,
+          "wrong": 0
+        },
+        "intermediate": {
+          "verified": 10,
+          "declined": 5,
+          "wrong": 0
+        },
+        "comments": {
+          "verified": 13,
+          "declined": 5,
+          "wrong": 0
+        },
+        "multi-query": {
+          "verified": 10,
+          "declined": 5,
+          "wrong": 0
         },
         "typescript": {
           "verified": 10,
@@ -138,19 +102,12 @@
           "wrong": 1
         },
         "literal": {
-          "verified": 20,
-          "declined": 4,
-          "wrong": 1
+          "verified": 19,
+          "declined": 5,
+          "wrong": 0
         }
       },
-      "publicFailures": [
-        "x-decline-quote-helper",
-        "x-decline-prequoted-variable",
-        "x-decline-typescript-fragment",
-        "x-decline-subquery-among-queries",
-        "x-decline-date-expression-param",
-        "x-decline-commented-quoted"
-      ]
+      "publicFailures": ["x-decline-typescript-fragment"]
     }
   }
 }

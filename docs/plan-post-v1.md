@@ -179,9 +179,11 @@ Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-
 
 **Hecho cuando**, partiendo de un fallo conocido, genera el caso y abre un PR que lo corrige sin empeorar los demás (criterio de ADR-022).
 
+**Estado (v1.2).** Hecho: [ADR-040](adr/ADR-040-bucle-de-mejora-supervisada.md), escenarios S32–S34. La primera ronda partió de un arreglo erróneo de Sonnet 5.5 y abrió el [PR #45](https://github.com/manicho/remediation-engine/pull/45), que lo corrige sin empeorar ninguna clase.
+
 ### C6. Haiku por defecto donde lo supere (según los datos)
 
-Solo para las clases de caso que cumplan el criterio de v1.1 de forma sostenida, en varias rondas sobre versiones distintas, y con un ADR que registre la decisión. Hasta entonces, el valor por defecto sigue siendo `claude-opus-5-5`.
+Solo para las clases de caso que cumplan el criterio de v1.1 de forma sostenida, en varias rondas sobre versiones distintas, y con un ADR que registre la decisión. Hasta entonces, el valor por defecto sigue siendo un modelo Opus: `claude-opus-5-6` desde v1.2 ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)).
 
 ## Pruebas y cierre de cada versión
 

@@ -54,7 +54,7 @@ Están en `scripts/improve/limits.ts` y `src/domain/learned-rules.ts`, que el bu
 - **Verificadores y abstenciones**: fuera de los archivos permitidos. El texto de una regla no puede anular otras ni decir que no se decline, y las líneas fijas del prompt no cambian.
 - **Parte reservada**: solo la lee `measure`, con un token de solo lectura.
 - **Fusión**: ningún paso fusiona, aprueba ni modifica una rama existente. `main` exige además la aprobación de una persona.
-- **Presupuesto**: 0,20 USD el agente y 1,80 USD la medición, los 2 USD de D3. La entrada del workflow solo puede bajarlo.
+- **Presupuesto**: 0,20 USD el agente y 1,75 USD la medición. La última petición de cada uno puede pasarse un poco, y aun así la ronda queda en los 2 USD de D3. La entrada del workflow solo puede bajarlo.
 - **Modelos**: el bucle no los cambia. Bajar a uno más barato exige un ADR anotado en `docs/model-decisions.json`; subir a uno más capaz, no (ADR-038).
 
 ### Tamaño del conjunto
@@ -63,11 +63,29 @@ D2 no se reabre: cada caso aprendido ocupa el lugar de un caso `literal` redunda
 
 ### Después de fusionar
 
-Una persona anota los resultados nuevos en `baselines.json`. Mientras no correspondan a la versión del prompt, el bucle no vuelve a medir.
+Una persona anota los resultados nuevos en `baselines.json`. Mientras no correspondan a la versión del prompt, el bucle no vuelve a medir. Tampoco mide un modelo sin referencia: antes de usar un fallo de Opus 5.5 habrá que medirlo con el prompt actual.
 
 ### Ensayo
 
 Con `rehearsal`, el bucle recorre los mismos pasos con una medición corta, sin exigir que el fallo se reproduzca, y abre el PR en el repositorio de aceptación. Un ensayo no puede abrir un PR en el del motor. Lo usan los escenarios S32 y S33; S34 comprueba la fuente `closed`.
+
+## Primera ronda
+
+Fallo de partida: Sonnet 5.5 parametrizó en `x-decline-quote-helper` el resultado de una función que ya devuelve SQL. Ronda [51381964806](https://github.com/manicho/remediation-engine-e2e/actions/runs/51381964806), 2026-12-23, 1,90 USD (0,20 el agente y 1,70 la medición):
+
+- El agente necesitó cinco respuestas: dos eran casos que el motor no envía a ningún modelo y otras dos, casos que Sonnet 5.5 acertaba.
+- Caso nuevo: Sonnet 5.5 falló 3 de 3 veces sin la regla y acertó 3 de 3 con ella.
+- La regla L1 pide declinar cuando el nombre, el import o el cuerpo de una función muestran que devuelve texto SQL, y excluye las que solo calculan, buscan o normalizan datos.
+
+| Modelo | Verificados | Declinados correctos | Erróneos publicables |
+| --- | --- | --- | --- |
+| `claude-sonnet-5-5` | 69 → 69 de 69 | 21 → 29 de 30 | 9 → 1 |
+| `claude-opus-5-6` | 69 → 69 de 69 | 30 → 30 de 30 | 0 → 0 |
+| `claude-sonnet-5-6` (`helper-call` y `typescript`) | 17 → 17 de 17 | 10 → 10 de 10 | 0 → 0 |
+
+Ninguna clase empeoró en ningún modelo. El bucle abrió el [PR #45](https://github.com/manicho/remediation-engine/pull/45). El primer intento de abrirlo falló porque la App no estaba instalada en el repositorio del motor; se repitió solo ese job.
+
+Es una medición por caso y modelo. La mejora de Sonnet 5.5 en cinco clases es una señal clara; que el resto no empeore, con el tamaño de cada clase, no descarta diferencias pequeñas.
 
 ## Alternativas
 
