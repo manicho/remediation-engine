@@ -27,6 +27,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:rules": "node scripts/test-rules.mjs",
     "test:db": "vitest run --config vitest.db.config.ts",
+    "test:db:local": "node scripts/test-db.mjs",
     "test:coverage": "vitest run --config vitest.coverage.config.ts --coverage"
   },
   "devDependencies": {

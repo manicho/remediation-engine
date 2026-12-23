@@ -21,17 +21,29 @@
 | `verification.buildCommand` | `npm run build`, si existe | texto | Comando de build. |
 | `verification.testCommand` | `npm test`, si existe | texto | Comando de tests. |
 | `verification.timeoutMinutes` | `15` | 1–30 | Tiempo máximo de build y tests. |
-| `agent.model` | `claude-opus-5-5` | ID de modelo | Otros modelos se equivocaron más ([comparativa](comparativa-modelos-sqli.md)). |
+| `agent.model` | `claude-opus-5-6` | ID de modelo | Necesita [retención de datos de 30 días](#modelo-y-retención-de-datos). Otros modelos se equivocaron más ([comparativa](comparativa-modelos-sqli.md)). |
 | `agent.effort` | `low` | `low`, `medium`, `high` | Esfuerzo del modelo. |
 | `agent.routing.enabled` | `false` | booleano | Activa el [reparto por clase de caso](#reparto-por-clase-de-caso). |
-| `agent.routing.model` | `claude-sonnet-5-5` | ID de modelo | Modelo más barato que se pregunta primero. |
-| `agent.routing.classes` | `literal` | lista de clases | Clases que van primero al modelo más barato. |
+| `agent.routing.model` | `claude-sonnet-5-6` | ID de modelo | Modelo más barato que se pregunta primero. |
+| `agent.routing.classes` | `typescript` | lista de clases | Clases que van primero al modelo más barato. |
 | `bots.dependencyUpdateAuthors` | `dependabot[bot]`, `renovate[bot]` | lista | Autores cuyos PRs solo se analizan. |
 | `evidence.artifactRetentionDays` | `90` | 1–400 | Retención de los artefactos; en repositorios públicos GitHub admite 90 como máximo. |
 | `publish.identity` | `github-token` | `github-token`, `github-app` | Quién abre el PR de arreglo ([modo App](instalacion.md#modo-app)). |
 | `debug.logPrompts` | `false` | booleano | Escribe en el log el código enviado al modelo. No lo actives en repositorios públicos. |
 
 No se puede configurar: saltos major, arreglo de secretos, fusión automática, verificaciones obligatorias ni arreglos en PRs de forks o bots.
+
+### Modelo y retención de datos
+
+Desde v1.2.0 el modelo por defecto es `claude-opus-5-6`. Anthropic solo lo ofrece a organizaciones que retienen los datos 30 días. Si la tuya tiene retención cero, la API responde HTTP 400, el motor se abstiene en las inyecciones SQL con `ABSTAIN_AGENT_UNAVAILABLE` y el informe lo explica. Para seguir con el modelo anterior, fíjalo:
+
+```yaml
+version: 1
+agent:
+  model: claude-opus-5-5
+```
+
+`claude-opus-5-5` y `claude-sonnet-5-6` no exigen esa retención. En las mediciones, Opus 5.5 publicó un arreglo erróneo en 30 casos que debía declinar; Opus 5.6, ninguno en 60 ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)).
 
 ### Reparto por clase de caso
 
@@ -55,7 +67,7 @@ agent:
 
 Se aplica la primera que encaja, en ese orden. Si el modelo barato no está disponible, rechaza la petición, no da una respuesta válida o propone un cambio que no pasa la comprobación previa (V2–V4 sobre la función), el motor pregunta una vez a `agent.model`. Si declina, el motor se abstiene. Los reintentos y los escalados cuentan para el límite de `2 × codeRemediation.sqli.maxPerPullRequest` peticiones por PR, y una clave rechazada detiene todas las peticiones.
 
-En el conjunto de calidad, Sonnet 5.5 en la clase `literal` igualó los arreglos verificados de Opus por menos de la mitad de coste y sin arreglos erróneos. En las demás clases produjo arreglos erróneos que superaban las comprobaciones, y Haiku 5.5 en todas ([ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md)). El registro y el informe indican la clase y el modelo de cada propuesta.
+Por defecto solo se reparte `typescript`, la única clase en la que Sonnet 5.6 igualó los arreglos de Opus 5.6 por menos de la mitad de coste y sin arreglos erróneos. En las demás clases, menos `multi-query`, tampoco tuvo erróneos, pero costó algo más de la mitad. En `multi-query` publicó uno en 15 intentos ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)). Sonnet 5.5 y Haiku 5.5 publicaron arreglos erróneos en todas las clases. El registro y el informe indican la clase y el modelo de cada propuesta.
 
 ### Falsos positivos
 

@@ -208,6 +208,25 @@ describe('AnthropicProvider', () => {
   });
 });
 
+describe('a model that needs data retention (ADR-038)', () => {
+  it('says how to go on when the API answers 400', async () => {
+    const error = await failureOf(provider([400], 'claude-opus-5-6').propose());
+    expect(error.failure).toBe('unavailable');
+    expect(error.message).toContain('zero data retention');
+    expect(error.message).toContain('set agent.model to claude-opus-5-5');
+    expect(error.keyRejected).toBe(false);
+  });
+
+  it.each([
+    [400, 'claude-opus-5-5'],
+    [400, 'claude-sonnet-5-6'],
+    [529, 'claude-opus-5-6'],
+  ])('does not blame the retention for HTTP %i of %s', async (status, model) => {
+    const error = await failureOf(provider([status], model).propose());
+    expect(error.message).toBe(`The provider answered HTTP ${status}.`);
+  });
+});
+
 describe('price table', () => {
   it('prices cache reads and writes, and the long-context tier of Haiku', () => {
     const cached = priceUsage('claude-opus-5-5', {

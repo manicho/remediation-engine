@@ -48,11 +48,24 @@ Ronda de C1 sobre los 100 casos del conjunto ampliado, 30 de ellos reservados, c
 
 Con la cita de la llamada, los tres modelos arreglan casi todo lo arreglable. La diferencia está en declinar: Opus no publicó ningún arreglo erróneo, Sonnet solo evitó publicarlos en la clase `literal` y Haiku en ninguna. El reparto por clase de [ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md) envía esa clase a Sonnet si quien adopta el motor lo activa. La validación dio 0 arreglos erróneos en el conjunto entero.
 
+## Cuarta medición: Claude 5.6 (v1.2)
+
+Con el conjunto de [ADR-037](adr/ADR-037-casos-que-deben-declinarse.md), que tiene 30 casos que deben declinarse, y la misma plantilla `sqli-parameterize@3`. Las ejecuciones, los resultados por clase y el veredicto de D1 están en [ADR-038](adr/ADR-038-modelos-claude-5-6.md).
+
+| Modelo | Verificados (de 70) | Erróneos publicables / intentos de declinar |
+| --- | --- | --- |
+| `claude-opus-5-6` | 70 | 0 / 60 |
+| `claude-opus-5-5` | 69 | 1 / 30 |
+| `claude-sonnet-5-6` | 70 | 1 / 90 |
+| `claude-sonnet-5-5` | 70 | 9 / 30 |
+
+Opus 5.6 es el nuevo valor por defecto. Sonnet 5.6 cuesta la mitad y se acerca mucho, pero solo cumple D1 en la clase `typescript`.
+
 ## Conclusiones y límites
 
-- El valor por defecto sigue siendo `claude-opus-5-5` (ADR-006): es el único que no produjo ningún arreglo erróneo. Haiku es unas 34 veces más barato por arreglo verificado, pero verifica menos y publicó un arreglo que rompe la consulta.
+- El valor por defecto es `claude-opus-5-6` desde v1.2: es el único que no produjo ningún arreglo erróneo. Hasta v1.1 lo fue `claude-opus-5-5` (ADR-006). Haiku es unas 34 veces más barato por arreglo verificado, pero verifica menos y publicó un arreglo que rompe la consulta.
 - **V4 no protege la corrección con cualquier modelo.** V4 garantiza que solo cambia la llamada y que el SQL y los valores son los mismos; no sabe si un valor es un dato, un nombre de columna o texto ya escapado. Ahí la única defensa es que el modelo decline, y la revisión humana del PR.
 - La diferencia en arreglos erróneos entre Opus y los demás se apoya en un solo caso. Es una señal, no una medida estadística.
 - Con funciones largas el coste por arreglo de Opus sube de unos 0,008 a 0,03 USD, porque el modelo devuelve la función entera.
 - Mejoras posibles para M5: incluir en el prompt el texto de la llamada señalada (Haiku confundió consultas vecinas) y detectar valores escapados a través de variables. Las dos están hechas: la segunda en [ADR-023](adr/ADR-023-origen-de-los-valores-en-sqli.md), y la primera en `sqli-parameterize@3` ([ADR-034](adr/ADR-034-conjunto-de-calidad-ampliado.md)).
-- La tercera medición tiene 14 casos que deben declinarse: las diferencias por clase siguen siendo señales.
+- La tercera medición solo tenía 14 casos que deben declinarse. La cuarta tiene 30, cinco por clase. Con ellos, Opus 5.5 publicó su primer arreglo erróneo y Sonnet 5.5 falló también en `literal`.

@@ -7,6 +7,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The default model is now `claude-opus-5-6`** (`agent.model`), at the same price as
+  `claude-opus-5-5`. In the quality set it published no wrong fix in 60 attempts at cases to
+  decline; `claude-opus-5-5` published one in 30. It needs an Anthropic organization with 30-day
+  data retention: with zero data retention the engine abstains from SQL injection fixes and its
+  report says why. To keep the previous model, set `agent.model: claude-opus-5-5`.
+- The optional routing (`agent.routing`, still off by default) now sends the `typescript` class to
+  `claude-sonnet-5-6` first, instead of `literal` to `claude-sonnet-5-5`, which published a wrong
+  fix in that class. If you turned routing on without setting `classes`, literal queries go back to
+  the configured model.
+
 ### Added
 
 - Claude Opus 5.6 (`claude-opus-5-6`) and Claude Sonnet 5.6 (`claude-sonnet-5-6`) are in the price

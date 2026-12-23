@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AgentError } from '../../src/agents/index.ts';
 import type { AgentProvider } from '../../src/agents/index.ts';
 import { loadConfig } from '../../src/config/index.ts';
-import { modelChain } from '../../src/domain/index.ts';
+import { SQLI_CASE_CLASSES, modelChain } from '../../src/domain/index.ts';
 import type {
   AgentRouting,
   RemediationProposal,
@@ -96,7 +96,22 @@ describe('model chain by case class (ADR-035)', () => {
   it('asks only the configured model by default', () => {
     const { config } = loadConfig(null, 'a'.repeat(40));
     expect(config.agent.routing.enabled).toBe(false);
-    expect(modelChain(config.agent, 'literal')).toEqual([CAPABLE]);
+    for (const caseClass of SQLI_CASE_CLASSES) {
+      expect(modelChain(config.agent, caseClass)).toEqual(['claude-opus-5-6']);
+    }
+  });
+
+  it('turned on, sends by default only the class that meets D1 to the cheaper model (ADR-038)', () => {
+    const { config } = loadConfig(
+      'version: 1\nagent:\n  routing:\n    enabled: true\n',
+      'a'.repeat(40),
+    );
+    const cheaperFirst = SQLI_CASE_CLASSES.filter((k) => modelChain(config.agent, k).length === 2);
+    expect(cheaperFirst).toEqual(['typescript']);
+    expect(modelChain(config.agent, 'typescript')).toEqual([
+      'claude-sonnet-5-6',
+      'claude-opus-5-6',
+    ]);
   });
 
   it('tries the cheaper model first only for the classes routed to it', () => {
@@ -115,6 +130,7 @@ describe('model chain by case class (ADR-035)', () => {
     const yaml = [
       'version: 1',
       'agent:',
+      `  model: ${CAPABLE}`,
       '  routing:',
       '    enabled: true',
       `    model: ${CHEAP}`,

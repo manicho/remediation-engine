@@ -134,24 +134,27 @@ codeRemediation:
     enabled: false
 ```
 
-Routing by case class is off by default. When you turn it on, simple queries go first to a cheaper
+Routing by case class is off by default. When you turn it on, some queries go first to a cheaper
 model, and the configured model takes over when that model's answer fails a pre-check:
 
 ```yaml
 version: 1
 agent:
   routing:
-    enabled: true # literal queries go to claude-sonnet-5-5 first
+    enabled: true # TypeScript queries go to claude-sonnet-5-6 first
 ```
+
+The default model, `claude-opus-5-6`, needs an Anthropic organization with 30-day data retention. With
+zero data retention, set `agent.model: claude-opus-5-5`.
 
 The label `remediation-engine:skip` makes the engine ignore a pull request.
 
 ## Costs
 
 Runs without fixes measured about 2 Actions minutes, and 4 to 5 with fixes, in small projects; your
-install, build and tests add to that. With the default model, `claude-opus-5-5`, each SQL injection
-fix measured between USD 0.008 and 0.03, billed to your API account. At most five are requested per
-pull request, and each report shows its cost.
+install, build and tests add to that. With the default model, `claude-opus-5-6`, most SQL injection
+fixes measured about USD 0.008, and up to 0.10 in a very long function, billed to your API account.
+At most five are requested per pull request, and each report shows its cost.
 
 ## Security
 

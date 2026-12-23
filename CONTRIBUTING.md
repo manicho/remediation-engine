@@ -20,6 +20,27 @@ npm run build       # bundles the action into dist/
 download the pinned analyzers) and fails when a critical module (`domain`, `policy`,
 `verification`, `delta`, `config`) drops below 80 % line coverage, as CI does.
 
+### Database tests
+
+`npm run test:db` runs the fixed queries against real PostgreSQL and MySQL servers, given in
+`RE_PG_URL` and `RE_MYSQL_URL`; without them its tests are skipped. The tests drop and create tables,
+so never point them at a database you use. With Podman or Docker,
+
+```sh
+npm run test:db:local
+```
+
+starts throwaway containers of the images CI uses, on free ports of `127.0.0.1`, runs every test
+(`RE_REQUIRE_DB=1`, so nothing is skipped) and removes the containers. On macOS, Podman needs a
+running virtual machine; one of its own keeps the containers apart from other projects:
+
+```sh
+podman machine init --cpus 4 --memory 2048 --disk-size 20 remediation-engine
+podman machine start remediation-engine   # only one machine can run at a time
+RE_CONTAINER_CONNECTION=remediation-engine npm run test:db:local
+podman machine stop remediation-engine
+```
+
 `dist/` is committed. If you change anything under `src/`, run `npm run build` and commit
 the result; CI fails when `dist/` is out of date.
 

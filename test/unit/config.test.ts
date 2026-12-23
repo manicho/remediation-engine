@@ -16,7 +16,7 @@ describe('loadConfig', () => {
     expect(r.status.status).toBe('valid');
     expect(r.config.dependencies.minReleaseAgeDays).toBe(7);
     expect(r.config.dependencies.allowMinor).toBe(true);
-    expect(r.config.agent.model).toBe('claude-opus-5-5');
+    expect(r.config.agent.model).toBe('claude-opus-5-6');
   });
 
   it('is deterministic: the same input has the same hash', () => {

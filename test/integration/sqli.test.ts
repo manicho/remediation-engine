@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -6,6 +6,7 @@ import type { AnalysisArtifact, CandidatesArtifact } from '../../src/audit/index
 import type { ProposalsArtifact } from '../../src/audit/index.ts';
 import type { RunRecord } from '../../src/domain/index.ts';
 import { ProcessToolRunner } from '../../src/execution/index.ts';
+import type { ToolRunner } from '../../src/execution/index.ts';
 import { main } from '../../src/main.ts';
 import { createLogger, schemaErrors } from '../../src/shared/index.ts';
 import type { BuiltRepo } from '../helpers/repo-builder.ts';
@@ -49,17 +50,22 @@ const REWRITES: [string, string][] = [
 /** Answers like the Messages API, rewriting whichever function it is sent. */
 function fakeModel(rewrite: (code: string) => string) {
   const prompts: string[] = [];
+  const models: string[] = [];
   const fetchImpl = (async (_url: string | URL, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
+    const body = JSON.parse(String(init?.body)) as {
+      model: string;
+      messages: { content: string }[];
+    };
     const prompt = body.messages[0]?.content ?? '';
     prompts.push(prompt);
+    models.push(body.model);
     const code = /<function [^>]*>\n([\s\S]*)\n<\/function>/.exec(prompt)?.[1] ?? '';
     return new Response(
       JSON.stringify({
         id: 'msg_fake',
         type: 'message',
         role: 'assistant',
-        model: 'claude-opus-5-5',
+        model: body.model,
         stop_reason: 'end_turn',
         content: [
           {
@@ -77,13 +83,19 @@ function fakeModel(rewrite: (code: string) => string) {
       { headers: { 'content-type': 'application/json' } },
     );
   }) as typeof fetch;
-  return { prompts, fetchImpl };
+  return { prompts, models, fetchImpl };
 }
 
 const correct = (code: string): string =>
   REWRITES.reduce((text, [from, to]) => text.replace(from, () => to), code);
 
-function run(repo: BuiltRepo, mode: string, fetchImpl?: typeof fetch, key?: string) {
+function run(
+  repo: BuiltRepo,
+  mode: string,
+  fetchImpl?: typeof fetch,
+  key?: string,
+  runner: ToolRunner = new ProcessToolRunner(),
+) {
   return main(
     repo.env({
       INPUT_MODE: mode,
@@ -92,7 +104,7 @@ function run(repo: BuiltRepo, mode: string, fetchImpl?: typeof fetch, key?: stri
     }),
     {
       log: createLogger(() => undefined),
-      runner: new ProcessToolRunner(),
+      runner,
       ...(fetchImpl ? { fetchImpl } : {}),
     },
   );
@@ -173,7 +185,7 @@ describe('SQL injection remediation', () => {
       ]);
       expect(r.patch.changedLines).toBe(2);
       expect(r.commitMessage).toMatch(/^fix\(security\): parameterize SQL query in src\//);
-      expect(r.agent).toMatchObject({ model: 'claude-opus-5-5' });
+      expect(r.agent).toMatchObject({ model: 'claude-opus-5-6' });
     }
     expect(record.cost.agentTokens).toEqual({ input: 3000, output: 600 });
     expect(record.cost.estimatedAgentCostUsd).toBeCloseTo((3000 * 4 + 600 * 20) / 1e6, 10);
@@ -236,4 +248,82 @@ describe('SQL injection remediation', () => {
     expect(byFile['src/orders.js']).toEqual({ status: 'discarded', failed: ['V4'] });
     expect(byFile['src/products.js']).toMatchObject({ status: 'discarded' });
   });
+});
+
+/** `latest` is a second injection in the file of `byId`, which no proposal of the test fixes. */
+const TWO_QUERIES = `${FILES['src/users.js']}
+async function latest(name) {
+  return pool.query(\`SELECT id FROM users WHERE name = '\${name}'\`);
+}
+module.exports.latest = latest;
+`;
+
+/**
+ * Runs the real tools, and adds one result to the scan of every patched file: what Opengrep would
+ * report if the fix had left the injection there (V6) or brought another problem (V7).
+ */
+function withForgedResult(ruleId: string): ToolRunner {
+  const real = new ProcessToolRunner();
+  let scans = 0;
+  return {
+    run: async (cmd) => {
+      const result = await real.run(cmd);
+      const output = cmd.args.find((a) => a.startsWith('--sarif-output='))?.split('=')[1];
+      // Each proposal is scanned twice: the file as it was, and patched.
+      if (!output || ++scans % 2 === 1) return result;
+      const sarif = JSON.parse(readFileSync(output, 'utf8')) as {
+        runs: { results: { ruleId: string }[] }[];
+      };
+      const [first] = sarif.runs;
+      const sibling = first?.results[0];
+      if (!first || !sibling) throw new Error('the sibling query must still be reported');
+      first.results.push({ ...sibling, ruleId });
+      writeFileSync(output, JSON.stringify(sarif));
+      return result;
+    },
+  };
+}
+
+describe('a discard after the pre-check, with routing (ADR-039)', () => {
+  it.each([
+    ['V6', 're.sqli.pg.string-concat', 'FINDING_STILL_PRESENT'],
+    ['V7', 're.xss.dom-sink', 'NEW_FINDING'],
+  ])(
+    '%s discards the proposal of the cheaper model and the capable one is not asked',
+    async (checkId, ruleId, reasonCode) => {
+      const repo = buildRepo('sqli-pg-template', {
+        baseFiles: {
+          '.github/remediation-engine.yml':
+            'version: 1\nagent:\n  routing:\n    enabled: true\n    model: claude-sonnet-5-6\n    classes: [literal]\ncodeRemediation:\n  sqli:\n    maxPerPullRequest: 1\n',
+        },
+        headFiles: { 'src/users.js': TWO_QUERIES },
+      });
+      const model = fakeModel(correct);
+      expect(await run(repo, 'analyze')).toBe(0);
+      expect(await run(repo, 'propose', model.fetchImpl, FAKE_TOKEN)).toBe(0);
+      expect(await run(repo, 'verify-static', undefined, undefined, withForgedResult(ruleId))).toBe(
+        0,
+      );
+      expect(await run(repo, 'publish')).toBe(0);
+
+      // The answer passes the pre-check (V2–V4), so it is final: one request, to one model.
+      expect(model.models).toEqual(['claude-sonnet-5-6']);
+      const record = read<RunRecord>(repo, 'remediation-run.json');
+      expect(schemaErrors('remediation-run', record)).toEqual([]);
+      const [remediation] = record.remediations;
+      expect(record.remediations).toHaveLength(1);
+      expect(remediation).toMatchObject({
+        status: 'discarded',
+        agent: { model: 'claude-sonnet-5-6', caseClass: 'literal' },
+      });
+      expect(remediation?.agent?.escalations).toBeUndefined();
+      const status = Object.fromEntries(
+        (remediation?.verification ?? []).map((v) => [v.checkId, v]),
+      );
+      expect(status[checkId]).toMatchObject({ status: 'Failed', reasonCode });
+      for (const passed of ['V1', 'V2', 'V3', 'V4']) {
+        expect(status[passed]?.status, passed).toBe('Passed');
+      }
+    },
+  );
 });

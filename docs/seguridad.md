@@ -20,7 +20,7 @@ El análisis completo está en el [threat model](MVP-IMPLEMENTATION.md#18-seguri
 
 | Destino | Datos |
 | --- | --- |
-| Anthropic | La función con la inyección y los imports de su archivo. Nada si gitleaks o el detector propio del motor encuentran un posible secreto en ellos ([ADR-031](adr/ADR-031-detector-propio-de-secretos.md), [límites de la detección](limitaciones.md)). |
+| Anthropic | La función con la inyección y los imports de su archivo. Nada si gitleaks o el detector propio del motor encuentran un posible secreto en ellos ([ADR-031](adr/ADR-031-detector-propio-de-secretos.md), [límites de la detección](limitaciones.md)). El modelo por defecto exige que tu organización de Anthropic retenga los datos 30 días ([cómo fijar otro](configuracion.md#modelo-y-retención-de-datos)). |
 | OSV.dev | Nombres y versiones de paquetes. |
 | Registro npm | Nombres de paquetes. |
 
@@ -30,7 +30,7 @@ El análisis completo está en el [threat model](MVP-IMPLEMENTATION.md#18-seguri
 
 - **Quien puede escribir en el repositorio puede leer sus secretos de Actions**, también la API key y la clave de la App. Es propio de GitHub Actions. Usa una API key exclusiva, con límite de gasto, e instala la App solo donde haga falta.
 - **El código de un PR puede falsificar el resultado de sus tests.** No puede cambiar los parches, pero un `Passed` de build o tests no sustituye a la revisión.
-- **Un arreglo de SQLi puede ser incorrecto** si el valor interpolado es un fragmento de SQL y el modelo no lo reconoce. Las comprobaciones garantizan que solo cambia la llamada, no la intención del código. Si activas el [reparto por clase](configuracion.md#reparto-por-clase-de-caso), solo añade las clases que los datos respaldan: fuera de `literal`, los modelos más baratos publicaron arreglos de este tipo ([ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md)).
+- **Un arreglo de SQLi puede ser incorrecto** si el valor interpolado es un fragmento de SQL y el modelo no lo reconoce. Las comprobaciones garantizan que solo cambia la llamada, no la intención del código. Si activas el [reparto por clase](configuracion.md#reparto-por-clase-de-caso), solo añade las clases que los datos respaldan: los modelos más baratos publicaron arreglos de este tipo ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)).
 - **La clave de la App no caduca.** Rótala si sospechas de una filtración.
 
 ## Secretos detectados

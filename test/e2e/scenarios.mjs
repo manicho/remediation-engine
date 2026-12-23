@@ -92,11 +92,23 @@ const APP_CONFIG = 'version: 1\npublish:\n  identity: github-app\n';
 
 const FIXABLE = ['src/orders.js', 'src/products.js', 'src/users.js'];
 
+/** Routing with the default model and classes (ADR-038). */
+const DEFAULT_ROUTING = 'version: 1\nagent:\n  routing:\n    enabled: true\n';
 /** Routing of ADR-035: the literal class goes to `model` first, then to the configured model. */
 const routingConfig = (model) =>
   `version: 1\nagent:\n  routing:\n    enabled: true\n    model: ${model}\n    classes: [literal]\n`;
 /** A model id the provider does not serve: asking it fails with HTTP 404. */
 const UNAVAILABLE_MODEL = 'claude-unavailable-e2e';
+/** The `typescript` class, the one the default routing sends to the cheaper model. */
+const TYPESCRIPT_SQLI = `import { Pool } from 'pg';
+
+const pool = new Pool();
+
+export async function planByCode(code: string): Promise<unknown> {
+  const { rows } = await pool.query(\`SELECT id, name FROM plans WHERE code = '\${code}'\`);
+  return rows[0];
+}
+`;
 /** A value read into a local variable first: the `intermediate` class. */
 const INTERMEDIATE_SQLI = `'use strict';
 const { Pool } = require('pg');
@@ -595,7 +607,7 @@ export function buildScenarios(login) {
       },
       S17b: {
         title: 'The provider rejects the API key: routing asks no other model',
-        baseFiles: { '.github/remediation-engine.yml': routingConfig('claude-sonnet-5-5') },
+        baseFiles: { '.github/remediation-engine.yml': routingConfig('claude-sonnet-5-6') },
         files: {
           'src/users.js': fixture('sqli-pg-template', 'users.js'),
           'src/orders.js': fixture('sqli-pg-concat', 'orders.js'),
@@ -628,7 +640,7 @@ export function buildScenarios(login) {
       },
       S29: {
         title: 'Routing by case class',
-        baseFiles: { '.github/remediation-engine.yml': routingConfig('claude-sonnet-5-5') },
+        baseFiles: { '.github/remediation-engine.yml': routingConfig('claude-sonnet-5-6') },
         files: {
           'src/users.js': fixture('sqli-pg-template', 'users.js'),
           'src/latest.js': INTERMEDIATE_SQLI,
@@ -658,6 +670,34 @@ export function buildScenarios(login) {
               'each commit names its model',
             ),
             ...must(secondPr(c)?.body?.includes('case class'), 'the report shows the class'),
+          ];
+        },
+      },
+      S31: {
+        title: 'Routing with the default model and classes',
+        baseFiles: { '.github/remediation-engine.yml': DEFAULT_ROUTING },
+        files: {
+          'src/plans.ts': TYPESCRIPT_SQLI,
+          'src/users.js': fixture('sqli-pg-template', 'users.js'),
+        },
+        check: (c) => {
+          const plans = remediationOf(c.record, 'src/plans.ts');
+          const users = remediationOf(c.record, 'src/users.js');
+          return [
+            ...must(
+              plans?.status === 'verified' && users?.status === 'verified',
+              `both injections are fixed and verified (got: ${plans?.status}, ${users?.status})`,
+            ),
+            ...must(
+              plans?.agent?.caseClass === 'typescript' &&
+                plans.agent.model === 'claude-sonnet-5-6' &&
+                !plans.agent.escalations,
+              `the TypeScript one is fixed by the default cheaper model (got: ${plans?.agent?.caseClass}, ${plans?.agent?.model})`,
+            ),
+            ...must(
+              users?.agent?.caseClass === 'literal' && users.agent.model === 'claude-opus-5-6',
+              `the literal one goes to the default model (got: ${users?.agent?.caseClass}, ${users?.agent?.model})`,
+            ),
           ];
         },
       },
