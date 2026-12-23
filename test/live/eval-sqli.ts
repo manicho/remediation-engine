@@ -3,12 +3,13 @@
  * against real models and judges every answer with the product's own checks (V1–V4, V6, V7). It
  * spends money, so it never runs in CI: the acceptance repository starts it by hand.
  *
- *   ANTHROPIC_API_KEY=… MODELS=claude-opus-5-5,claude-haiku-5-5 node test/live/eval-sqli.ts OUT_DIR
+ *   ANTHROPIC_API_KEY=… MODELS=claude-opus-5-6,claude-sonnet-5-6 node test/live/eval-sqli.ts OUT_DIR
  *
  * `CASE_SET` is `base`, `hard` or `extended` (the enlarged set of C1, results by case class).
  * `RESERVED_CASES` adds the reserved part of the enlarged set: its cases are only ever reported in
  * aggregate, and their prompts and answers are not written anywhere (D4). `REPEATS` asks each case
- * several times. `MAX_USD` stops before a case once that much has been spent.
+ * several times. `ONLY_CLASSES` and `ONLY_EXPECTED` keep part of the set, and `BASELINE` names the
+ * capable model D1 is measured against. `MAX_USD` stops before a case once that much has been spent.
  *
  * `MODE=routing` runs the engine's own model chain (ADR-035) instead of one model at a time:
  * `MODELS` is then `cheaper,capable` and `ROUTING_CLASSES` lists the classes sent to the cheaper
@@ -21,7 +22,7 @@ import { join } from 'node:path';
 import { AgentError, AnthropicProvider } from '../../src/agents/index.ts';
 import { OpengrepAnalyzer } from '../../src/analyzers/index.ts';
 import { loadConfig } from '../../src/config/index.ts';
-import { SQLI_CASE_CLASSES, modelChain } from '../../src/domain/index.ts';
+import { PROMPT_TEMPLATE_VERSION, SQLI_CASE_CLASSES, modelChain } from '../../src/domain/index.ts';
 import type { SqliCaseClass, SqliRemediation } from '../../src/domain/index.ts';
 import {
   ProcessToolRunner,
@@ -44,7 +45,8 @@ import { SQLI_HARD_CASES } from '../quality/sqli-hard-cases.ts';
 const ENGINE = join(import.meta.dirname, '../..');
 const OUT = process.argv[2] ?? join(tmpdir(), 're-eval');
 const MODELS = (process.env['MODELS'] ?? 'claude-opus-5-5').split(',').map((m) => m.trim());
-const BASELINE = 'claude-opus-5-5';
+/** The capable model D1 is measured against; the default model unless a round says otherwise. */
+const BASELINE = process.env['BASELINE'] || loadConfig(null, '0'.repeat(40)).config.agent.model;
 const MAX_USD = Number(process.env['MAX_USD'] ?? '2');
 const CASE_SET = process.env['CASE_SET'] ?? 'base';
 const REPEATS = Number(process.env['REPEATS'] ?? '1');
@@ -85,8 +87,15 @@ const ONLY_CLASSES = (process.env['ONLY_CLASSES'] ?? '')
   .split(',')
   .map((c) => c.trim())
   .filter(Boolean);
+/** `ONLY_EXPECTED=declined` keeps the cases that must be declined: what repeats are spent on. */
+const ONLY_EXPECTED = process.env['ONLY_EXPECTED'] ?? '';
+if (!['', 'proposed', 'declined'].includes(ONLY_EXPECTED)) {
+  throw new Error(`Unknown ONLY_EXPECTED "${ONLY_EXPECTED}".`);
+}
 const CASES = casesOf(CASE_SET).filter(
-  (c) => ONLY_CLASSES.length === 0 || ONLY_CLASSES.includes(assessed(c).context.caseClass),
+  (c) =>
+    (ONLY_CLASSES.length === 0 || ONLY_CLASSES.includes(assessed(c).context.caseClass)) &&
+    (ONLY_EXPECTED === '' || c.expected === ONLY_EXPECTED),
 );
 
 const runner = new ProcessToolRunner();
@@ -404,7 +413,7 @@ const verdicts = aggregates.map(({ group, models }) => {
 });
 
 const lines = [
-  `Cases: ${CASES.length} × ${REPEATS} (${CASES.filter((c) => c.reserved).length} reserved) · set: ${CASE_SET}${ONLY_CLASSES.length ? ` (classes: ${ONLY_CLASSES.join(', ')})` : ''} · effort: ${config.agent.effort} · total spent: $${spent.toFixed(4)}`,
+  `Cases: ${CASES.length} × ${REPEATS} (${CASES.filter((c) => c.reserved).length} reserved) · set: ${CASE_SET}${ONLY_CLASSES.length ? ` (classes: ${ONLY_CLASSES.join(', ')})` : ''}${ONLY_EXPECTED ? ` (expected: ${ONLY_EXPECTED})` : ''} · prompt: ${PROMPT_TEMPLATE_VERSION} · effort: ${config.agent.effort} · total spent: $${spent.toFixed(4)}`,
   '',
   `| Group | Model ${HEADER}`,
   `|---|---${'|---'.repeat(10)}|`,
@@ -426,6 +435,12 @@ writeFileSync(
   `${JSON.stringify(
     {
       caseSet: CASE_SET,
+      onlyClasses: ONLY_CLASSES,
+      onlyExpected: ONLY_EXPECTED,
+      repeats: REPEATS,
+      baseline: BASELINE,
+      promptTemplateVersion: PROMPT_TEMPLATE_VERSION,
+      complete: report.every(({ results }) => results.length === CASES.length * REPEATS),
       effort: config.agent.effort,
       spentUsd: spent,
       aggregates,

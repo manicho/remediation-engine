@@ -1,6 +1,6 @@
 import type { ProviderUsage } from './agent.ts';
 
-/** USD per million tokens. Versioned with the engine (docs §25.1, checked 2026-12-18). */
+/** USD per million tokens. Versioned with the engine (docs §25.1, checked 2026-12-23). */
 export interface ModelPrice {
   readonly input: number;
   readonly output: number;
@@ -10,9 +10,11 @@ export interface ModelPrice {
   readonly longContext?: { readonly threshold: number } & Omit<ModelPrice, 'longContext'>;
 }
 
-export const PRICE_TABLE_DATE = '2026-12-18';
+export const PRICE_TABLE_DATE = '2026-12-23';
 
 export const PRICE_TABLE: Readonly<Record<string, ModelPrice>> = {
+  'claude-opus-5-6': { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   'claude-opus-5-5': { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   'claude-haiku-5-5': {

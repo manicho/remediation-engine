@@ -97,6 +97,16 @@ describe('AnthropicProvider', () => {
     expect(messages[0]?.content).not.toContain(request.filePath);
   });
 
+  it.each(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5'])(
+    'opts %s into the default server-side fallbacks',
+    async (model) => {
+      const { sent, propose } = provider(['proposed'], model);
+      await propose();
+      expect(sent[0]?.body).toMatchObject({ model, fallbacks: 'default' });
+      expect(sent[0]?.headers.get('anthropic-beta')).toBe('server-side-fallback-2026-07-01');
+    },
+  );
+
   it('sends no fallback parameter to a model that has none', async () => {
     const { sent, propose } = provider(['proposed'], 'claude-haiku-5-5');
     await propose();
@@ -166,6 +176,20 @@ describe('AnthropicProvider', () => {
     expect(error.usage?.inputTokens).toBe(1800);
   });
 
+  it('discards an answer whose schema could not be enforced and asks once more (Claude 5.6)', async () => {
+    // The text parses as a valid proposal on purpose: the stop reason alone must reject it.
+    const first = provider(['schema-enforcement-failed', 'proposed'], 'claude-opus-5-6');
+    expect((await first.propose()).requests).toBe(2);
+    const twice = provider(
+      ['schema-enforcement-failed', 'schema-enforcement-failed'],
+      'claude-opus-5-6',
+    );
+    const error = await failureOf(twice.propose());
+    expect(error.failure).toBe('invalid-output');
+    expect(error.message).toContain('schema_enforcement_failed');
+    expect(twice.sent).toHaveLength(2);
+  });
+
   it('accepts the retry when it is valid', async () => {
     const out = await provider(['not-json', 'proposed']).propose();
     expect(out.status).toBe('proposed');
@@ -196,6 +220,15 @@ describe('price table', () => {
     expect(
       priceUsage('claude-haiku-5-5', { inputTokens: 200_000, outputTokens: 0 }).estimatedCostUsd,
     ).toBeCloseTo(0.1, 10);
+  });
+
+  it.each([
+    ['claude-opus-5-6', 4 + 20],
+    ['claude-sonnet-5-6', 2 + 10],
+  ])('prices %s from the table', (model, usd) => {
+    expect(
+      priceUsage(model, { inputTokens: 1_000_000, outputTokens: 1_000_000 }).estimatedCostUsd,
+    ).toBeCloseTo(usd, 10);
   });
 
   it('never prices an unknown model at zero', () => {

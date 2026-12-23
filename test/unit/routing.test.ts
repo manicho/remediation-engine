@@ -20,7 +20,10 @@ const CHEAP = 'claude-haiku-5-5';
 const CAPABLE = 'claude-opus-5-5';
 const usage = (usd: number) => ({ inputTokens: 100, outputTokens: 50, estimatedCostUsd: usd });
 
-const CASE = EXTENDED_PUBLIC_CASES.find((c) => c.fixed !== undefined && c.kind === 'literal');
+/** A function with a body: `bad` adds a statement to it. */
+const CASE = EXTENDED_PUBLIC_CASES.find(
+  (c) => c.fixed !== undefined && c.kind === 'literal' && c.code.startsWith('function'),
+);
 if (!CASE?.fixed) throw new Error('no literal case');
 
 function contextOf(c: NonNullable<typeof CASE>, findingSuffix = ''): SqliContext {

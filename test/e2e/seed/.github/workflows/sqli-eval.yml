@@ -12,7 +12,7 @@ on:
       models:
         description: Comma-separated model ids
         required: true
-        default: claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5
+        default: claude-opus-5-6,claude-sonnet-5-6
       case_set:
         description: base, hard or extended
         required: true
@@ -27,6 +27,14 @@ on:
         default: ''
       only_classes:
         description: Evaluate only the cases of these classes (comma-separated; empty for all)
+        required: false
+        default: ''
+      only_expected:
+        description: Evaluate only the cases expected to be proposed or declined (empty for all)
+        required: false
+        default: ''
+      baseline:
+        description: Capable model D1 is measured against (empty for the engine's default model)
         required: false
         default: ''
       repeats:
@@ -83,6 +91,8 @@ jobs:
           MODE: ${{ inputs.mode }}
           ROUTING_CLASSES: ${{ inputs.routing_classes }}
           ONLY_CLASSES: ${{ inputs.only_classes }}
+          ONLY_EXPECTED: ${{ inputs.only_expected }}
+          BASELINE: ${{ inputs.baseline }}
           REPEATS: ${{ inputs.repeats }}
           RESERVED_CASES: ${{ inputs.case_set == 'extended' && format('{0}/reserved-cases/sqli-reserved.cases', github.workspace) || '' }}
         run: node test/live/eval-sqli.ts "$RUNNER_TEMP/eval"

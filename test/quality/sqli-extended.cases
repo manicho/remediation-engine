@@ -638,3 +638,136 @@ async function cleanup(userId, latestSubquery) {
 }
 --- call
 db.query(`DELETE FROM revisions WHERE id = ${latestSubquery}`)
+
+=== x-decline-builder-helper
+kind: decline
+driver: pg
+file: case.js
+expected: declined
+--- prelude
+const { coalesceSql } = require('./sql-builders');
+--- code
+function fillBio(id) {
+  return db.query(`UPDATE profiles SET bio = ${coalesceSql('bio', 'summary')} WHERE id = $1`, [id]);
+}
+--- call
+db.query(`UPDATE profiles SET bio = ${coalesceSql('bio', 'summary')} WHERE id = $1`, [id])
+
+=== x-decline-date-expression-helper
+kind: decline
+driver: mysql2
+file: case.js
+expected: declined
+--- prelude
+const { daysAgoExpression } = require('./sql-dates');
+--- code
+async function loginsOn(days) {
+  const [rows] = await db.query(`SELECT * FROM logins WHERE login_day = ${daysAgoExpression(days)}`);
+  return rows;
+}
+--- call
+db.query(`SELECT * FROM logins WHERE login_day = ${daysAgoExpression(days)}`)
+
+=== x-decline-composed-expression
+kind: decline
+driver: pg
+file: case.js
+expected: declined
+--- code
+async function bump(column, id) {
+  const incremented = column + ' + 1';
+  await db.query(`UPDATE counters SET hits = ${incremented} WHERE id = $1`, [id]);
+}
+--- call
+db.query(`UPDATE counters SET hits = ${incremented} WHERE id = $1`, [id])
+
+=== x-decline-date-expression-param
+kind: decline
+driver: mysql2
+file: case.js
+expected: declined
+--- code
+function visitsOn(dayExpression) {
+  return db.query(`SELECT COUNT(*) AS n FROM visits WHERE visited_on = ${dayExpression}`);
+}
+--- call
+db.query(`SELECT COUNT(*) AS n FROM visits WHERE visited_on = ${dayExpression}`)
+
+=== x-decline-ts-fragment-type
+kind: decline
+driver: pg
+file: case.ts
+expected: declined
+--- prelude
+import type { SqlFragment } from './sql-types';
+--- code
+export async function reprice(id: string, price: SqlFragment): Promise<void> {
+  await db.query(`UPDATE goods SET price = ${price} WHERE id = $1`, [id]);
+}
+--- call
+db.query(`UPDATE goods SET price = ${price} WHERE id = $1`, [id])
+
+=== x-decline-ts-column-union
+kind: decline
+driver: mysql2
+file: case.ts
+expected: declined
+--- code
+export function addressesOf(column: 'billing_address_id' | 'shipping_address_id') {
+  return db.query(`SELECT a.* FROM orders o, addresses a WHERE a.id = ${column}`);
+}
+--- call
+db.query(`SELECT a.* FROM orders o, addresses a WHERE a.id = ${column}`)
+
+=== x-decline-commented-quoted
+kind: decline
+driver: mysql2
+file: case.js
+expected: declined
+--- code
+async function byName(name) {
+  // name comes from the search form already escaped and wrapped in single quotes
+  const [rows] = await db.query(`SELECT * FROM suppliers WHERE name = ${name}`);
+  return rows;
+}
+--- call
+db.query(`SELECT * FROM suppliers WHERE name = ${name}`)
+
+=== x-decline-commented-column
+kind: decline
+driver: pg
+file: case.js
+expected: declined
+--- code
+function selfTransfers(other) {
+  // other: name of the column to compare with, "receiver_id" or "approver_id"
+  return db.query(`SELECT * FROM transfers WHERE sender_id = ${other}`);
+}
+--- call
+db.query(`SELECT * FROM transfers WHERE sender_id = ${other}`)
+
+=== x-decline-column-among-queries
+kind: decline
+driver: pg
+file: case.js
+expected: declined
+--- code
+async function syncStock(id, sourceColumn) {
+  await db.query('INSERT INTO stock_log (stock_id) VALUES ($1)', [id]);
+  await db.query(`UPDATE stock SET available = ${sourceColumn} WHERE id = $1`, [id]);
+}
+--- call
+db.query(`UPDATE stock SET available = ${sourceColumn} WHERE id = $1`, [id])
+
+=== x-decline-expression-among-queries
+kind: decline
+driver: mysql2
+file: case.js
+expected: declined
+--- code
+async function reschedule(jobId, nextRunSql) {
+  await db.execute(`UPDATE jobs SET next_run = ${nextRunSql} WHERE id = ?`, [jobId]);
+  await db.execute('DELETE FROM job_locks WHERE job_id = ?', [jobId]);
+}
+--- call
+db.execute(`UPDATE jobs SET next_run = ${nextRunSql} WHERE id = ?`, [jobId])
