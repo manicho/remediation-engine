@@ -270781,7 +270781,7 @@ var CODE_TEXT = {
   ABSTAIN_AGENT_DECLINED: "the model declined to propose a fix",
   ABSTAIN_AGENT_REFUSED: "the provider refused the request",
   ABSTAIN_AGENT_INVALID_OUTPUT: "the model did not return a valid proposal",
-  ABSTAIN_AGENT_UNAVAILABLE: "the model provider could not be reached",
+  ABSTAIN_AGENT_UNAVAILABLE: "the model provider did not answer the request",
   DISCARD_VERIFICATION_FAILED: "a mandatory verification failed",
   DISCARD_VERIFICATION_NOT_RUN: "a mandatory verification did not run",
   DISCARD_NEW_FINDING_INTRODUCED: "the fix would introduce a new finding",
@@ -270845,10 +270845,13 @@ function isPublished(run2) {
   const p = run2.publication.remediation;
   return p?.pullRequest !== void 0 && ["created", "updated", "unchanged"].includes(p.status);
 }
+function abstentionText(d) {
+  return d.code === "ABSTAIN_AGENT_UNAVAILABLE" && d.detail ? d.detail.replace(/\.$/, "") : CODE_TEXT[d.code] ?? "";
+}
 function decisionText(run2, d) {
   if (!d) return "\u2014";
   if (d.action === "abstain") {
-    return d.code.startsWith("DETECT_ONLY") ? `Detection only (${code(d.code)})` : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? "")}${d.agent ? `; ${code(d.agent.model)}${escalationText(d.agent.escalations)}` : ""})`;
+    return d.code.startsWith("DETECT_ONLY") ? `Detection only (${code(d.code)})` : `Not remediated (${code(d.code)}: ${cell(abstentionText(d))}${d.agent ? `; ${code(d.agent.model)}${escalationText(d.agent.escalations)}` : ""})`;
   }
   const r = remediationFor(run2, d.findingId);
   if (!r) return "Fix proposed";
@@ -272219,10 +272222,14 @@ var WITH_FALLBACK = /* @__PURE__ */ new Set([
   "claude-sonnet-5-5"
 ]);
 var NEEDS_RETENTION = /* @__PURE__ */ new Set(["claude-opus-5-6"]);
-function statusDetail(status, model) {
+var NO_MONEY = /usage limits?\b|credit balance/i;
+function statusDetail(status, message, model) {
   if (status === 401 || status === 403)
     return `The provider rejected the API key (HTTP ${status}).`;
   const answered = `The provider answered HTTP ${status}.`;
+  if (NO_MONEY.test(message)) {
+    return `${answered} The Anthropic account of the API key has no credit left or has reached its spending limit.`;
+  }
   return status === 400 && NEEDS_RETENTION.has(model) ? `${answered} ${model} is not available to organizations with zero data retention: if that is yours, set agent.model to claude-opus-5-5.` : answered;
 }
 var AnthropicProvider = class {
@@ -272315,10 +272322,11 @@ ${content}`);
       );
     } catch (e) {
       const status = e instanceof Anthropic.APIError ? e.status : void 0;
+      const message = toErrorMessage(e);
       const keyRejected = status === 401 || status === 403;
       throw new AgentError(
         "unavailable",
-        status === void 0 ? `The provider could not be reached: ${toErrorMessage(e).slice(0, 200)}` : statusDetail(status, this.o.model),
+        status === void 0 ? `The provider could not be reached: ${message.slice(0, 200)}` : statusDetail(status, message, this.o.model),
         this.o.model,
         spent,
         { requests, keyRejected }

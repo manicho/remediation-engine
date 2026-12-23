@@ -45,7 +45,7 @@ const CODE_TEXT: Record<string, string> = {
   ABSTAIN_AGENT_DECLINED: 'the model declined to propose a fix',
   ABSTAIN_AGENT_REFUSED: 'the provider refused the request',
   ABSTAIN_AGENT_INVALID_OUTPUT: 'the model did not return a valid proposal',
-  ABSTAIN_AGENT_UNAVAILABLE: 'the model provider could not be reached',
+  ABSTAIN_AGENT_UNAVAILABLE: 'the model provider did not answer the request',
   DISCARD_VERIFICATION_FAILED: 'a mandatory verification failed',
   DISCARD_VERIFICATION_NOT_RUN: 'a mandatory verification did not run',
   DISCARD_NEW_FINDING_INTRODUCED: 'the fix would introduce a new finding',
@@ -133,12 +133,19 @@ function isPublished(run: RunRecord): boolean {
   return p?.pullRequest !== undefined && ['created', 'updated', 'unchanged'].includes(p.status);
 }
 
+/** The provider's failure is what the reader can act on, so its detail replaces the general text. */
+function abstentionText(d: Extract<Decision, { action: 'abstain' }>): string {
+  return d.code === 'ABSTAIN_AGENT_UNAVAILABLE' && d.detail
+    ? d.detail.replace(/\.$/, '')
+    : (CODE_TEXT[d.code] ?? '');
+}
+
 function decisionText(run: RunRecord, d: Decision | undefined): string {
   if (!d) return '—';
   if (d.action === 'abstain') {
     return d.code.startsWith('DETECT_ONLY')
       ? `Detection only (${code(d.code)})`
-      : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? '')}${d.agent ? `; ${code(d.agent.model)}${escalationText(d.agent.escalations)}` : ''})`;
+      : `Not remediated (${code(d.code)}: ${cell(abstentionText(d))}${d.agent ? `; ${code(d.agent.model)}${escalationText(d.agent.escalations)}` : ''})`;
   }
   const r = remediationFor(run, d.findingId);
   if (!r) return 'Fix proposed';

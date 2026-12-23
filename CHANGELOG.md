@@ -29,8 +29,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A supervised improvement loop for maintainers: a recorded failure of a fix becomes a synthetic test
   case and one prompt rule, which is measured and proposed in a pull request that a person approves.
   It does not run in your repositories and reads nothing from them.
-- When the provider rejects a request because the default model needs 30-day data retention, the
-  report says which setting to change.
+- When the model provider does not answer a request, the report says why: the API key was rejected,
+  the Anthropic account has no credit left or has reached its spending limit, or the model needs
+  30-day data retention, with the setting to change.
 - Claude Opus 5.6 (`claude-opus-5-6`) and Claude Sonnet 5.6 (`claude-sonnet-5-6`) are in the price
   table and use the server-side fallbacks of the API when a request is refused.
 
