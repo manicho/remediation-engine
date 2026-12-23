@@ -6,6 +6,15 @@
 
 El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, lo que no se ha probado de extremo a extremo y la fase posterior al MVP que propone [ADR-022](adr/ADR-022-mejora-supervisada-y-reparto-de-modelos.md). Cada punto dice qué se cambia, cómo se prueba y cuándo se da por hecho.
 
+## Pendiente
+
+Las tres versiones están publicadas. Lo que sigue abierto depende de datos o situaciones que aún no existen:
+
+- **C4**: la señal de arreglo revertido espera desenlaces de repositorios adoptantes.
+- **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida.
+- **B7**: que una corrección de una línea antigua no mueva `v1` solo se puede probar cuando exista v2.
+- **A2**: el cierre durante la publicación tiene pruebas unitarias, pero no escenario E2E ([ADR-028](adr/ADR-028-aceptacion-del-mvp.md)).
+
 ## Resumen
 
 | Versión | Alcance | Puntos | Depende de |
@@ -146,7 +155,7 @@ Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-
 
 **Hecho cuando** cumple el criterio de v1.1 de ADR-022 con los umbrales de D1: ningún arreglo erróneo publicable en el conjunto ampliado, incluida la parte reservada.
 
-**Estado (v1.1).** Hecho: [ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md). Sonnet 5.5 cumple D1 en la clase `literal`.
+**Estado (v1.1).** Hecho: [ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md). En v1.1, Sonnet 5.5 cumplía D1 en la clase `literal`. Desde v1.2 el reparto envía `typescript` a Sonnet 5.6, la única clase en la que cumple D1 frente a Opus 5.6 ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)).
 
 ### C3. Escalado y resiliencia (v1.1)
 
@@ -165,7 +174,7 @@ Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-
 
 **Cambio.** Al registrar el desenlace (`remediation-outcome.json`), anotar si un commit posterior del PR original revierte un arreglo fusionado. Es opcional: decide si merece la pena según cuántos PRs de arreglo se fusionan en la práctica.
 
-**Estado (v1.1).** Aplazado a v1.2 por falta de datos: [ADR-036](adr/ADR-036-senal-de-arreglo-revertido-aplazada.md).
+**Estado (v1.2).** Aplazado: sigue sin haber desenlaces de repositorios adoptantes. [ADR-036](adr/ADR-036-senal-de-arreglo-revertido-aplazada.md) dice cuándo se reconsidera.
 
 ### C5. Bucle de mejora supervisada (v1.2)
 
@@ -184,6 +193,8 @@ Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-
 ### C6. Haiku por defecto donde lo supere (según los datos)
 
 Solo para las clases de caso que cumplan el criterio de v1.1 de forma sostenida, en varias rondas sobre versiones distintas, y con un ADR que registre la decisión. Hasta entonces, el valor por defecto sigue siendo un modelo Opus: `claude-opus-5-6` desde v1.2 ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)).
+
+**Estado (v1.2).** Sin empezar. En v1.1, Haiku 5.5 no cumplió D1 en ninguna clase: publicó arreglos erróneos en 8 de los 14 casos que debía declinar ([ADR-034](adr/ADR-034-conjunto-de-calidad-ampliado.md)). No se ha medido con el prompt de v1.2.
 
 ## Pruebas y cierre de cada versión
 

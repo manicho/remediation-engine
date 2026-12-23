@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The engine keeps retrying the download of its analyzers for 30 seconds, instead of 3, before the
+  job fails. GitHub sometimes refuses these downloads for a short time.
+
 ## [1.2.0] - 2026-12-23
 
 ### Changed

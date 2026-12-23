@@ -95,7 +95,8 @@ export class ToolInstaller {
 
   private async download(name: string, asset: ToolAsset): Promise<Uint8Array> {
     const doFetch = this.o.fetchImpl ?? fetch;
-    const attempts = this.o.retries ?? 3;
+    // Waits of 2, 4, 8 and 16 s: GitHub can refuse downloads for longer than a few seconds (ADR-042).
+    const attempts = this.o.retries ?? 5;
     let lastError: unknown;
     for (let i = 0; i < attempts; i++) {
       try {
@@ -105,7 +106,7 @@ export class ToolInstaller {
       } catch (e) {
         lastError = e;
         if (i < attempts - 1) {
-          await new Promise((r) => setTimeout(r, (this.o.retryDelayMs ?? 1000) * 2 ** i));
+          await new Promise((r) => setTimeout(r, (this.o.retryDelayMs ?? 2000) * 2 ** i));
         }
       }
     }

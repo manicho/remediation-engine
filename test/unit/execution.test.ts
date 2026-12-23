@@ -195,10 +195,38 @@ describe('ToolInstaller', () => {
   it('retries transient download failures', async () => {
     let calls = 0;
     const flaky = vi.fn(async () =>
-      ++calls < 3 ? new Response('', { status: 503 }) : new Response(payload),
+      ++calls < 5 ? new Response('', { status: 403 }) : new Response(payload),
     ) as unknown as typeof fetch;
     await make(lockFor(sha(payload)), flaky).install('mytool');
-    expect(calls).toBe(3);
+    expect(calls).toBe(5);
+  });
+
+  it('waits longer before each retry, 30 s in all (ADR-042)', async () => {
+    const waits: (number | undefined)[] = [];
+    const timer = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      done: () => void,
+      ms?: number,
+    ) => {
+      waits.push(ms);
+      queueMicrotask(done);
+    }) as unknown as typeof setTimeout);
+    try {
+      const down = (async () => new Response('', { status: 403 })) as unknown as typeof fetch;
+      const installer = new ToolInstaller({
+        lock: lockFor(sha(payload)),
+        cacheDir: tmp(),
+        platform: 'test-x64',
+        runner: new ProcessToolRunner(),
+        fetchImpl: down,
+      });
+      await expect(installer.install('mytool')).rejects.toMatchObject({
+        code: 'TOOL_INSTALL_FAILED',
+        message: 'Could not download mytool: HTTP 403',
+      });
+    } finally {
+      timer.mockRestore();
+    }
+    expect(waits).toEqual([2000, 4000, 8000, 16_000]);
   });
 
   it('gives up with TOOL_INSTALL_FAILED after the retries', async () => {
