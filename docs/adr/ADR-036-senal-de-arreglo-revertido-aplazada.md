@@ -1,6 +1,6 @@
 # ADR-036 — Señal de arreglo revertido: se aplaza
 
-- **Estado**: Aceptada
+- **Estado**: Sustituida por [ADR-043](ADR-043-senal-de-arreglo-revertido.md), que implementa la señal en v1.3.0
 - **Fecha**: 2026-12-23
 - **Relacionadas**: ADR-022, ADR-024; punto C4 del [plan posterior a v1.0.0](../plan-post-v1.md)
 

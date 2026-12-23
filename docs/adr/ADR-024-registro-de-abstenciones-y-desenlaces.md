@@ -38,5 +38,5 @@ Responde a la pregunta abierta de ADR-022 sobre los arreglos que terminan despu�
 ## Consecuencias y límites
 
 - El artefacto caduca con la retención del repositorio. Quien quiera estadísticas debe recogerlo antes.
-- `merged` dice que una persona aceptó el arreglo, no que sea correcto. Un arreglo revertido después no se detecta.
+- `merged` dice que una persona aceptó el arreglo, no que sea correcto. Un arreglo revertido después no se detecta aquí. Desde v1.3.0, `remediation-fix-states.json` dice si seguía en pie al terminar el PR original ([ADR-043](ADR-043-senal-de-arreglo-revertido.md)).
 - El workflow que llama al motor debe escuchar `closed`, como en la plantilla.
