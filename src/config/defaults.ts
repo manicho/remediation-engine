@@ -34,7 +34,7 @@ export const DEFAULT_CONFIG: EffectiveConfig = {
     provider: 'anthropic',
     model: 'claude-opus-5-5',
     effort: 'low',
-    routing: { enabled: false, model: 'claude-sonnet-5-5', classes: [] },
+    routing: { enabled: false, model: 'claude-sonnet-5-5', classes: ['literal'] },
   },
   bots: { dependencyUpdateAuthors: ['dependabot[bot]', 'renovate[bot]'] },
   evidence: { artifactRetentionDays: 90 },

@@ -162,12 +162,14 @@ describe('AnthropicProvider', () => {
     const error = await failureOf(propose());
     expect(error.failure).toBe('invalid-output');
     expect(sent).toHaveLength(2);
+    expect(error.requests).toBe(2);
     expect(error.usage?.inputTokens).toBe(1800);
   });
 
   it('accepts the retry when it is valid', async () => {
     const out = await provider(['not-json', 'proposed']).propose();
     expect(out.status).toBe('proposed');
+    expect(out.requests).toBe(2);
     expect(out.usage.inputTokens).toBe(1800);
   });
 
@@ -177,6 +179,8 @@ describe('AnthropicProvider', () => {
     expect(error.message).toContain(String(status));
     expect(error.model).toBe('claude-opus-5-5');
     expect(error.message).not.toContain(FAKE_TOKEN);
+    // Only a rejected key stops the routing chain (ADR-035).
+    expect(error.keyRejected).toBe(status === 401);
   });
 });
 

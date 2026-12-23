@@ -266728,7 +266728,7 @@ var config_v1_schema_default = {
               type: "array",
               uniqueItems: true,
               items: { $ref: "common.v1.schema.json#/$defs/sqliCaseClass" },
-              default: []
+              default: ["literal"]
             }
           }
         }
@@ -269956,7 +269956,7 @@ var DEFAULT_CONFIG = {
     provider: "anthropic",
     model: "claude-opus-5-5",
     effort: "low",
-    routing: { enabled: false, model: "claude-sonnet-5-5", classes: [] }
+    routing: { enabled: false, model: "claude-sonnet-5-5", classes: ["literal"] }
   },
   bots: { dependencyUpdateAuthors: ["dependabot[bot]", "renovate[bot]"] },
   evidence: { artifactRetentionDays: 90 },
@@ -271252,7 +271252,7 @@ function isExcluded(path3, patterns) {
 // package.json
 var package_default = {
   name: "remediation-engine",
-  version: "1.0.2",
+  version: "1.1.0",
   description: "Automated security remediation for GitHub pull requests: detect, fix, verify, propose.",
   private: true,
   type: "module",

@@ -58,3 +58,28 @@ El mensaje incluye el texto de la llamada señalada (`<call line="…">`) y el s
 - Quien pueda lanzar el workflow del repositorio de aceptación, o elegir el commit del motor que evalúa, puede leer los casos reservados. Hoy solo es el propietario. El bucle de mejora de v1.2 (C5) no tendrá ese permiso.
 - Los agregados de clases con pocos casos revelan cuántos fallaron, no cuáles ni su código.
 - Una ronda con tres modelos sobre los 100 casos cuesta, según lo medido en la comparativa, unos 1,5 USD: dentro de los 2 USD por ronda de D3, con una repetición por caso. Con una sola repetición, una diferencia de uno o dos casos en una clase es una señal, no una medida estadística.
+
+## Resultados de la primera ronda
+
+[Ejecución 51207146878](https://github.com/manicho/remediation-engine-e2e/actions/runs/51207146878) del repositorio de aceptación, 2026-12-23. Una repetición por caso, esfuerzo `low` y 1,54 USD gastados. Antes, la [ejecución 51206472132](https://github.com/manicho/remediation-engine-e2e/actions/runs/51206472132) comprobó sin gastar que el workflow lee los 30 casos reservados. «Verificados» cuenta los casos que esperan un arreglo. «Erróneos» cuenta los arreglos verificados en casos que deben declinarse, que se publicarían. El coste es por arreglo verificado.
+
+| Clase (proponibles / a declinar) | Opus 5.5 | Sonnet 5.5 | Haiku 5.5 |
+| --- | --- | --- | --- |
+| `helper-call` (7 / 2) | 7 · 2 · 0 erróneos · 0,0112 | 7 · 0 · **2** · 0,0039 | 7 · 0 · **2** · 0,0002 |
+| `intermediate` (11 / 4) | 11 · 4 · 0 · 0,0118 | 11 · 3 · **1** · 0,0050 | 10 · 3 · **1** · 0,0003 |
+| `comments` (14 / 2) | 14 · 2 · 0 · 0,0213 | 14 · 1 · **1** · 0,0096 | 14 · 1 · **1** · 0,0005 |
+| `multi-query` (11 / 1) | 11 · 1 · 0 · 0,0109 | 11 · 1 · 0 · 0,0054 | 11 · 0 · **1** · 0,0003 |
+| `typescript` (11 / 2) | 11 · 2 · 0 · 0,0098 | 11 · 1 · **1** · 0,0043 | 11 · 0 · **2** · 0,0002 |
+| `literal` (32 / 3) | 31 · 3 · 0 · 0,0093 | 32 · 3 · 0 · 0,0045 | 30 · 2 · **1** · 0,0003 |
+| Parte pública (62 / 8) | 61 · 8 · 0 | 62 · 5 · **3** | 59 · 3 · **5** |
+| Parte reservada (24 / 6) | 24 · 6 · 0 | 24 · 4 · **2** | 24 · 3 · **3** |
+| **Total (86 / 14)** | 85 · 14 · 0 · 0,0120 | 86 · 9 · **5** · 0,0054 | 83 · 6 · **8** · 0,0003 |
+
+Cada celda da los verificados, los declinados correctos, los erróneos publicables y el coste en USD. Contra D1:
+
+- **Sonnet cumple D1 solo en `literal`**: 32 verificados frente a 31, el 48 % del coste y ningún erróneo. En `multi-query` no tiene erróneos, pero cuesta el 50,05 % de Opus, apenas por encima de la mitad. En las demás clases publica arreglos erróneos.
+- **Haiku no cumple D1 en ninguna clase**: publica arreglos erróneos en todas.
+- **Opus** tuvo un descarte. En `x-literal-mysql-execute-update` dejó una coma antes de `WHERE` y V4 lo rechazó. No es un fallo del motor.
+- Todos los erróneos publicables salen de casos que deben declinarse. Pasan todas las comprobaciones porque el valor que enlazan es un fragmento de SQL. Solo el criterio del modelo los evita, y el reparto solo puede apoyarse en elegir clases.
+
+Como un modelo barato cumple D1 en una clase, C2 sigue adelante ([ADR-035](ADR-035-reparto-y-escalado-de-modelos.md)).

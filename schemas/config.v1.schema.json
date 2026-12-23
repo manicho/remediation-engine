@@ -81,7 +81,7 @@
               "type": "array",
               "uniqueItems": true,
               "items": { "$ref": "common.v1.schema.json#/$defs/sqliCaseClass" },
-              "default": []
+              "default": ["literal"]
             }
           }
         }
