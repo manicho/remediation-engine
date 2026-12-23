@@ -18,12 +18,24 @@ export class AgentError extends Error {
   readonly usage: ProviderUsage | undefined;
   /** Model that failed: the fallback one, if the provider switched to it. */
   readonly model: string;
+  /** HTTP requests sent before giving up, retries included. */
+  readonly requests: number;
+  /** The provider rejected the API key: no other model can be asked with it (ADR-035). */
+  readonly keyRejected: boolean;
 
-  constructor(failure: AgentFailure, message: string, model: string, usage?: ProviderUsage) {
+  constructor(
+    failure: AgentFailure,
+    message: string,
+    model: string,
+    usage?: ProviderUsage,
+    extra: { requests?: number; keyRejected?: boolean } = {},
+  ) {
     super(message);
     this.name = 'AgentError';
     this.failure = failure;
     this.model = model;
     this.usage = usage;
+    this.requests = extra.requests ?? 1;
+    this.keyRejected = extra.keyRejected ?? false;
   }
 }

@@ -40,6 +40,16 @@
                 "type": "string",
                 "pattern": "^[0-9a-f]{64}$"
               },
+              "caseClass": {
+                "$ref": "common.v1.schema.json#/$defs/sqliCaseClass"
+              },
+              "escalations": {
+                "$ref": "common.v1.schema.json#/$defs/escalations"
+              },
+              "requests": {
+                "type": "integer",
+                "minimum": 0
+              },
               "status": {
                 "const": "proposed"
               },
@@ -74,12 +84,23 @@
                 "type": "string",
                 "pattern": "^[0-9a-f]{64}$"
               },
+              "caseClass": {
+                "$ref": "common.v1.schema.json#/$defs/sqliCaseClass"
+              },
+              "escalations": {
+                "$ref": "common.v1.schema.json#/$defs/escalations"
+              },
+              "requests": {
+                "type": "integer",
+                "minimum": 0
+              },
               "status": {
                 "const": "abstained"
               },
               "abstention": {
                 "enum": [
                   "ABSTAIN_PROVIDER_NOT_CONFIGURED",
+                  "ABSTAIN_AGENT_CAP_REACHED",
                   "ABSTAIN_AGENT_DECLINED",
                   "ABSTAIN_AGENT_REFUSED",
                   "ABSTAIN_AGENT_INVALID_OUTPUT",

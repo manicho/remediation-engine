@@ -9,6 +9,10 @@
  * `RESERVED_CASES` adds the reserved part of the enlarged set: its cases are only ever reported in
  * aggregate, and their prompts and answers are not written anywhere (D4). `REPEATS` asks each case
  * several times. `MAX_USD` stops before a case once that much has been spent.
+ *
+ * `MODE=routing` runs the engine's own model chain (ADR-035) instead of one model at a time:
+ * `MODELS` is then `cheaper,capable` and `ROUTING_CLASSES` lists the classes sent to the cheaper
+ * model first, with escalation to the capable one.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -17,7 +21,7 @@ import { join } from 'node:path';
 import { AgentError, AnthropicProvider } from '../../src/agents/index.ts';
 import { OpengrepAnalyzer } from '../../src/analyzers/index.ts';
 import { loadConfig } from '../../src/config/index.ts';
-import { SQLI_CASE_CLASSES } from '../../src/domain/index.ts';
+import { SQLI_CASE_CLASSES, modelChain } from '../../src/domain/index.ts';
 import type { SqliCaseClass, SqliRemediation } from '../../src/domain/index.ts';
 import {
   ProcessToolRunner,
@@ -26,6 +30,7 @@ import {
   currentPlatform,
   parseToolsLock,
 } from '../../src/execution/index.ts';
+import { proposeAll } from '../../src/pipeline/propose.ts';
 import { applyProposal, assessSqli } from '../../src/remediation/index.ts';
 import { sha256Hex } from '../../src/shared/index.ts';
 import { verifySqli } from '../../src/verification/index.ts';
@@ -43,6 +48,18 @@ const BASELINE = 'claude-opus-5-5';
 const MAX_USD = Number(process.env['MAX_USD'] ?? '2');
 const CASE_SET = process.env['CASE_SET'] ?? 'base';
 const REPEATS = Number(process.env['REPEATS'] ?? '1');
+const MODE = process.env['MODE'] ?? 'models';
+const ROUTING_CLASSES = (process.env['ROUTING_CLASSES'] ?? '')
+  .split(',')
+  .map((c) => c.trim())
+  .filter((c): c is SqliCaseClass => (SQLI_CASE_CLASSES as readonly string[]).includes(c));
+if (MODE !== 'models' && MODE !== 'routing') throw new Error(`Unknown MODE "${MODE}".`);
+if (MODE === 'routing' && (MODELS.length !== 2 || ROUTING_CLASSES.length === 0)) {
+  throw new Error('MODE=routing needs MODELS=cheaper,capable and ROUTING_CLASSES.');
+}
+/** What the report calls each runner: a model, or the routing chain. */
+const RUNNERS =
+  MODE === 'routing' ? [`routing:${MODELS[0]}>${MODELS[1]}[${ROUTING_CLASSES.join('+')}]`] : MODELS;
 const apiKey = process.env['ANTHROPIC_API_KEY'];
 if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set.');
 
@@ -94,6 +111,8 @@ interface CaseResult {
   outputTokens: number;
   costUsd: number;
   ms: number;
+  /** Models passed over before the answer that counts (routing only). */
+  escalations: number;
 }
 
 function assessed(c: SqliCase) {
@@ -168,12 +187,13 @@ async function runCase(model: string, c: EvalCase, run: number): Promise<CaseRes
     }
     return res;
   }) as typeof fetch;
-  const provider = new AnthropicProvider({
-    apiKey: apiKey as string,
-    model,
-    effort: config.agent.effort,
-    fetchImpl: recording,
-  });
+  const providerFor = (m: string) =>
+    new AnthropicProvider({
+      apiKey: apiKey as string,
+      model: m,
+      effort: config.agent.effort,
+      fetchImpl: recording,
+    });
   const started = Date.now();
   const base = {
     id: c.id,
@@ -181,6 +201,7 @@ async function runCase(model: string, c: EvalCase, run: number): Promise<CaseRes
     caseClass: context.caseClass,
     expected: c.expected,
     detail: '',
+    escalations: 0,
   };
   const measured = (usage?: {
     inputTokens: number;
@@ -192,8 +213,42 @@ async function runCase(model: string, c: EvalCase, run: number): Promise<CaseRes
     costUsd: usage?.estimatedCostUsd ?? 0,
     ms: Date.now() - started,
   });
+  if (MODE === 'routing') {
+    const [cheaper, capable] = MODELS as [string, string];
+    const [outcome] = await proposeAll([context], {
+      providerFor,
+      chainOf: (ctx) =>
+        modelChain(
+          { model: capable, routing: { enabled: true, model: cheaper, classes: ROUTING_CLASSES } },
+          ctx.caseClass,
+        ),
+      requestBudget: 4,
+    });
+    if (!outcome) throw new Error('No outcome.');
+    const numbers = { ...measured(outcome.usage), escalations: outcome.escalations?.length ?? 0 };
+    const via = outcome.model ?? '';
+    if (outcome.status === 'abstained') {
+      const kind: Outcome =
+        outcome.abstention === 'ABSTAIN_AGENT_DECLINED'
+          ? 'declined'
+          : outcome.abstention === 'ABSTAIN_AGENT_REFUSED'
+            ? 'refused'
+            : outcome.abstention === 'ABSTAIN_AGENT_INVALID_OUTPUT'
+              ? 'invalid-output'
+              : 'unavailable';
+      return { ...base, ...numbers, outcome: kind, detail: `${via}: ${outcome.detail}` };
+    }
+    const checked = await verify(c, outcome.code);
+    const failed = checked.verification.filter((v) => v.mandatory && v.status !== 'Passed');
+    return {
+      ...base,
+      ...numbers,
+      outcome: checked.status === 'verified' ? 'verified' : 'discarded',
+      detail: [via, ...failed.map((v) => `${v.checkId} ${v.reasonCode}`)].join(' '),
+    };
+  }
   try {
-    const proposal = await provider.proposeRemediation(context.request, {
+    const proposal = await providerFor(model).proposeRemediation(context.request, {
       timeoutMs: 120_000,
       maxOutputTokens: 8000,
     });
@@ -233,6 +288,7 @@ interface Aggregate {
   declinedFixable: number;
   discarded: number;
   errors: number;
+  escalations: number;
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
@@ -253,6 +309,7 @@ function aggregate(results: readonly CaseResult[]): Aggregate {
     declinedFixable: count((r) => r.expected === 'proposed' && r.outcome === 'declined'),
     discarded: count((r) => r.outcome === 'discarded'),
     errors: count((r) => ['refused', 'invalid-output', 'unavailable'].includes(r.outcome)),
+    escalations: results.reduce((s, r) => s + r.escalations, 0),
     inputTokens: results.reduce((s, r) => s + r.inputTokens, 0),
     outputTokens: results.reduce((s, r) => s + r.outputTokens, 0),
     costUsd: Number(cost.toFixed(5)),
@@ -280,7 +337,7 @@ function d1(cheap: Aggregate, baseline: Aggregate): { pass: boolean; why: string
 mkdirSync(join(OUT, 'responses'), { recursive: true });
 const report: { model: string; results: CaseResult[] }[] = [];
 let spent = 0;
-for (const model of MODELS) {
+for (const model of RUNNERS) {
   const results: CaseResult[] = [];
   report.push({ model, results });
   for (const [run, c] of Array.from({ length: REPEATS }, (_, i) => i + 1).flatMap((i) =>
@@ -300,9 +357,9 @@ for (const model of MODELS) {
 }
 
 const fmt = (a: Aggregate) =>
-  `${a.verified}/${a.proposable} | ${a.declinedAsExpected}/${a.declinable} | ${a.wrongPublishable} | ${a.declinedFixable} | ${a.discarded} | ${a.errors} | ${a.inputTokens}/${a.outputTokens} | $${a.costUsd} | ${a.costPerVerifiedUsd === null ? '—' : `$${a.costPerVerifiedUsd}`}`;
+  `${a.verified}/${a.proposable} | ${a.declinedAsExpected}/${a.declinable} | ${a.wrongPublishable} | ${a.declinedFixable} | ${a.discarded} | ${a.errors} | ${a.escalations} | ${a.inputTokens}/${a.outputTokens} | $${a.costUsd} | ${a.costPerVerifiedUsd === null ? '—' : `$${a.costPerVerifiedUsd}`}`;
 const HEADER =
-  '| Verified fixes | Declined as expected | **Wrong, publishable** | Fixable but declined | Discarded | Errors | Tokens in/out | Cost | Cost per verified |';
+  '| Verified fixes | Declined as expected | **Wrong, publishable** | Fixable but declined | Discarded | Errors | Escalations | Tokens in/out | Cost | Cost per verified |';
 
 const groups: [string, (r: CaseResult) => boolean][] = [
   ['all', () => true],
@@ -338,7 +395,7 @@ const lines = [
   `Cases: ${CASES.length} × ${REPEATS} (${CASES.filter((c) => c.reserved).length} reserved) · set: ${CASE_SET} · effort: ${config.agent.effort} · total spent: $${spent.toFixed(4)}`,
   '',
   `| Group | Model ${HEADER}`,
-  `|---|---${'|---'.repeat(9)}|`,
+  `|---|---${'|---'.repeat(10)}|`,
   ...aggregates.flatMap(({ group, models }) =>
     models.map((m) => `| ${group} | ${m.model} | ${fmt(m)} |`),
   ),

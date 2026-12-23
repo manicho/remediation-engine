@@ -97,6 +97,8 @@ export async function verifySqliProposals(
               contextSha256: proposal.contextSha256 ?? '',
               usage: proposal.usage ?? { inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 },
               rationale: proposal.rationale,
+              ...(proposal.caseClass ? { caseClass: proposal.caseClass } : {}),
+              ...(proposal.escalations?.length ? { escalations: proposal.escalations } : {}),
             },
           },
         }),

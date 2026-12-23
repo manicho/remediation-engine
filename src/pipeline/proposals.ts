@@ -69,7 +69,14 @@ export function withProposals(
         code: outcome?.abstention ?? 'ABSTAIN_AGENT_UNAVAILABLE',
         detail: outcome?.detail ?? 'The agent step did not report a result.',
         ...(outcome?.model && promptTemplateVersion
-          ? { agent: { model: outcome.model, promptTemplateVersion } }
+          ? {
+              agent: {
+                model: outcome.model,
+                promptTemplateVersion,
+                ...(outcome.caseClass ? { caseClass: outcome.caseClass } : {}),
+                ...(outcome.escalations?.length ? { escalations: outcome.escalations } : {}),
+              },
+            }
           : {}),
       };
     }),

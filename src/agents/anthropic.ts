@@ -69,13 +69,17 @@ export class AnthropicProvider implements AgentProvider {
     let spent: ProviderUsage = NO_USAGE;
     let problem = '';
     let model = this.o.model;
+    let requests = 0;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await this.send(request, options, spent);
+      requests++;
+      const response = await this.send(request, options, spent, requests);
       const usage = usageOf(response, this.o.model);
       spent = addUsage(spent, usage);
       model = response.model;
       if (response.stop_reason === 'refusal') {
-        throw new AgentError('refused', 'The provider refused the request.', model, spent);
+        throw new AgentError('refused', 'The provider refused the request.', model, spent, {
+          requests,
+        });
       }
       const parsed = parseProposal(response);
       if (typeof parsed === 'string') {
@@ -84,7 +88,13 @@ export class AnthropicProvider implements AgentProvider {
         continue;
       }
       if (parsed.status === 'declined') {
-        return { status: 'declined', reason: parsed.reason, usage: spent, model: response.model };
+        return {
+          status: 'declined',
+          reason: parsed.reason,
+          usage: spent,
+          model: response.model,
+          requests,
+        };
       }
       return {
         status: 'proposed',
@@ -96,15 +106,17 @@ export class AnthropicProvider implements AgentProvider {
         rationale: parsed.rationale,
         usage: spent,
         model: response.model,
+        requests,
       };
     }
-    throw new AgentError('invalid-output', problem, model, spent);
+    throw new AgentError('invalid-output', problem, model, spent, { requests });
   }
 
   private async send(
     request: RemediationRequest,
     options: { timeoutMs: number; maxOutputTokens: number },
     spent: ProviderUsage,
+    requests: number,
   ): Promise<Response> {
     const content = userMessage(request);
     this.o.logPrompt?.(`${SYSTEM_PROMPT}\n\n${content}`);
@@ -127,15 +139,17 @@ export class AnthropicProvider implements AgentProvider {
       );
     } catch (e) {
       const status = e instanceof Anthropic.APIError ? e.status : undefined;
+      const keyRejected = status === 401 || status === 403;
       throw new AgentError(
         'unavailable',
         status === undefined
           ? `The provider could not be reached: ${toErrorMessage(e).slice(0, 200)}`
-          : status === 401 || status === 403
+          : keyRejected
             ? `The provider rejected the API key (HTTP ${status}).`
             : `The provider answered HTTP ${status}.`,
         this.o.model,
         spent,
+        { requests, keyRejected },
       );
     }
   }

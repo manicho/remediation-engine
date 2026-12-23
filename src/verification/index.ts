@@ -13,7 +13,7 @@ export {
   result as verificationResult,
 } from './checks.ts';
 export { judge, verifyStaticRound } from './static.ts';
-export { checkParameterization, verifySqli } from './sqli.ts';
+export { checkParameterization, precheckSqliProposal, verifySqli } from './sqli.ts';
 export type { ParameterizationVerdict, SqliVerificationInput } from './sqli.ts';
 export { projectNodeVersion, quoteUntrusted, verifyDynamic } from './dynamic.ts';
 export type { DynamicVerificationInput } from './dynamic.ts';
