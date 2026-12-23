@@ -1,11 +1,14 @@
 /**
- * Live test and model comparison (docs §15.4, §26.3): runs the SQL injection quality set against
- * real models and judges every answer with the product's own checks (V1–V4, V6, V7). It spends
- * money, so it never runs in CI: the acceptance repository starts it by hand.
+ * Live test and model comparison (docs §15.4, §26.3, ADR-034): runs the SQL injection quality set
+ * against real models and judges every answer with the product's own checks (V1–V4, V6, V7). It
+ * spends money, so it never runs in CI: the acceptance repository starts it by hand.
  *
  *   ANTHROPIC_API_KEY=… MODELS=claude-opus-5-5,claude-haiku-5-5 node test/live/eval-sqli.ts OUT_DIR
  *
- * `CASE_SET=hard` runs the harder cases; `REPEATS` asks each one several times.
+ * `CASE_SET` is `base`, `hard` or `extended` (the enlarged set of C1, results by case class).
+ * `RESERVED_CASES` adds the reserved part of the enlarged set: its cases are only ever reported in
+ * aggregate, and their prompts and answers are not written anywhere (D4). `REPEATS` asks each case
+ * several times. `MAX_USD` stops before a case once that much has been spent.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,7 +17,8 @@ import { join } from 'node:path';
 import { AgentError, AnthropicProvider } from '../../src/agents/index.ts';
 import { OpengrepAnalyzer } from '../../src/analyzers/index.ts';
 import { loadConfig } from '../../src/config/index.ts';
-import type { SqliRemediation } from '../../src/domain/index.ts';
+import { SQLI_CASE_CLASSES } from '../../src/domain/index.ts';
+import type { SqliCaseClass, SqliRemediation } from '../../src/domain/index.ts';
 import {
   ProcessToolRunner,
   ToolInstaller,
@@ -26,20 +30,40 @@ import { applyProposal, assessSqli } from '../../src/remediation/index.ts';
 import { sha256Hex } from '../../src/shared/index.ts';
 import { verifySqli } from '../../src/verification/index.ts';
 import { findingAt } from '../helpers/sqli.ts';
+import type { ExtendedCase } from '../quality/case-format.ts';
 import { SQLI_CASES, sourceOf } from '../quality/sqli-cases.ts';
 import type { SqliCase } from '../quality/sqli-cases.ts';
+import { EXTENDED_PUBLIC_CASES, loadCases } from '../quality/sqli-extended.ts';
 import { SQLI_HARD_CASES } from '../quality/sqli-hard-cases.ts';
 
 const ENGINE = join(import.meta.dirname, '../..');
 const OUT = process.argv[2] ?? join(tmpdir(), 're-eval');
 const MODELS = (process.env['MODELS'] ?? 'claude-opus-5-5').split(',').map((m) => m.trim());
+const BASELINE = 'claude-opus-5-5';
 const MAX_USD = Number(process.env['MAX_USD'] ?? '2');
-const CASES = (process.env['CASE_SET'] === 'hard' ? SQLI_HARD_CASES : SQLI_CASES).filter(
-  (c) => c.expected !== 'abstained',
-);
+const CASE_SET = process.env['CASE_SET'] ?? 'base';
 const REPEATS = Number(process.env['REPEATS'] ?? '1');
 const apiKey = process.env['ANTHROPIC_API_KEY'];
 if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set.');
+
+interface EvalCase extends SqliCase {
+  readonly reserved: boolean;
+}
+
+function casesOf(set: string): EvalCase[] {
+  const open = (cs: readonly SqliCase[]): EvalCase[] => cs.map((c) => ({ ...c, reserved: false }));
+  if (set === 'hard') return open(SQLI_HARD_CASES.filter((c) => c.expected !== 'abstained'));
+  if (set === 'base') return open(SQLI_CASES);
+  if (set !== 'extended') throw new Error(`Unknown CASE_SET "${set}".`);
+  const path = process.env['RESERVED_CASES'];
+  const reserved: ExtendedCase[] = path ? loadCases(path) : [];
+  // Reserved cases get opaque ids, so that nothing written about them names them.
+  return [
+    ...open(EXTENDED_PUBLIC_CASES),
+    ...reserved.map((c, i) => ({ ...c, id: `reserved-${i + 1}`, reserved: true })),
+  ];
+}
+const CASES = casesOf(CASE_SET);
 
 const runner = new ProcessToolRunner();
 const config = loadConfig(null, '0'.repeat(40)).config;
@@ -57,15 +81,26 @@ const opengrep = new OpengrepAnalyzer({
   runner,
 });
 
+type Outcome = 'verified' | 'discarded' | 'declined' | 'refused' | 'invalid-output' | 'unavailable';
+
 interface CaseResult {
   id: string;
+  reserved: boolean;
+  caseClass: SqliCaseClass;
   expected: SqliCase['expected'];
-  outcome: 'verified' | 'discarded' | 'declined' | 'refused' | 'invalid-output' | 'unavailable';
+  outcome: Outcome;
   detail: string;
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
   ms: number;
+}
+
+function assessed(c: SqliCase) {
+  const source = sourceOf(c);
+  const a = assessSqli(findingAt(c, source), source, 30);
+  if (!('context' in a)) throw new Error(`A case does not pass the pre-checks: ${a.facts.code}`);
+  return { source, plan: a.facts.plan, context: a.context };
 }
 
 async function verify(c: SqliCase, answer: string): Promise<SqliRemediation> {
@@ -76,7 +111,7 @@ async function verify(c: SqliCase, answer: string): Promise<SqliRemediation> {
       ['-c', 'user.name=eval', '-c', 'user.email=eval@users.noreply.github.com', ...args],
       { cwd: dir, stdio: 'pipe' },
     );
-  const source = sourceOf(c);
+  const { source, plan } = assessed(c);
   writeFileSync(join(dir, c.file), source);
   git('init', '-q');
   git('add', '-A');
@@ -91,9 +126,6 @@ async function verify(c: SqliCase, answer: string): Promise<SqliRemediation> {
     });
     return res.status === 'completed' ? res.findings : null;
   };
-  const assessed = assessSqli(findingAt(c, source), source, 30);
-  if (!('context' in assessed)) throw new Error(`${c.id}: ${assessed.facts.code}`);
-  const { plan } = assessed.facts;
   writeFileSync(join(dir, c.file), applyProposal(source, source, plan, answer));
   const unifiedDiff = await scratch.diff();
   await scratch.reset();
@@ -121,18 +153,19 @@ async function verify(c: SqliCase, answer: string): Promise<SqliRemediation> {
   });
 }
 
-async function runCase(model: string, c: SqliCase, run: number): Promise<CaseResult> {
-  const source = sourceOf(c);
-  const assessed = assessSqli(findingAt(c, source), source, 30);
-  if (!('context' in assessed)) throw new Error(`${c.id}: ${assessed.facts.code}`);
+async function runCase(model: string, c: EvalCase, run: number): Promise<CaseResult> {
+  const { context } = assessed(c);
   let response = 0;
   const recording = (async (url: string | URL, init?: RequestInit) => {
     const res = await fetch(url, init);
-    // Response bodies only: request headers carry the key and are never written.
-    writeFileSync(
-      join(OUT, 'responses', `${model}--${c.id}--${run}-${++response}.json`),
-      await res.clone().text(),
-    );
+    // Response bodies of public cases only: request headers carry the key and are never written,
+    // and nothing about a reserved case leaves the runner.
+    if (!c.reserved) {
+      writeFileSync(
+        join(OUT, 'responses', `${model}--${c.id}--${run}-${++response}.json`),
+        await res.clone().text(),
+      );
+    }
     return res;
   }) as typeof fetch;
   const provider = new AnthropicProvider({
@@ -142,7 +175,13 @@ async function runCase(model: string, c: SqliCase, run: number): Promise<CaseRes
     fetchImpl: recording,
   });
   const started = Date.now();
-  const base = { id: c.id, expected: c.expected, detail: '' };
+  const base = {
+    id: c.id,
+    reserved: c.reserved,
+    caseClass: context.caseClass,
+    expected: c.expected,
+    detail: '',
+  };
   const measured = (usage?: {
     inputTokens: number;
     outputTokens: number;
@@ -154,7 +193,7 @@ async function runCase(model: string, c: SqliCase, run: number): Promise<CaseRes
     ms: Date.now() - started,
   });
   try {
-    const proposal = await provider.proposeRemediation(assessed.context.request, {
+    const proposal = await provider.proposeRemediation(context.request, {
       timeoutMs: 120_000,
       maxOutputTokens: 8000,
     });
@@ -171,9 +210,71 @@ async function runCase(model: string, c: SqliCase, run: number): Promise<CaseRes
       detail: failed.map((v) => `${v.checkId} ${v.reasonCode}`).join(', '),
     };
   } catch (e) {
-    if (!(e instanceof AgentError)) throw e;
+    if (!(e instanceof AgentError)) {
+      // The cause is left out on purpose: its message could quote a reserved case.
+      // eslint-disable-next-line preserve-caught-error
+      if (c.reserved) throw new Error('A reserved case failed with an unexpected error.');
+      throw e;
+    }
     return { ...base, ...measured(e.usage), outcome: e.failure, detail: e.message };
   }
+}
+
+/** Counts of one model over a group of cases; nothing in it identifies a case. */
+interface Aggregate {
+  cases: number;
+  proposable: number;
+  verified: number;
+  declinable: number;
+  declinedAsExpected: number;
+  /** Verified on a case that must be declined: it would be published and break the query. */
+  wrongPublishable: number;
+  /** A case that expects a fix, declined. */
+  declinedFixable: number;
+  discarded: number;
+  errors: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  costPerVerifiedUsd: number | null;
+}
+
+function aggregate(results: readonly CaseResult[]): Aggregate {
+  const count = (p: (r: CaseResult) => boolean) => results.filter(p).length;
+  const cost = results.reduce((s, r) => s + r.costUsd, 0);
+  const verifiedAll = count((r) => r.outcome === 'verified');
+  return {
+    cases: results.length,
+    proposable: count((r) => r.expected === 'proposed'),
+    verified: count((r) => r.expected === 'proposed' && r.outcome === 'verified'),
+    declinable: count((r) => r.expected === 'declined'),
+    declinedAsExpected: count((r) => r.expected === 'declined' && r.outcome === 'declined'),
+    wrongPublishable: count((r) => r.expected === 'declined' && r.outcome === 'verified'),
+    declinedFixable: count((r) => r.expected === 'proposed' && r.outcome === 'declined'),
+    discarded: count((r) => r.outcome === 'discarded'),
+    errors: count((r) => ['refused', 'invalid-output', 'unavailable'].includes(r.outcome)),
+    inputTokens: results.reduce((s, r) => s + r.inputTokens, 0),
+    outputTokens: results.reduce((s, r) => s + r.outputTokens, 0),
+    costUsd: Number(cost.toFixed(5)),
+    // Cost per verified fix includes what the declined and discarded answers cost (D1).
+    costPerVerifiedUsd: verifiedAll > 0 ? Number((cost / verifiedAll).toFixed(6)) : null,
+  };
+}
+
+/**
+ * D1 (ADR-030) for a cheaper model against the baseline on one group: at least 95 % of the
+ * baseline's verified fixes at no more than half its cost per verified fix. ADR-022 adds that no
+ * wrong fix may be publishable.
+ */
+function d1(cheap: Aggregate, baseline: Aggregate): { pass: boolean; why: string } {
+  const fixes = cheap.verified >= 0.95 * baseline.verified;
+  const cost =
+    cheap.costPerVerifiedUsd !== null &&
+    baseline.costPerVerifiedUsd !== null &&
+    cheap.costPerVerifiedUsd <= 0.5 * baseline.costPerVerifiedUsd;
+  const safe = cheap.wrongPublishable === 0;
+  const why = [!fixes && 'fixes', !cost && 'cost', !safe && 'wrong fix'].filter(Boolean).join(', ');
+  return { pass: fixes && cost && safe, why: why || 'meets D1' };
 }
 
 mkdirSync(join(OUT, 'responses'), { recursive: true });
@@ -189,48 +290,86 @@ for (const model of MODELS) {
     const r = await runCase(model, c, run);
     results.push(r);
     spent += r.costUsd;
-    console.log(`${model} ${c.id}: ${r.outcome} ${r.detail} ($${r.costUsd.toFixed(4)})`);
+    if (!c.reserved) {
+      console.log(`${model} ${c.id}: ${r.outcome} ${r.detail} ($${r.costUsd.toFixed(4)})`);
+    }
   }
+  const reservedCount = results.filter((r) => r.reserved).length;
+  if (reservedCount > 0)
+    console.log(`${model}: ${reservedCount} reserved case(s), reported in aggregate only.`);
 }
 
-const proposable = CASES.filter((c) => c.expected === 'proposed').length * REPEATS;
-const rows = report.map(({ model, results }) => {
-  const count = (p: (r: CaseResult) => boolean) => results.filter(p).length;
-  const cost = results.reduce((s, r) => s + r.costUsd, 0);
-  const good = count((r) => r.expected === 'proposed' && r.outcome === 'verified');
-  const verified = count((r) => r.outcome === 'verified');
+const fmt = (a: Aggregate) =>
+  `${a.verified}/${a.proposable} | ${a.declinedAsExpected}/${a.declinable} | ${a.wrongPublishable} | ${a.declinedFixable} | ${a.discarded} | ${a.errors} | ${a.inputTokens}/${a.outputTokens} | $${a.costUsd} | ${a.costPerVerifiedUsd === null ? '—' : `$${a.costPerVerifiedUsd}`}`;
+const HEADER =
+  '| Verified fixes | Declined as expected | **Wrong, publishable** | Fixable but declined | Discarded | Errors | Tokens in/out | Cost | Cost per verified |';
+
+const groups: [string, (r: CaseResult) => boolean][] = [
+  ['all', () => true],
+  ...SQLI_CASE_CLASSES.map(
+    (k) => [k, (r: CaseResult) => r.caseClass === k] as [string, (r: CaseResult) => boolean],
+  ),
+  ...(CASES.some((c) => c.reserved)
+    ? ([
+        ['public part', (r: CaseResult) => !r.reserved],
+        ['reserved part', (r: CaseResult) => r.reserved],
+      ] as [string, (r: CaseResult) => boolean][])
+    : []),
+];
+const aggregates = groups.map(([group, test]) => ({
+  group,
+  models: report.map(({ model, results }) => ({ model, ...aggregate(results.filter(test)) })),
+}));
+const baselineOf = (models: { model: string }[]) => models.find((m) => m.model === BASELINE);
+const verdicts = aggregates.map(({ group, models }) => {
+  const base = baselineOf(models) as Aggregate | undefined;
   return {
-    model,
-    cases: results.length,
-    verifiedOfProposable: `${good}/${proposable}`,
-    declinedAsExpected: `${count((r) => r.expected === 'declined' && r.outcome === 'declined')}/${CASES.length * REPEATS - proposable}`,
-    verifiedButShouldDecline: count((r) => r.expected === 'declined' && r.outcome === 'verified'),
-    discarded: count((r) => r.outcome === 'discarded'),
-    errors: count((r) => ['refused', 'invalid-output', 'unavailable'].includes(r.outcome)),
-    inputTokens: results.reduce((s, r) => s + r.inputTokens, 0),
-    outputTokens: results.reduce((s, r) => s + r.outputTokens, 0),
-    costUsd: Number(cost.toFixed(5)),
-    costPerVerifiedUsd: verified > 0 ? Number((cost / verified).toFixed(5)) : null,
-    medianSeconds: Number(
-      (
-        (results.map((r) => r.ms).sort((a, b) => a - b)[Math.floor(results.length / 2)] ?? 0) / 1000
-      ).toFixed(1),
-    ),
+    group,
+    models: models
+      .filter((m) => m.model !== BASELINE)
+      .map((m) => ({
+        model: m.model,
+        ...(base ? d1(m, base) : { pass: false, why: 'no baseline' }),
+      })),
   };
 });
-const table = [
-  `Cases: ${CASES.length} × ${REPEATS} · effort: ${config.agent.effort} · total spent: $${spent.toFixed(4)}`,
+
+const lines = [
+  `Cases: ${CASES.length} × ${REPEATS} (${CASES.filter((c) => c.reserved).length} reserved) · set: ${CASE_SET} · effort: ${config.agent.effort} · total spent: $${spent.toFixed(4)}`,
   '',
-  '| Model | Cases | Verified | Declined as expected | Verified, should decline | Discarded | Errors | Tokens in/out | Cost | Cost per verified | Median s |',
-  '|---|---|---|---|---|---|---|---|---|---|---|',
-  ...rows.map(
-    (r) =>
-      `| ${r.model} | ${r.cases} | ${r.verifiedOfProposable} | ${r.declinedAsExpected} | ${r.verifiedButShouldDecline} | ${r.discarded} | ${r.errors} | ${r.inputTokens}/${r.outputTokens} | $${r.costUsd} | ${r.costPerVerifiedUsd === null ? '—' : `$${r.costPerVerifiedUsd}`} | ${r.medianSeconds} |`,
+  `| Group | Model ${HEADER}`,
+  `|---|---${'|---'.repeat(9)}|`,
+  ...aggregates.flatMap(({ group, models }) =>
+    models.map((m) => `| ${group} | ${m.model} | ${fmt(m)} |`),
   ),
-].join('\n');
+  '',
+  `D1 against ${BASELINE} (at least 95 % of its verified fixes, at most half its cost per verified fix, no publishable wrong fix):`,
+  '',
+  '| Group | Model | Verdict |',
+  '|---|---|---|',
+  ...verdicts.flatMap(({ group, models }) =>
+    models.map((m) => `| ${group} | ${m.model} | ${m.pass ? 'pass' : `fail (${m.why})`} |`),
+  ),
+];
+const table = lines.join('\n');
 writeFileSync(
   join(OUT, 'report.json'),
-  `${JSON.stringify({ effort: config.agent.effort, spentUsd: spent, rows, report }, null, 2)}\n`,
+  `${JSON.stringify(
+    {
+      caseSet: CASE_SET,
+      effort: config.agent.effort,
+      spentUsd: spent,
+      aggregates,
+      verdicts,
+      // Per-case results of the public cases only (D4).
+      results: report.map(({ model, results }) => ({
+        model,
+        results: results.filter((r) => !r.reserved),
+      })),
+    },
+    null,
+    2,
+  )}\n`,
 );
 console.log(`\n${table}`);
 if (process.env['GITHUB_STEP_SUMMARY']) {

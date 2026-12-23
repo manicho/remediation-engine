@@ -18,7 +18,7 @@ const base = analysis({
     },
   ],
   sqliContexts: [
-    { findingId: finding.id, request: { promptTemplateVersion: 'sqli-parameterize@2' } },
+    { findingId: finding.id, request: { promptTemplateVersion: 'sqli-parameterize@3' } },
   ] as unknown as NonNullable<AnalysisArtifact['sqliContexts']>,
 });
 const decided = (outcome: Partial<ProposalOutcome>) =>
@@ -39,7 +39,7 @@ describe('abstentions of the agent (ADR-024)', () => {
     });
     expect(a.decisions[0]).toMatchObject({
       code: 'ABSTAIN_AGENT_DECLINED',
-      agent: { model: 'claude-opus-5-5', promptTemplateVersion: 'sqli-parameterize@2' },
+      agent: { model: 'claude-opus-5-5', promptTemplateVersion: 'sqli-parameterize@3' },
     });
     const record = buildRunRecord({
       analysis: a,

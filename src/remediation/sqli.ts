@@ -1,4 +1,4 @@
-import { PROMPT_TEMPLATE_VERSION, parameterize } from '../domain/index.ts';
+import { PROMPT_TEMPLATE_VERSION, classifySqliCase, parameterize } from '../domain/index.ts';
 import type {
   AbstentionCode,
   Finding,
@@ -21,6 +21,7 @@ import {
   parseSource,
   queryShape,
   sha256Hex,
+  sqliFeatures,
   syntaxError,
 } from '../shared/index.ts';
 
@@ -101,6 +102,15 @@ export function assessSqli(
   if (code.length > MAX_REGION_CHARS) return unsupported('The enclosing function is too large.');
 
   const start = call.getStart(sf);
+  const language = /\.(ts|tsx|mts|cts)$/i.test(filePath) ? 'typescript' : 'javascript';
+  const caseClass = classifySqliCase({
+    ...sqliFeatures(sf, call, shape.expressions),
+    typescript: language === 'typescript',
+  });
+  const regionStart = content
+    .split('\n')
+    .slice(0, range.startLine - 1)
+    .join('\n').length;
   const plan: SqliPlan = {
     kind: 'sqli',
     patternId,
@@ -117,14 +127,23 @@ export function assessSqli(
     promptTemplateVersion: PROMPT_TEMPLATE_VERSION,
     driver,
     method,
-    language: /\.(ts|tsx|mts|cts)$/i.test(filePath) ? 'typescript' : 'javascript',
+    language,
     filePath,
     line: plan.callRange.line,
+    call: content.slice(start, call.getEnd()),
     region: { ...range, code },
     fileContext: { imports: importsOf(sf) },
     constraints: { maxChangedLines, allowNewImports: false, allowSignatureChange: false },
   };
-  return { facts: { ok: true, plan }, context: { findingId: finding.id, request } };
+  return {
+    facts: { ok: true, plan },
+    context: {
+      findingId: finding.id,
+      request,
+      caseClass,
+      callOffset: start - regionStart - (range.startLine > 1 ? 1 : 0),
+    },
+  };
 }
 
 function replaceLines(text: string, start: number, end: number, code: string): string {
