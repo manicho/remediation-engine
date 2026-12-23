@@ -268427,7 +268427,7 @@ var ToolInstaller = class {
   }
   async download(name, asset) {
     const doFetch = this.o.fetchImpl ?? fetch;
-    const attempts = this.o.retries ?? 3;
+    const attempts = this.o.retries ?? 5;
     let lastError;
     for (let i = 0; i < attempts; i++) {
       try {
@@ -268437,7 +268437,7 @@ var ToolInstaller = class {
       } catch (e) {
         lastError = e;
         if (i < attempts - 1) {
-          await new Promise((r) => setTimeout(r, (this.o.retryDelayMs ?? 1e3) * 2 ** i));
+          await new Promise((r) => setTimeout(r, (this.o.retryDelayMs ?? 2e3) * 2 ** i));
         }
       }
     }
