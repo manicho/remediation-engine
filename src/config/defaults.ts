@@ -32,9 +32,9 @@ export const DEFAULT_CONFIG: EffectiveConfig = {
   verification: { timeoutMinutes: 15 },
   agent: {
     provider: 'anthropic',
-    model: 'claude-opus-5-5',
+    model: 'claude-opus-5-6',
     effort: 'low',
-    routing: { enabled: false, model: 'claude-sonnet-5-5', classes: ['literal'] },
+    routing: { enabled: false, model: 'claude-sonnet-5-6', classes: ['typescript'] },
   },
   bots: { dependencyUpdateAuthors: ['dependabot[bot]', 'renovate[bot]'] },
   evidence: { artifactRetentionDays: 90 },

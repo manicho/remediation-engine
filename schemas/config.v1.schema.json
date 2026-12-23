@@ -69,19 +69,19 @@
       "additionalProperties": false,
       "properties": {
         "provider": { "enum": ["anthropic"], "default": "anthropic" },
-        "model": { "type": "string", "minLength": 1, "default": "claude-opus-5-5" },
+        "model": { "type": "string", "minLength": 1, "default": "claude-opus-5-6" },
         "effort": { "enum": ["low", "medium", "high"], "default": "low" },
         "routing": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "enabled": { "type": "boolean", "default": false },
-            "model": { "type": "string", "minLength": 1, "default": "claude-sonnet-5-5" },
+            "model": { "type": "string", "minLength": 1, "default": "claude-sonnet-5-6" },
             "classes": {
               "type": "array",
               "uniqueItems": true,
               "items": { "$ref": "common.v1.schema.json#/$defs/sqliCaseClass" },
-              "default": ["literal"]
+              "default": ["typescript"]
             }
           }
         }

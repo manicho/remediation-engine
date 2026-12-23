@@ -266718,19 +266718,19 @@ var config_v1_schema_default = {
       additionalProperties: false,
       properties: {
         provider: { enum: ["anthropic"], default: "anthropic" },
-        model: { type: "string", minLength: 1, default: "claude-opus-5-5" },
+        model: { type: "string", minLength: 1, default: "claude-opus-5-6" },
         effort: { enum: ["low", "medium", "high"], default: "low" },
         routing: {
           type: "object",
           additionalProperties: false,
           properties: {
             enabled: { type: "boolean", default: false },
-            model: { type: "string", minLength: 1, default: "claude-sonnet-5-5" },
+            model: { type: "string", minLength: 1, default: "claude-sonnet-5-6" },
             classes: {
               type: "array",
               uniqueItems: true,
               items: { $ref: "common.v1.schema.json#/$defs/sqliCaseClass" },
-              default: ["literal"]
+              default: ["typescript"]
             }
           }
         }
@@ -269956,9 +269956,9 @@ var DEFAULT_CONFIG = {
   verification: { timeoutMinutes: 15 },
   agent: {
     provider: "anthropic",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     effort: "low",
-    routing: { enabled: false, model: "claude-sonnet-5-5", classes: ["literal"] }
+    routing: { enabled: false, model: "claude-sonnet-5-6", classes: ["typescript"] }
   },
   bots: { dependencyUpdateAuthors: ["dependabot[bot]", "renovate[bot]"] },
   evidence: { artifactRetentionDays: 90 },
@@ -271281,6 +271281,7 @@ var package_default = {
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:rules": "node scripts/test-rules.mjs",
     "test:db": "vitest run --config vitest.db.config.ts",
+    "test:db:local": "node scripts/test-db.mjs",
     "test:coverage": "vitest run --config vitest.coverage.config.ts --coverage"
   },
   devDependencies: {
@@ -272184,6 +272185,13 @@ var WITH_FALLBACK = /* @__PURE__ */ new Set([
   "claude-opus-5-5",
   "claude-sonnet-5-5"
 ]);
+var NEEDS_RETENTION = /* @__PURE__ */ new Set(["claude-opus-5-6"]);
+function statusDetail(status, model) {
+  if (status === 401 || status === 403)
+    return `The provider rejected the API key (HTTP ${status}).`;
+  const answered = `The provider answered HTTP ${status}.`;
+  return status === 400 && NEEDS_RETENTION.has(model) ? `${answered} ${model} is not available to organizations with zero data retention: if that is yours, set agent.model to claude-opus-5-5.` : answered;
+}
 var AnthropicProvider = class {
   id = "anthropic";
   o;
@@ -272277,7 +272285,7 @@ ${content}`);
       const keyRejected = status === 401 || status === 403;
       throw new AgentError(
         "unavailable",
-        status === void 0 ? `The provider could not be reached: ${toErrorMessage(e).slice(0, 200)}` : keyRejected ? `The provider rejected the API key (HTTP ${status}).` : `The provider answered HTTP ${status}.`,
+        status === void 0 ? `The provider could not be reached: ${toErrorMessage(e).slice(0, 200)}` : statusDetail(status, this.o.model),
         this.o.model,
         spent,
         { requests, keyRejected }

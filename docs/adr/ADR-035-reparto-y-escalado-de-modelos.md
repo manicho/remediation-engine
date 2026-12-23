@@ -1,6 +1,6 @@
 # ADR-035 — Reparto de modelos por clase de caso, escalado y resiliencia
 
-- **Estado**: Aceptada
+- **Estado**: Aceptada. Los valores por defecto de `model` y `classes` cambian en [ADR-038](ADR-038-modelos-claude-5-6.md)
 - **Fecha**: 2026-12-23
 - **Relacionadas**: ADR-019, ADR-022 (criterio de v1.1), ADR-024, ADR-030 (D1, D3), ADR-034; puntos C2 y C3 del [plan posterior a v1.0.0](../plan-post-v1.md)
 

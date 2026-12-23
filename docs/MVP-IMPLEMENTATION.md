@@ -946,8 +946,8 @@ export interface ProviderCapabilities {
 | Aspecto | Diseño |
 |---|---|
 | SDK | SDK oficial de TypeScript de Anthropic (`@anthropic-ai/sdk`). 🔍 Consultar la documentación vigente (y la skill `claude-api` en Claude Code) antes de escribir el código; no adivinar firmas. |
-| Modelo por defecto | `claude-opus-5-5` (configurable; sin sufijos de fecha). Desde v1.1, el reparto opcional por clase de caso pregunta antes a un modelo más barato y escala a este ([ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md)). |
-| Effort | `low` (configurable) vía `output_config.effort`. En Opus 5.5 el thinking no puede desactivarse; se controla con effort. |
+| Modelo por defecto | `claude-opus-5-6` desde v1.2 ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)); antes, `claude-opus-5-5` (configurable; sin sufijos de fecha). Desde v1.1, el reparto opcional por clase de caso pregunta antes a un modelo más barato y escala a este ([ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md)). |
+| Effort | `low` (configurable) vía `output_config.effort`. En Opus 5.5 y 5.6 el thinking no puede desactivarse; se controla con effort. |
 | Salida estructurada | `output_config.format` con JSON Schema de `RemediationProposal` (sin `usage`/`model`, que añade el adaptador), usando el helper de parseo y validación del SDK. |
 | `max_tokens` | 🟡 8000 por llamada (cota de coste: ≤ $0,16 de salida por llamada a precios vigentes). Si `stop_reason == "max_tokens"` → salida inválida. |
 | Rechazos | Comprobar `stop_reason` antes de leer el contenido. 🟡 Habilitar los *fallbacks* del lado del servidor (beta `server-side-fallback-2026-07-01`, `fallbacks: "default"`), porque el código de seguridad (SQLi) puede activar los clasificadores `cyber`. Rechazo final → `ABSTAIN_AGENT_REFUSED`. |
@@ -1356,11 +1356,11 @@ Igual que el comentario, más detalle de analizadores (versión, duración, esta
 | `verification.buildCommand` | string | `npm run build` (si existe) | — |
 | `verification.timeoutMinutes` | int | `15` | 1–30 (límite duro) |
 | `agent.provider` | enum | `anthropic` | `anthropic` |
-| `agent.model` | string | `claude-opus-5-5` | IDs de modelo válidos |
+| `agent.model` | string | `claude-opus-5-6` | IDs de modelo válidos |
 | `agent.effort` | enum | `low` | `low`, `medium`, `high` |
 | `agent.routing.enabled` | bool | `false` | — (v1.1, ADR-035) |
-| `agent.routing.model` | string | `claude-sonnet-5-5` | IDs de modelo válidos |
-| `agent.routing.classes` | enum[] | `["literal"]` | clases de caso de ADR-034 |
+| `agent.routing.model` | string | `claude-sonnet-5-6` | IDs de modelo válidos |
+| `agent.routing.classes` | enum[] | `["typescript"]` | clases de caso de ADR-034 |
 | `bots.dependencyUpdateAuthors` | string[] | `["dependabot[bot]","renovate[bot]"]` | — |
 | `evidence.artifactRetentionDays` | int | `90` | 1–90/400 (según visibilidad) |
 | `publish.identity` | enum | `github-token` | `github-token`, `github-app` |
@@ -1448,8 +1448,8 @@ Duración por etapa y job · analizadores (estado y duración) · nº de hallazg
 | GitHub Actions, runner Linux estándar, repo público | Gratis |
 | GitHub Actions, runner Linux estándar, repo privado | $0,006/min; GitHub Free incluye $12/mes de cómputo (compartido con el resto del CI) |
 | Almacenamiento de artefactos (Free) | 500 MB incluidos (compartidos con Packages); excedente $0,25/GB-mes |
-| Claude Opus 5.5 | $4 entrada / $20 salida por MTok; sin free tier; compra mínima de créditos $5 |
-| Claude Sonnet 5.5 / Haiku 5.5 (alternativas) | $2/$10 · $0,10/$0,50 por MTok |
+| Claude Opus 5.6 / 5.5 | $4 entrada / $20 salida por MTok; sin free tier; compra mínima de créditos $5 |
+| Claude Sonnet 5.6 / Haiku 5.5 (alternativas) | $2/$10 · $0,10/$0,50 por MTok |
 
 ### 25.2 Escenario de referencia ✅ (D20)
 

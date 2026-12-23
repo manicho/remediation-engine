@@ -15,6 +15,19 @@ const WITH_FALLBACK = new Set([
   'claude-sonnet-5-5',
 ]);
 
+/** Models the API only serves to organizations that retain data for 30 days (ADR-038). */
+const NEEDS_RETENTION = new Set(['claude-opus-5-6']);
+
+/** What the report says when the API answers with an error status. */
+function statusDetail(status: number, model: string): string {
+  if (status === 401 || status === 403)
+    return `The provider rejected the API key (HTTP ${status}).`;
+  const answered = `The provider answered HTTP ${status}.`;
+  return status === 400 && NEEDS_RETENTION.has(model)
+    ? `${answered} ${model} is not available to organizations with zero data retention: if that is yours, set agent.model to claude-opus-5-5.`
+    : answered;
+}
+
 export interface AnthropicProviderOptions {
   readonly apiKey: string;
   readonly model: string;
@@ -149,9 +162,7 @@ export class AnthropicProvider implements AgentProvider {
         'unavailable',
         status === undefined
           ? `The provider could not be reached: ${toErrorMessage(e).slice(0, 200)}`
-          : keyRejected
-            ? `The provider rejected the API key (HTTP ${status}).`
-            : `The provider answered HTTP ${status}.`,
+          : statusDetail(status, this.o.model),
         this.o.model,
         spent,
         { requests, keyRejected },

@@ -1,0 +1,52 @@
+{
+  "decisions": [
+    {
+      "date": "2026-12-17",
+      "setting": "agent.model",
+      "from": null,
+      "to": "claude-opus-5-5",
+      "adr": "ADR-006"
+    },
+    {
+      "date": "2026-12-23",
+      "setting": "agent.routing.model",
+      "from": null,
+      "to": "claude-sonnet-5-5",
+      "adr": "ADR-035"
+    },
+    {
+      "date": "2026-12-23",
+      "setting": "agent.routing.classes",
+      "from": null,
+      "to": [
+        "literal"
+      ],
+      "adr": "ADR-035"
+    },
+    {
+      "date": "2026-12-23",
+      "setting": "agent.model",
+      "from": "claude-opus-5-5",
+      "to": "claude-opus-5-6",
+      "adr": "ADR-038"
+    },
+    {
+      "date": "2026-12-23",
+      "setting": "agent.routing.model",
+      "from": "claude-sonnet-5-5",
+      "to": "claude-sonnet-5-6",
+      "adr": "ADR-038"
+    },
+    {
+      "date": "2026-12-23",
+      "setting": "agent.routing.classes",
+      "from": [
+        "literal"
+      ],
+      "to": [
+        "typescript"
+      ],
+      "adr": "ADR-038"
+    }
+  ]
+}

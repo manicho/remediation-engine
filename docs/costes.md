@@ -12,11 +12,11 @@ Tomadas en el repositorio de aceptación, con proyectos que se instalan y prueba
 
 | Modelo | Coste por arreglo de SQLi verificado |
 | --- | --- |
-| `claude-opus-5-5` (por defecto) | 0,008 USD en funciones cortas; 0,03 USD en largas |
-| `claude-sonnet-5-5` | 0,004–0,013 USD |
+| `claude-opus-5-6` (por defecto) y `claude-opus-5-5` | 0,008 USD en la mayoría; hasta 0,10 USD en la función más larga del conjunto |
+| `claude-sonnet-5-6` | 0,004 USD en la mayoría; hasta 0,05 USD en la más larga |
 | `claude-haiku-5-5` | 0,0002–0,0009 USD |
 
-Sonnet y Haiku cuestan menos, pero en la [comparativa](comparativa-modelos-sqli.md) produjeron arreglos erróneos que superaban las comprobaciones. Opus no produjo ninguno. La excepción medida es la clase `literal`, donde Sonnet no produjo ninguno: el [reparto por clase](configuracion.md#reparto-por-clase-de-caso) se la envía si lo activas. En el conjunto de calidad ampliado, el reparto bajó el coste por arreglo verificado de esa clase de 0,0093 a 0,0045 USD.
+El modelo devuelve la función entera, así que el coste crece con su longitud. Sonnet y Haiku cuestan menos, pero en la [comparativa](comparativa-modelos-sqli.md) produjeron arreglos erróneos que superaban las comprobaciones: Sonnet 5.6, uno en 90 intentos; Opus 5.6, ninguno en 60. Si activas el [reparto por clase](configuracion.md#reparto-por-clase-de-caso), la clase `typescript` va primero a Sonnet 5.6, que ahí cuesta el 48,5 % por arreglo verificado.
 
 ## Cómo estimar los tuyos
 
