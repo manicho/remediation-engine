@@ -23,12 +23,14 @@ La versión del prompt pasa a `sqli-parameterize@3.N`, con N reglas aprendidas, 
 | Job | API key | Casos reservados | Escritura | Qué hace |
 | --- | --- | --- | --- | --- |
 | `intake` | No | No | No | Reduce el fallo a sus datos |
-| `agent` | Sí | No | No | Pide al modelo capaz un caso y una regla |
+| `agent` | Sí | No | No | Pide al modelo capaz un caso y una regla, y prueba el caso con el modelo que falló |
 | `build` | No | No | No | Valida la propuesta, la aplica, pasa los tests y comprueba que Opengrep detecta el caso |
 | `measure` | Sí | Lectura | No | Mide el cambio y publica solo agregados |
 | `pull-request` | No | No | Sí | Abre el PR, sin instalar dependencias |
 
-Cada artefacto se fija con SHA-256 (ADR-017), y el veredicto nombra el del cambio que midió. El agente no recibe nada de la medición: si una ronda falla, no sabe por qué.
+El agente puede dar hasta cinco respuestas. Si el modelo que falló acierta el caso nuevo, el fallo no se reproduce y el agente escribe otro. En el primer ensayo, el caso era demasiado fácil: Sonnet 5.5 lo acertó 3 de 3 veces sin la regla ([51379071776](https://github.com/manicho/remediation-engine-e2e/actions/runs/51379071776)).
+
+Cada artefacto se fija con SHA-256 (ADR-017), y el veredicto nombra el del cambio que midió. El agente no recibe nada de `measure`: si una ronda falla ahí, no sabe por qué.
 
 ### Fuentes de fallos
 
@@ -65,7 +67,7 @@ Una persona anota los resultados nuevos en `baselines.json`. Mientras no corresp
 
 ### Ensayo
 
-Con `rehearsal`, el bucle recorre los mismos pasos con una medición corta y abre el PR en el repositorio de aceptación. Un ensayo no puede abrir un PR en el del motor. Lo usan los escenarios S32 y S33; S34 comprueba la fuente `closed`.
+Con `rehearsal`, el bucle recorre los mismos pasos con una medición corta, sin exigir que el fallo se reproduzca, y abre el PR en el repositorio de aceptación. Un ensayo no puede abrir un PR en el del motor. Lo usan los escenarios S32 y S33; S34 comprueba la fuente `closed`.
 
 ## Alternativas
 

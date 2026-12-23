@@ -397,6 +397,15 @@ describe('the workflow', () => {
     }
   });
 
+  it('never lets the agent know what the measurement saw', () => {
+    const agent = readFileSync(join(ENGINE, 'scripts/improve/agent.ts'), 'utf8');
+    expect(agent).not.toMatch(/reserved-cases|RESERVED_CASES|verdict\.json/);
+    expect(has('agent', /improve-verdict|needs\.measure/)).toBe(false);
+    // The child process of a round gets the reserved cases only from the job that measures.
+    const evaluate = readFileSync(join(ENGINE, 'scripts/improve/evaluate.ts'), 'utf8');
+    expect(evaluate).toContain("delete rest['RESERVED_CASES']");
+  });
+
   it('installs nothing in the job that can write, whose code imports only Node', () => {
     expect(has('pull-request', /npm |npx /)).toBe(false);
     for (const file of ['open-pr.ts', 'change.ts', 'limits.ts']) {

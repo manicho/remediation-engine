@@ -166,6 +166,8 @@ export function proposalProblems(
   return problems;
 }
 
+export class ShapeError extends Error {}
+
 /** Fails unless `value` has exactly the shape of the answer the agent was asked for. */
 export function assertProposal(value: unknown): Proposal {
   const { case: c, rule } = (value ?? {}) as { case?: unknown; rule?: unknown };
@@ -178,7 +180,7 @@ export function assertProposal(value: unknown): Proposal {
     !strings(c, PROPOSAL_FORMAT.properties.case.required) ||
     !strings(rule, PROPOSAL_FORMAT.properties.rule.required)
   ) {
-    throw new Error('The proposal does not have the expected shape.');
+    throw new ShapeError('The proposal does not have the expected shape.');
   }
   return { case: c, rule } as Proposal;
 }

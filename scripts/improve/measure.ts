@@ -27,7 +27,8 @@ import {
 import { changeProblems, readPinned, sha256 } from './change.ts';
 import type { Change, Verdict, VerdictRow } from './change.ts';
 import { compare, isMistake, isRight } from './compare.ts';
-import type { Baselines, CaseRef, EvalReport, Scope } from './compare.ts';
+import type { Baselines, CaseRef, Scope } from './compare.ts';
+import { askCase, evaluate } from './evaluate.ts';
 import { assertFailure } from './failure.ts';
 import { LEARNED_CASES_PATH, LEARNED_RULES_PATH, LIMITS } from './limits.ts';
 
@@ -88,30 +89,12 @@ symlinkSync(join(ENGINE, 'node_modules'), join(candidate, 'node_modules'));
 for (const path of [LEARNED_RULES_PATH, LEARNED_CASES_PATH] as const) {
   writeFileSync(join(candidate, path), change.files[path]);
 }
-const newCaseFile = join(work, 'new.cases');
-writeFileSync(
-  newCaseFile,
-  change.files[LEARNED_CASES_PATH].slice(
-    change.files[LEARNED_CASES_PATH].lastIndexOf(`\n=== ${newCase.id}\n`),
-  ),
+const newCaseBlock = change.files[LEARNED_CASES_PATH].slice(
+  change.files[LEARNED_CASES_PATH].lastIndexOf(`\n=== ${newCase.id}\n`) + 1,
 );
 
 let spent = 0;
-let rounds = 0;
-function evaluate(engine: string, env: Record<string, string>): EvalReport {
-  const dir = join(work, `eval-${++rounds}`);
-  // Only the rounds over the whole set get the path of the reserved cases.
-  const rest = { ...process.env };
-  delete rest['RESERVED_CASES'];
-  execFileSync('node', [join(engine, 'test/live/eval-sqli.ts'), dir], {
-    cwd: engine,
-    stdio: 'inherit',
-    env: { ...rest, REPEATS: '1', ...env, MAX_USD: String(Math.max(0, maxUsd - spent)) },
-  });
-  const report = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) as EvalReport;
-  spent += report.spentUsd;
-  return report;
-}
+const left = () => Math.max(0, maxUsd - spent);
 
 const rows: VerdictRow[] = [];
 const counted = { before: 0, after: 0 };
@@ -139,22 +122,20 @@ function finish(accepted: boolean, reason: string): never {
 }
 
 // 1. The failure must be real, and the change must fix it.
-const onNewCase = {
-  MODELS: failure.model,
-  CASE_SET: 'file',
-  CASES_FILE: newCaseFile,
-  REPEATS: String(LIMITS.newCaseRepeats),
+const ask = (engine: string) => {
+  const { report, answers } = askCase(engine, failure.model, newCaseBlock, left());
+  spent += report.spentUsd;
+  return { complete: report.complete, answers };
 };
-const answers = (report: EvalReport) => report.results[0]?.results ?? [];
-const before = evaluate(ENGINE, onNewCase);
-counted.before = answers(before).filter(isRight).length;
+const before = ask(ENGINE);
+counted.before = before.answers.filter(isRight).length;
 if (!before.complete) finish(false, 'the budget of the round ran out');
 // A rehearsal goes on: its known failure may be one the engine has already learned to avoid.
-if (!rehearsal && answers(before).filter(isMistake).length < LIMITS.mustReproduce) {
+if (!rehearsal && before.answers.filter(isMistake).length < LIMITS.mustReproduce) {
   finish(false, `${failure.model} does not repeat the failure on the new case`);
 }
-const after = evaluate(candidate, onNewCase);
-counted.after = answers(after).filter(isRight).length;
+const after = ask(candidate);
+counted.after = after.answers.filter(isRight).length;
 if (!after.complete) finish(false, 'the budget of the round ran out');
 if (counted.after < LIMITS.newCaseRepeats) {
   finish(false, `${failure.model} still gets the new case wrong with the new rule`);
@@ -181,7 +162,9 @@ for (const scope of scopes) {
     RESERVED_CASES: reserved,
     ONLY_CLASSES: classes.join(','),
     ONLY_EXPECTED: scope.expected ?? '',
+    MAX_USD: String(left()),
   });
+  spent += report.spentUsd;
   if (!report.complete) finish(false, 'the budget of the round ran out');
   const compared = compare({ ...scope, classes }, baseline, report, newRef, replacedRef);
   rows.push(...compared.rows);

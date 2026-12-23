@@ -8,9 +8,9 @@
 export const LIMITS = {
   /** Most the measurement of one round may spend (D3 allows 2 USD per round). */
   measureUsd: 1.8,
-  /** Most the agent may spend, and the answers it may give. */
+  /** Most the agent may spend, trying its cases included, and the answers it may give. */
   agentUsd: 0.2,
-  agentAnswers: 3,
+  agentAnswers: 5,
   /** Times the new case is asked, before and after the change. */
   newCaseRepeats: 3,
   /** Failures out of `newCaseRepeats` that show the failure is real, not chance. */

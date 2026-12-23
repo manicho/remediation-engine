@@ -3,9 +3,13 @@
  * case and one rule for the prompt. Its job has the API key and nothing else: no reserved case, no
  * token and no write permission. Its answer is only data, and `build.ts` checks it again.
  *
- *   ANTHROPIC_API_KEY=… node scripts/improve/agent.ts FAILURE_JSON OUT_JSON
+ * A case that the model that failed gets right proves nothing, so each case is tried on that model
+ * with the current prompt, and the agent writes another one when the failure does not come back.
+ *
+ *   ANTHROPIC_API_KEY=… FAILURE_SHA256=… node scripts/improve/agent.ts FAILURE_JSON OUT_JSON
  */
 import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { SYSTEM_PROMPT } from '../../src/agents/index.ts';
 import { DEFAULT_CONFIG } from '../../src/config/index.ts';
@@ -13,11 +17,21 @@ import { LEARNED_RULES, priceUsage } from '../../src/domain/index.ts';
 import { sourceOf } from '../../test/quality/sqli-cases.ts';
 import { EXTENDED_PUBLIC_CASES } from '../../test/quality/sqli-extended.ts';
 import { readPinned } from './change.ts';
+import { isMistake, isRight } from './compare.ts';
 import { assertFailure } from './failure.ts';
 import type { Failure } from './failure.ts';
+import { askCase } from './evaluate.ts';
 import { LIMITS } from './limits.ts';
-import { PROPOSAL_FORMAT, assertProposal, proposalProblems } from './proposal.ts';
+import {
+  PROPOSAL_FORMAT,
+  ShapeError,
+  assertProposal,
+  caseBlock,
+  proposalProblems,
+} from './proposal.ts';
 import type { Proposal } from './proposal.ts';
+
+const ENGINE = join(import.meta.dirname, '../..');
 
 const INSTRUCTIONS = `You improve the prompt of a component that parameterizes SQL queries. You get one recorded failure of a model that used the prompt. Answer with two things.
 
@@ -67,7 +81,22 @@ const client = new Anthropic({ apiKey, authToken: null, baseURL: 'https://api.an
 const model = DEFAULT_CONFIG.agent.model;
 const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: describe(failure) }];
 let spent = 0;
+const rejected: string[] = [];
 let accepted: Proposal | undefined;
+
+/** The case must bring the failure back. The agent is told when it does not, to write a better one. */
+function tooEasy(proposal: Proposal): string[] {
+  const block = caseBlock(proposal, failure, 'l-new');
+  const { report, answers } = askCase(ENGINE, failure.model, block, LIMITS.agentUsd - spent);
+  spent += report.spentUsd;
+  const mistakes = answers.filter(isMistake).length;
+  // A rehearsal goes on: its known failure may be one the engine has already learned to avoid.
+  if (mistakes >= LIMITS.mustReproduce || process.env['REHEARSAL'] === 'true') return [];
+  return [
+    `case: too easy, because the model that failed got it right ${answers.filter(isRight).length} of ${answers.length} times with the prompt in use. Write another one, closer to the mechanism of the recorded failure, where the evidence that the value is not data is less obvious but still conclusive. Rejected case:\n${block}`,
+  ];
+}
+
 for (let i = 1; i <= LIMITS.agentAnswers && !accepted && spent < LIMITS.agentUsd; i++) {
   const response = await client.beta.messages.create(
     {
@@ -98,18 +127,21 @@ for (let i = 1; i <= LIMITS.agentAnswers && !accepted && spent < LIMITS.agentUsd
         ),
       );
       problems = proposalProblems(answer, failure, EXTENDED_PUBLIC_CASES);
+      if (problems.length === 0) problems = tooEasy(answer);
       if (problems.length === 0) accepted = answer;
-    } catch {
+    } catch (e) {
+      if (!(e instanceof SyntaxError || e instanceof ShapeError)) throw e;
       problems = ['the answer does not have the requested shape'];
     }
   } else problems = [`the answer stopped with ${String(response.stop_reason)}`];
   console.log(
     `Answer ${i} of ${response.model}: ${problems.join('; ') || 'valid'} ($${spent.toFixed(4)} so far)`,
   );
+  rejected.push(...problems);
   // Each new attempt is a fresh request with the problems found, so no earlier turn is replayed.
   messages[0] = {
     role: 'user',
-    content: `${describe(failure)}\n\nAn earlier answer was rejected. Avoid these problems:\n${problems.map((p) => `- ${p}`).join('\n')}`,
+    content: `${describe(failure)}\n\nEarlier answers were rejected. Avoid these problems:\n${rejected.map((p) => `- ${p}`).join('\n')}`,
   };
 }
 if (!accepted) throw new Error('The agent gave no valid proposal within its limits.');
