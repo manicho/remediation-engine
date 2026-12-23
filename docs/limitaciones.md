@@ -24,6 +24,7 @@
 - La consulta arreglada no se ejecuta contra una base de datos.
 - Solo hay un proveedor de modelos, Anthropic. El modelo por defecto, `claude-opus-5-6`, no está disponible para organizaciones con retención de datos cero ([cómo fijar otro](configuracion.md#modelo-y-retención-de-datos)).
 - El reparto por clase solo escala cuando la propuesta del modelo barato no pasa la comprobación previa (V2–V4) o el modelo falla. Un descarte posterior (V1, V6 o V7) no se reintenta con el modelo capaz ([ADR-039](adr/ADR-039-descartes-tras-v1-v6-o-v7.md)), y un declive del modelo barato es definitivo.
+- Las [reglas aprendidas](adr/ADR-040-bucle-de-mejora-supervisada.md) del prompt corrigen los fallos conocidos, no todos los posibles. El motor no aprende de tu repositorio ni envía nada de él al proyecto.
 
 ## Pull requests
 

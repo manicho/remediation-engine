@@ -1,0 +1,273 @@
+# Supervised improvement loop of the engine (plan item C5, ADR-040). From a recorded failure, an
+# agent writes a synthetic test case and one rule for the prompt; the change is measured against the
+# enlarged quality set, reserved part included, and if no case class gets worse the loop opens a pull
+# request that a person reviews. It spends API credit, so it only runs by hand.
+#
+# No job combines dangerous permissions: the agent has the API key but neither the reserved cases nor
+# a token; the measurement has the key and the reserved cases, but never runs the agent and publishes
+# only aggregates; the job that opens the pull request has neither. What one job gives to another is
+# pinned with SHA-256 (ADR-017), and the limits are constants of the engine (scripts/improve/limits.ts).
+name: Improvement loop
+run-name: Improvement loop · ${{ inputs.source }} ${{ inputs.reference }}${{ inputs.rehearsal && format(' · rehearsal · {0}', inputs.proposal_fixture) || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      engine_ref:
+        description: Commit of the engine to improve
+        required: true
+      source:
+        description: Where the failure is recorded
+        required: true
+        type: choice
+        options: [known, discard, closed]
+        default: known
+      reference:
+        description: Id of a known failure, or run id that holds the record
+        required: true
+      max_usd:
+        description: Limit of the measurement; it can only lower the one of the engine
+        required: false
+        default: ''
+      rehearsal:
+        description: Short measurement, and the pull request goes to this repository
+        type: boolean
+        default: false
+      stop_after:
+        description: Last step to run
+        type: choice
+        options: [pull-request, measure, build, intake]
+        default: pull-request
+      proposal_fixture:
+        description: In a rehearsal, use this recorded proposal instead of the agent
+        type: choice
+        options: [none, valid, weakening]
+        default: none
+
+permissions: {}
+
+concurrency:
+  group: improve-${{ inputs.rehearsal && github.run_id || 'engine' }}
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    outputs:
+      sha256: ${{ steps.pin.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: manicho/remediation-engine
+          ref: ${{ inputs.engine_ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Reduce the failure to its facts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE: ${{ inputs.source }}
+          REFERENCE: ${{ inputs.reference }}
+        run: node scripts/improve/intake.ts "$SOURCE" "$REFERENCE" "$RUNNER_TEMP/failure.json"
+      - id: pin
+        run: echo "sha256=$(sha256sum "$RUNNER_TEMP/failure.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: improve-failure
+          path: ${{ runner.temp }}/failure.json
+          if-no-files-found: error
+
+  agent:
+    needs: intake
+    if: inputs.stop_after != 'intake'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    outputs:
+      sha256: ${{ steps.pin.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: manicho/remediation-engine
+          ref: ${{ inputs.engine_ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: improve-failure
+          path: ${{ runner.temp }}/in
+      - name: Ask the agent for a case and a rule
+        if: ${{ !(inputs.rehearsal && inputs.proposal_fixture != 'none') }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FAILURE_SHA256: ${{ needs.intake.outputs.sha256 }}
+        run: node scripts/improve/agent.ts "$RUNNER_TEMP/in/failure.json" "$RUNNER_TEMP/proposal.json"
+      - name: Use a recorded proposal
+        if: inputs.rehearsal && inputs.proposal_fixture != 'none'
+        env:
+          FIXTURE: ${{ inputs.proposal_fixture }}
+        run: cp "test/fixtures/improve/$FIXTURE.json" "$RUNNER_TEMP/proposal.json"
+      - id: pin
+        run: echo "sha256=$(sha256sum "$RUNNER_TEMP/proposal.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: improve-proposal
+          path: ${{ runner.temp }}/proposal.json
+          if-no-files-found: error
+
+  build:
+    needs: [intake, agent]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    outputs:
+      sha256: ${{ steps.pin.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: manicho/remediation-engine
+          ref: ${{ inputs.engine_ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: improve-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/in
+      - name: Check the proposal, apply it and test the engine
+        env:
+          FAILURE_SHA256: ${{ needs.intake.outputs.sha256 }}
+          PROPOSAL_SHA256: ${{ needs.agent.outputs.sha256 }}
+        run: node scripts/improve/build.ts "$RUNNER_TEMP/in/failure.json" "$RUNNER_TEMP/in/proposal.json" "$RUNNER_TEMP/change.json"
+      - id: pin
+        run: echo "sha256=$(sha256sum "$RUNNER_TEMP/change.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: improve-change
+          path: ${{ runner.temp }}/change.json
+          if-no-files-found: error
+
+  measure:
+    needs: [intake, build]
+    if: inputs.stop_after != 'build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: {}
+    outputs:
+      sha256: ${{ steps.pin.outputs.sha256 }}
+      accepted: ${{ steps.pin.outputs.accepted }}
+      rehearsal: ${{ steps.pin.outputs.rehearsal }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: manicho/remediation-engine
+          ref: ${{ inputs.engine_ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: improve-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/in
+      - name: Token to read the reserved cases
+        id: reserved-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.REMEDIATION_ENGINE_APP_ID }}
+          private-key: ${{ secrets.REMEDIATION_ENGINE_APP_PRIVATE_KEY }}
+          owner: manicho
+          repositories: remediation-engine-quality-reserved
+          permission-contents: read
+      - name: Check out the reserved cases
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: manicho/remediation-engine-quality-reserved
+          token: ${{ steps.reserved-token.outputs.token }}
+          path: reserved-cases
+          persist-credentials: false
+      - name: Measure the change
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FAILURE_SHA256: ${{ needs.intake.outputs.sha256 }}
+          CHANGE_SHA256: ${{ needs.build.outputs.sha256 }}
+          RESERVED_CASES: ${{ github.workspace }}/reserved-cases/sqli-reserved.cases
+          MAX_USD: ${{ inputs.max_usd }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: node scripts/improve/measure.ts "$RUNNER_TEMP/in/failure.json" "$RUNNER_TEMP/in/change.json" "$RUNNER_TEMP/verdict.json"
+      - name: Remove the reserved cases
+        if: always()
+        run: rm -rf reserved-cases
+      - id: pin
+        run: |
+          {
+            echo "sha256=$(sha256sum "$RUNNER_TEMP/verdict.json" | cut -d' ' -f1)"
+            echo "accepted=$(jq -r .accepted "$RUNNER_TEMP/verdict.json")"
+            echo "rehearsal=$(jq -r .rehearsal "$RUNNER_TEMP/verdict.json")"
+          } >> "$GITHUB_OUTPUT"
+      # Aggregates only: nothing about a reserved case (D4).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: improve-verdict
+          path: ${{ runner.temp }}/verdict.json
+          if-no-files-found: error
+
+  pull-request:
+    needs: [build, measure]
+    if: inputs.stop_after == 'pull-request' && needs.measure.outputs.accepted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: manicho/remediation-engine
+          ref: ${{ inputs.engine_ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # No dependency is installed here: this job can write.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: improve-change
+          path: ${{ runner.temp }}/in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: improve-verdict
+          path: ${{ runner.temp }}/in
+      - name: Token to open the pull request
+        id: write-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.REMEDIATION_ENGINE_APP_ID }}
+          private-key: ${{ secrets.REMEDIATION_ENGINE_APP_PRIVATE_KEY }}
+          owner: manicho
+          repositories: ${{ needs.measure.outputs.rehearsal == 'true' && github.event.repository.name || 'remediation-engine' }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ steps.write-token.outputs.token }}
+          APP_SLUG: ${{ steps.write-token.outputs.app-slug }}
+          CHANGE_SHA256: ${{ needs.build.outputs.sha256 }}
+          VERDICT_SHA256: ${{ needs.measure.outputs.sha256 }}
+        run: node scripts/improve/open-pr.ts "$RUNNER_TEMP/in/change.json" "$RUNNER_TEMP/in/verdict.json"

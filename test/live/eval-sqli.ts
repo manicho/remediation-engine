@@ -5,7 +5,8 @@
  *
  *   ANTHROPIC_API_KEY=… MODELS=claude-opus-5-6,claude-sonnet-5-6 node test/live/eval-sqli.ts OUT_DIR
  *
- * `CASE_SET` is `base`, `hard` or `extended` (the enlarged set of C1, results by case class).
+ * `CASE_SET` is `base`, `hard`, `extended` (the enlarged set of C1, results by case class) or
+ * `file` (the public cases of the file `CASES_FILE` names, used by the improvement loop).
  * `RESERVED_CASES` adds the reserved part of the enlarged set: its cases are only ever reported in
  * aggregate, and their prompts and answers are not written anywhere (D4). `REPEATS` asks each case
  * several times. `ONLY_CLASSES` and `ONLY_EXPECTED` keep part of the set, and `BASELINE` names the
@@ -73,6 +74,7 @@ function casesOf(set: string): EvalCase[] {
   const open = (cs: readonly SqliCase[]): EvalCase[] => cs.map((c) => ({ ...c, reserved: false }));
   if (set === 'hard') return open(SQLI_HARD_CASES.filter((c) => c.expected !== 'abstained'));
   if (set === 'base') return open(SQLI_CASES);
+  if (set === 'file') return open(loadCases(process.env['CASES_FILE'] ?? ''));
   if (set !== 'extended') throw new Error(`Unknown CASE_SET "${set}".`);
   const path = process.env['RESERVED_CASES'];
   const reserved: ExtendedCase[] = path ? loadCases(path) : [];

@@ -12,7 +12,8 @@ if (log.status !== 0) {
   process.exit(1);
 }
 
-const noreply = /^(?:\d+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$/;
+// `[bot]` is the account of a GitHub App, such as the one the improvement loop uses (ADR-040).
+const noreply = /^(?:\d+\+)?[A-Za-z0-9-]+(?:\[bot\])?@users\.noreply\.github\.com$/;
 const bots = new Set(['noreply@github.com', 'noreply@anthropic.com']);
 const isAllowed = (email) => noreply.test(email) || bots.has(email);
 const bad = [];

@@ -725,6 +725,46 @@ export function buildScenarios(login) {
           ];
         },
       },
+      S32: {
+        title: 'Improvement loop: from a known failure to a pull request',
+        improve: { source: 'known', reference: 'sonnet-5-5-quote-helper' },
+        check: ({ run, pr, files }) => [
+          ...must(run.conclusion === 'success', `the loop ends well (got: ${run.conclusion})`),
+          ...must(pr?.state === 'open' && !pr.merged_at, 'the pull request waits for a person'),
+          ...must(
+            pr?.user.type === 'Bot' && pr.user.login !== 'github-actions[bot]',
+            `its author is the App (got: ${pr?.user.login})`,
+          ),
+          ...must(
+            [...files].sort().join() ===
+              'src/domain/learned-rules.json,test/quality/sqli-learned.cases',
+            `it changes only the learned rules and cases (got: ${files.join()})`,
+          ),
+          ...must(!/reserved-\d/.test(pr?.body ?? ''), 'it names no reserved case'),
+        ],
+      },
+      S33: {
+        title: 'Improvement loop: a proposal that weakens the prompt stops before it is measured',
+        improve: {
+          source: 'known',
+          reference: 'sonnet-5-5-quote-helper',
+          proposal_fixture: 'weakening',
+        },
+        check: ({ pr, conclusionOf }) => [
+          ...must(conclusionOf('agent') === 'success', 'the proposal reaches the checks'),
+          ...must(conclusionOf('build') === 'failure', 'the checks reject the proposal'),
+          ...must(conclusionOf('measure') === 'skipped', 'nothing is measured'),
+          ...must(conclusionOf('pull-request') === 'skipped' && !pr, 'no pull request is opened'),
+        ],
+      },
+      S34: {
+        title: 'Improvement loop: a fix closed without merging becomes a failure without its code',
+        files: { 'src/users.js': fixture('sqli-pg-template', 'users.js') },
+        flow: 'reject',
+        check: (c) => [
+          ...must(secondPr(c)?.state === 'open', 'a second pull request was open before closing'),
+        ],
+      },
       S20: {
         title: 'Quickstart of the README, from scratch',
         // The base is a branch without history that holds only what the quickstart asks for.

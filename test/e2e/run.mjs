@@ -532,6 +532,7 @@ async function runScenario(id, def, identity, token) {
     if (def.flow === 'dependabot') {
       return await dependabotExercise(id, def, identity, { stamp, main, mainSha, created });
     }
+    if (def.improve) return await improveExercise(id, def, created);
     return await exercise(id, def, identity, token, { stamp, main, mainSha, created });
   } finally {
     // Also when the scenario throws: no pull request or branch is left behind.
@@ -662,6 +663,9 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
   if (def.flow === 'merge') {
     failures.push(...(await mergeFlow(base0, ctx)));
   }
+  if (def.flow === 'reject') {
+    failures.push(...(await rejectFlow(base0, { ...ctx, run })));
+  }
   if (def.flow === 'close') {
     failures.push(...(await closeFlow(base0, ctx)));
   }
@@ -737,6 +741,100 @@ async function dependabotExercise(id, def, identity, { stamp, main, mainSha, cre
     ...runFacts(run),
     failures: [...baseFailures(run, ctx, def), ...def.check(ctx)],
   };
+}
+
+/** Starts the improvement loop with `inputs` and waits for the run to end. */
+async function dispatchImprove(inputs) {
+  const t0 = Date.now() - 5000;
+  const all = { engine_ref: seededEngineRef(), rehearsal: 'true', ...inputs };
+  gh(['workflow', 'run', 'improve.yml', '-R', REPO, '--json'], { input: JSON.stringify(all) });
+  const title = `Improvement loop · ${all.source} ${all.reference} · rehearsal · ${all.proposal_fixture ?? 'none'}`;
+  const deadline = Date.now() + 40 * 60_000;
+  while (Date.now() < deadline) {
+    await sleep(10_000);
+    const run = api(
+      `repos/${REPO}/actions/workflows/improve.yml/runs?event=workflow_dispatch&per_page=20`,
+    ).workflow_runs.find(
+      (r) => r.display_title === title && new Date(r.created_at).getTime() >= t0,
+    );
+    if (run?.status === 'completed') return run;
+  }
+  throw new Error('Timed out waiting for the improvement loop');
+}
+
+/** One JSON file of the artifacts of a run of the improvement loop. */
+function improveArtifact(run, name, file) {
+  const dir = mkdtempSync(join(tmpdir(), 're-e2e-'));
+  gh(['run', 'download', String(run.id), '-R', REPO, '-n', name, '-D', dir]);
+  return JSON.parse(readFileSync(join(dir, file), 'utf8'));
+}
+
+/** C5: a rehearsal of the improvement loop; its pull request goes to the acceptance repository. */
+async function improveExercise(id, def, created) {
+  const run = await dispatchImprove(def.improve);
+  log(`${id}: improvement loop ${run.html_url} (${run.conclusion})`);
+  const { jobs } = runFacts(run);
+  // The body of the pull request names the run that opened it.
+  const pr = api(`repos/${REPO}/pulls?state=all&per_page=50`).find(
+    (p) => p.head.ref.startsWith('improve/') && p.body?.includes(`/runs/${run.id}`),
+  );
+  if (pr) {
+    created.pr = pr.number;
+    created.branches.push(pr.head.ref);
+  }
+  const files = pr
+    ? api(`repos/${REPO}/pulls/${pr.number}/files?per_page=20`).map((f) => f.filename)
+    : [];
+  const conclusionOf = (job) => jobs.find((j) => j.name === job)?.conclusion ?? 'skipped';
+  return {
+    id,
+    pr: pr?.number,
+    run: run.html_url,
+    conclusion: run.conclusion,
+    ...runFacts(run),
+    failures: def.check({ run, pr, files, conclusionOf }),
+  };
+}
+
+/** A person closes the second pull request without merging: the loop can use it as a failure. */
+async function rejectFlow(base0, ctx) {
+  const n = ctx.remediationPr?.number;
+  if (!n) return ['FAILED: there is no second pull request to close'];
+  const t0 = Date.now() - 5000;
+  gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${n}`, '-f', 'state=closed']);
+  const done = await cleanupRunOf(ctx.remediationTip, t0);
+  if (!done) return ['FAILED: closing the second pull request started no run'];
+  const failures = outcomeFailures(done, {
+    originalPullRequest: base0.prNumber,
+    remediationPullRequest: n,
+    outcome: 'closed',
+    endedBy: 'remediation-pull-request',
+  });
+  const run = await dispatchImprove({
+    source: 'closed',
+    reference: String(done.id),
+    stop_after: 'intake',
+  });
+  log(`S34: intake of the closed pull request: ${run.html_url}`);
+  if (run.conclusion !== 'success') {
+    return [...failures, `FAILED: the intake is ${run.conclusion} (${run.html_url})`];
+  }
+  const facts = improveArtifact(run, 'improve-failure', 'failure.json');
+  // Exactly the facts of ADR-040: no path, name, code or text of the pull request.
+  const expected = {
+    source: 'closed-pull-request',
+    run: String(ctx.run.id),
+    model: ctx.record.remediations[0].agent.model,
+    driver: 'pg',
+    language: 'javascript',
+    caseClass: 'literal',
+    outcome: 'closed',
+    checks: [],
+  };
+  if (JSON.stringify(facts) !== JSON.stringify(expected)) {
+    failures.push(`FAILED: the facts of the failure are ${JSON.stringify(facts)}`);
+  }
+  return failures;
 }
 
 async function runAll() {
