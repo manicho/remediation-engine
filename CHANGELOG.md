@@ -7,6 +7,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
+### Added
+
+- Optional routing of SQL injection fixes by case class (`agent.routing`, off by default). When it
+  is on, the classes listed (by default `literal`) go first to a cheaper model
+  (`claude-sonnet-5-5`), and the configured model takes over once when that model is unavailable,
+  refuses, gives no valid answer or proposes a change that fails a pre-check of the scope, syntax
+  and parameterization checks.
+- The engine classifies every SQL injection before asking a model (`helper-call`, `intermediate`,
+  `comments`, `multi-query`, `typescript` or `literal`). The run record and the report show the
+  class, the model of each proposal and any escalation.
+- The prompt (`sqli-parameterize@3`) quotes the flagged call, so the model fixes that query and not
+  a sibling one.
+
+### Changed
+
+- At most twice `codeRemediation.sqli.maxPerPullRequest` requests are sent to the model provider
+  per pull request, retries and escalations included. With the default configuration this changes
+  nothing.
+- When the provider rejects the API key, no other model or finding is tried.
+
 ## [1.0.2] - 2026-12-22
 
 ### Fixed
@@ -65,7 +87,8 @@ First stable release.
   nor silence its own findings with comments or ignore files.
 - External tools pinned and verified by SHA-256, and a provenance attestation for the bundle.
 
-[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/manicho/remediation-engine/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/manicho/remediation-engine/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/manicho/remediation-engine/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/manicho/remediation-engine/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/manicho/remediation-engine/releases/tag/v1.0.0

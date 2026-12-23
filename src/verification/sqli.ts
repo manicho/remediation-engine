@@ -4,6 +4,7 @@ import { normalizeSql, parameterize } from '../domain/index.ts';
 import type {
   Finding,
   SqlDriver,
+  SqliContext,
   SqliRemediation,
   VerificationReasonCode,
   VerificationResult,
@@ -131,6 +132,41 @@ export function checkParameterization(
   const rest = args.slice(existing ? 1 : 0);
   if (rest.map(printed).join('\n') !== newRest.map(printed).join('\n')) {
     return no('PARAMETER_MISMATCH', 'The remaining arguments of the call changed.');
+  }
+  return { ok: true };
+}
+
+/** Wrappers that make a function region parse on its own: as is, as a method, as a property. */
+const REGION_WRAPPERS: readonly (readonly [string, string])[] = [
+  ['', ''],
+  ['class Region {\n', '\n}'],
+  ['({\n', '\n})'],
+];
+
+/**
+ * V2–V4 of a proposal on the function region alone (ADR-035), so that the `propose` job, which has
+ * no checkout, can tell whether a cheaper model's answer is worth keeping before asking the next
+ * model. `ok` when the region cannot be checked on its own: verification decides then.
+ */
+export function precheckSqliProposal(context: SqliContext, code: string): ParameterizationVerdict {
+  const { filePath, region, driver } = context.request;
+  for (const [prefix, suffix] of REGION_WRAPPERS) {
+    const before = `${prefix}${region.code}${suffix}`;
+    const start = prefix.length + context.callOffset;
+    if (syntaxError(filePath, before) !== null) continue;
+    const original = parseSource(filePath, before);
+    if (!callAt(original, start)) continue;
+    const after = `${prefix}${code.replace(/\s+$/, '')}${suffix}`;
+    const syntax = syntaxError(filePath, after);
+    if (syntax !== null) return { ok: false, reason: 'SYNTAX_ERROR', detail: syntax };
+    if (!onlyCallDiffers(original, parseSource(filePath, after), start)) {
+      return {
+        ok: false,
+        reason: 'OUT_OF_SCOPE_CHANGE',
+        detail: 'Something other than the query call changed.',
+      };
+    }
+    return checkParameterization(filePath, before, after, start, driver);
   }
   return { ok: true };
 }

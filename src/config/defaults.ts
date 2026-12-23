@@ -30,7 +30,12 @@ export const DEFAULT_CONFIG: EffectiveConfig = {
   detection: { xss: true, commandInjection: true, pathTraversal: true, secrets: true },
   paths: { exclude: DEFAULT_PATH_EXCLUDES },
   verification: { timeoutMinutes: 15 },
-  agent: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'low' },
+  agent: {
+    provider: 'anthropic',
+    model: 'claude-opus-5-5',
+    effort: 'low',
+    routing: { enabled: false, model: 'claude-sonnet-5-5', classes: ['literal'] },
+  },
   bots: { dependencyUpdateAuthors: ['dependabot[bot]', 'renovate[bot]'] },
   evidence: { artifactRetentionDays: 90 },
   publish: { identity: 'github-token' },

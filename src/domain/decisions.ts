@@ -1,3 +1,4 @@
+import type { Escalation, SqliCaseClass } from './agent.ts';
 import type {
   AbstentionCode,
   DetectOnlyCode,
@@ -11,7 +12,12 @@ export interface AbstainDecision {
   readonly code: DetectOnlyCode | AbstentionCode;
   readonly detail: string;
   /** Model that was asked and gave no fix (ADR-024). */
-  readonly agent?: { readonly model: string; readonly promptTemplateVersion: string };
+  readonly agent?: {
+    readonly model: string;
+    readonly promptTemplateVersion: string;
+    readonly caseClass?: SqliCaseClass;
+    readonly escalations?: readonly Escalation[];
+  };
 }
 
 export interface RemediateDecision {

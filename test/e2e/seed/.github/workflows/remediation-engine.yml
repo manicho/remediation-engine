@@ -16,9 +16,9 @@ jobs:
   remediation-engine:
     uses: manicho/remediation-engine/.github/workflows/remediation.yml@__ENGINE_REF__
     secrets:
-      # S4 runs without the key and S17 with one the provider rejects. A real repository passes the
+      # S4 runs without the key and S17 and S17b with one the provider rejects. A real repository passes the
       # secret unconditionally.
-      anthropic-api-key: ${{ startsWith(github.head_ref, 'e2e/s17-') && 'not-a-valid-key' || !startsWith(github.head_ref, 'e2e/s4-') && secrets.ANTHROPIC_API_KEY || '' }}
+      anthropic-api-key: ${{ startsWith(github.head_ref, 'e2e/s17') && 'not-a-valid-key' || !startsWith(github.head_ref, 'e2e/s4-') && secrets.ANTHROPIC_API_KEY || '' }}
       # S19 asks for the GitHub App without its credentials.
       app-id: ${{ !startsWith(github.head_ref, 'e2e/s19-') && secrets.REMEDIATION_ENGINE_APP_ID || '' }}
       app-private-key: ${{ !startsWith(github.head_ref, 'e2e/s19-') && secrets.REMEDIATION_ENGINE_APP_PRIVATE_KEY || '' }}

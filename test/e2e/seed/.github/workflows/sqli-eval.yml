@@ -25,6 +25,10 @@ on:
         description: In routing mode, the case classes the cheaper model may take (comma-separated)
         required: false
         default: ''
+      only_classes:
+        description: Evaluate only the cases of these classes (comma-separated; empty for all)
+        required: false
+        default: ''
       repeats:
         description: Times each case is asked
         required: true
@@ -78,6 +82,7 @@ jobs:
           CASE_SET: ${{ inputs.case_set }}
           MODE: ${{ inputs.mode }}
           ROUTING_CLASSES: ${{ inputs.routing_classes }}
+          ONLY_CLASSES: ${{ inputs.only_classes }}
           REPEATS: ${{ inputs.repeats }}
           RESERVED_CASES: ${{ inputs.case_set == 'extended' && format('{0}/reserved-cases/sqli-reserved.cases', github.workspace) || '' }}
         run: node test/live/eval-sqli.ts "$RUNNER_TEMP/eval"

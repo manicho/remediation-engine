@@ -134,6 +134,16 @@ codeRemediation:
     enabled: false
 ```
 
+Routing by case class is off by default. When you turn it on, simple queries go first to a cheaper
+model, and the configured model takes over when that model's answer fails a pre-check:
+
+```yaml
+version: 1
+agent:
+  routing:
+    enabled: true # literal queries go to claude-sonnet-5-5 first
+```
+
 The label `remediation-engine:skip` makes the engine ignore a pull request.
 
 ## Costs

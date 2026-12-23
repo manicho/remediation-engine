@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SQLI_CASE_CLASSES } from '../../src/domain/index.ts';
 import { applyProposal, assessSqli } from '../../src/remediation/index.ts';
 import { hasSecretLiteral, syntaxError } from '../../src/shared/index.ts';
-import { checkParameterization } from '../../src/verification/index.ts';
+import { checkParameterization, precheckSqliProposal } from '../../src/verification/index.ts';
 import { findingAt } from '../helpers/sqli.ts';
 import { CASE_KINDS } from '../quality/case-format.ts';
 import type { ExtendedCase } from '../quality/case-format.ts';
@@ -67,6 +67,20 @@ describe.each(SETS)('enlarged quality set, %s part', (_name, cases, size) => {
       expect(
         checkParameterization(c.file, source, patched, plan.callRange.start, c.driver),
       ).toEqual({ ok: true });
+    },
+  );
+
+  it.each(cases.map((c) => [c.id, c] as const))(
+    '%s: the pre-check of the routing judges like verification',
+    (_id, c) => {
+      const { context } = assess(c);
+      const { code } = context.request.region;
+      // The function as it is: nothing parameterized, so V4 must fail on the region alone.
+      expect(precheckSqliProposal(context, code).ok).toBe(false);
+      if (c.fixed !== undefined) {
+        const answer = code.replace(c.call, () => c.fixed as string);
+        expect(precheckSqliProposal(context, answer)).toEqual({ ok: true });
+      }
     },
   );
 });

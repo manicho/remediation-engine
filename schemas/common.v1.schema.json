@@ -304,6 +304,12 @@
                 },
                 "promptTemplateVersion": {
                   "type": "string"
+                },
+                "caseClass": {
+                  "$ref": "#/$defs/sqliCaseClass"
+                },
+                "escalations": {
+                  "$ref": "#/$defs/escalations"
                 }
               }
             }
@@ -886,11 +892,34 @@
         },
         "rationale": {
           "type": "string"
+        },
+        "caseClass": {
+          "$ref": "#/$defs/sqliCaseClass"
+        },
+        "escalations": {
+          "$ref": "#/$defs/escalations"
         }
       }
     },
     "sqliCaseClass": {
       "enum": ["helper-call", "intermediate", "comments", "multi-query", "typescript", "literal"]
+    },
+    "escalations": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["model", "reason"],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": ["refused", "invalid-output", "unavailable", "precheck-failed"]
+          }
+        }
+      }
     },
     "sqliContext": {
       "type": "object",

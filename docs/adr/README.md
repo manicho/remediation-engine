@@ -37,5 +37,8 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-031](ADR-031-detector-propio-de-secretos.md) | Detector propio de secretos en el contexto del modelo | D9, D21 |
 | [ADR-032](ADR-032-escenarios-del-bloque-b.md) | Escenarios de aceptación del bloque B | D11, D13 |
 | [ADR-033](ADR-033-reintentos-de-osv.md) | Reintentos de la consulta a OSV | D3 |
+| [ADR-034](ADR-034-conjunto-de-calidad-ampliado.md) | Conjunto de calidad ampliado, clases de caso y parte reservada | D9, D10 |
+| [ADR-035](ADR-035-reparto-y-escalado-de-modelos.md) | Reparto de modelos por clase de caso, escalado y resiliencia | D9, D10, D20 |
+| [ADR-036](ADR-036-senal-de-arreglo-revertido-aplazada.md) | Señal de arreglo revertido: se aplaza | D10, D12 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.

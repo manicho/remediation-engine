@@ -30,7 +30,7 @@ El análisis completo está en el [threat model](MVP-IMPLEMENTATION.md#18-seguri
 
 - **Quien puede escribir en el repositorio puede leer sus secretos de Actions**, también la API key y la clave de la App. Es propio de GitHub Actions. Usa una API key exclusiva, con límite de gasto, e instala la App solo donde haga falta.
 - **El código de un PR puede falsificar el resultado de sus tests.** No puede cambiar los parches, pero un `Passed` de build o tests no sustituye a la revisión.
-- **Un arreglo de SQLi puede ser incorrecto** si el valor interpolado es un fragmento de SQL y el modelo no lo reconoce. Las comprobaciones garantizan que solo cambia la llamada, no la intención del código.
+- **Un arreglo de SQLi puede ser incorrecto** si el valor interpolado es un fragmento de SQL y el modelo no lo reconoce. Las comprobaciones garantizan que solo cambia la llamada, no la intención del código. Si activas el [reparto por clase](configuracion.md#reparto-por-clase-de-caso), solo añade las clases que los datos respaldan: fuera de `literal`, los modelos más baratos publicaron arreglos de este tipo ([ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md)).
 - **La clave de la App no caduca.** Rótala si sospechas de una filtración.
 
 ## Secretos detectados

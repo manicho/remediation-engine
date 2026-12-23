@@ -92,6 +92,32 @@ const APP_CONFIG = 'version: 1\npublish:\n  identity: github-app\n';
 
 const FIXABLE = ['src/orders.js', 'src/products.js', 'src/users.js'];
 
+/** Routing of ADR-035: the literal class goes to `model` first, then to the configured model. */
+const routingConfig = (model) =>
+  `version: 1\nagent:\n  routing:\n    enabled: true\n    model: ${model}\n    classes: [literal]\n`;
+/** A model id the provider does not serve: asking it fails with HTTP 404. */
+const UNAVAILABLE_MODEL = 'claude-unavailable-e2e';
+/** A value read into a local variable first: the `intermediate` class. */
+const INTERMEDIATE_SQLI = `'use strict';
+const { Pool } = require('pg');
+const pool = new Pool();
+
+async function latestOrder(req) {
+  const customer = req.query.customer;
+  const res = await pool.query(\`SELECT id, total FROM orders WHERE customer = '\${customer}' ORDER BY id DESC LIMIT 1\`);
+  return res.rows[0];
+}
+
+module.exports = { latestOrder };
+`;
+
+const findingFile = (record, findingId) =>
+  record?.findings.new.find((f) => f.id === findingId)?.location.filePath;
+
+/** The SQL injection remediation of `file`. */
+const remediationOf = (record, file) =>
+  record?.remediations.find((r) => r.plan.kind === 'sqli' && r.plan.filePath === file);
+
 /** Decision code (or action) of the SQL injection finding in `file`. */
 const sqliDecision = (record, file) => {
   const f = record?.findings.new.find(
@@ -566,6 +592,98 @@ export function buildScenarios(login) {
           ...must(!secondPr(c), 'no second pull request is opened'),
           ...must(c.record?.cost.estimatedAgentCostUsd === 0, 'nothing was spent'),
         ],
+      },
+      S17b: {
+        title: 'The provider rejects the API key: routing asks no other model',
+        baseFiles: { '.github/remediation-engine.yml': routingConfig('claude-sonnet-5-5') },
+        files: {
+          'src/users.js': fixture('sqli-pg-template', 'users.js'),
+          'src/orders.js': fixture('sqli-pg-concat', 'orders.js'),
+        },
+        check: (c) => {
+          const agentDecisions = (c.record?.decisions ?? []).filter((d) =>
+            ['src/users.js', 'src/orders.js'].includes(findingFile(c.record, d.findingId)),
+          );
+          return [
+            ...must(
+              ['src/users.js', 'src/orders.js'].every(
+                (f) => sqliDecision(c.record, f) === 'ABSTAIN_AGENT_UNAVAILABLE',
+              ),
+              'both findings abstain with ABSTAIN_AGENT_UNAVAILABLE',
+            ),
+            ...must(
+              agentDecisions.filter((d) => d.detail?.includes('rejected the API key (HTTP 401)'))
+                .length === 2 &&
+                agentDecisions.filter((d) => d.detail?.startsWith('Not asked: ')).length === 1,
+              'the first finding meets the rejection; the second is not sent',
+            ),
+            ...must(
+              agentDecisions.every((d) => !d.agent?.escalations),
+              'no escalation to the capable model',
+            ),
+            ...must(!secondPr(c), 'no second pull request is opened'),
+            ...must(c.record?.cost.estimatedAgentCostUsd === 0, 'nothing was spent'),
+          ];
+        },
+      },
+      S29: {
+        title: 'Routing by case class',
+        baseFiles: { '.github/remediation-engine.yml': routingConfig('claude-sonnet-5-5') },
+        files: {
+          'src/users.js': fixture('sqli-pg-template', 'users.js'),
+          'src/latest.js': INTERMEDIATE_SQLI,
+        },
+        check: (c) => {
+          const users = remediationOf(c.record, 'src/users.js');
+          const latest = remediationOf(c.record, 'src/latest.js');
+          return [
+            ...must(
+              users?.status === 'verified' && latest?.status === 'verified',
+              `both injections are fixed and verified (got: ${users?.status}, ${latest?.status})`,
+            ),
+            ...must(
+              users?.agent?.caseClass === 'literal' &&
+                users.agent.model.startsWith('claude-sonnet-') &&
+                !users.agent.escalations,
+              `the literal one is fixed by the cheaper model (got: ${users?.agent?.caseClass}, ${users?.agent?.model})`,
+            ),
+            ...must(
+              latest?.agent?.caseClass === 'intermediate' &&
+                latest.agent.model.startsWith('claude-opus-'),
+              `the intermediate one goes to the configured model (got: ${latest?.agent?.caseClass}, ${latest?.agent?.model})`,
+            ),
+            ...must(
+              c.remediationCommits?.some((m) => /^Remediation-Model: claude-sonnet-/m.test(m)) &&
+                c.remediationCommits.some((m) => /^Remediation-Model: claude-opus-/m.test(m)),
+              'each commit names its model',
+            ),
+            ...must(secondPr(c)?.body?.includes('case class'), 'the report shows the class'),
+          ];
+        },
+      },
+      S30: {
+        title: 'Escalation when the cheaper model is unavailable',
+        baseFiles: { '.github/remediation-engine.yml': routingConfig(UNAVAILABLE_MODEL) },
+        files: { 'src/users.js': fixture('sqli-pg-template', 'users.js') },
+        check: (c) => {
+          const users = remediationOf(c.record, 'src/users.js');
+          return [
+            ...must(
+              users?.status === 'verified' && users.agent?.model.startsWith('claude-opus-'),
+              `the capable model fixes it (got: ${users?.status}, ${users?.agent?.model})`,
+            ),
+            ...must(
+              users?.agent?.escalations?.length === 1 &&
+                users.agent.escalations[0].model === UNAVAILABLE_MODEL &&
+                users.agent.escalations[0].reason === 'unavailable',
+              `the record shows the escalation (got: ${JSON.stringify(users?.agent?.escalations)})`,
+            ),
+            ...must(
+              secondPr(c)?.body?.includes(`after \`${UNAVAILABLE_MODEL}\` was unavailable`),
+              'the report says why',
+            ),
+          ];
+        },
       },
       S20: {
         title: 'Quickstart of the README, from scratch',

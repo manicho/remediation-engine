@@ -23,6 +23,7 @@
 - En `query()` de `mysql2` cada valor se pasa como `String(valor)`, para que un objeto no se expanda en SQL con versiones anteriores a la 3.17. Un booleano o un `null` sin comillas cambian de significado.
 - La consulta arreglada no se ejecuta contra una base de datos.
 - Solo hay un proveedor de modelos, Anthropic.
+- El reparto por clase solo escala cuando la propuesta del modelo barato no pasa la comprobación previa (V2–V4) o el modelo falla. Un descarte posterior (V1, V6 o V7) no se reintenta con el modelo capaz, y un declive del modelo barato es definitivo.
 
 ## Pull requests
 

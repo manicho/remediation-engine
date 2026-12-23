@@ -1,3 +1,4 @@
+import type { AgentRouting } from './agent.ts';
 import type { Severity } from './findings.ts';
 
 /** Effective configuration after defaults, ranges and hard limits (docs §22.3, §22.4). */
@@ -34,6 +35,7 @@ export interface EffectiveConfig {
     readonly provider: 'anthropic';
     readonly model: string;
     readonly effort: 'low' | 'medium' | 'high';
+    readonly routing: AgentRouting;
   };
   readonly bots: { readonly dependencyUpdateAuthors: readonly string[] };
   readonly evidence: { readonly artifactRetentionDays: number };

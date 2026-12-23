@@ -946,7 +946,7 @@ export interface ProviderCapabilities {
 | Aspecto | Diseño |
 |---|---|
 | SDK | SDK oficial de TypeScript de Anthropic (`@anthropic-ai/sdk`). 🔍 Consultar la documentación vigente (y la skill `claude-api` en Claude Code) antes de escribir el código; no adivinar firmas. |
-| Modelo por defecto | `claude-opus-5-5` (configurable; sin sufijos de fecha). |
+| Modelo por defecto | `claude-opus-5-5` (configurable; sin sufijos de fecha). Desde v1.1, el reparto opcional por clase de caso pregunta antes a un modelo más barato y escala a este ([ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md)). |
 | Effort | `low` (configurable) vía `output_config.effort`. En Opus 5.5 el thinking no puede desactivarse; se controla con effort. |
 | Salida estructurada | `output_config.format` con JSON Schema de `RemediationProposal` (sin `usage`/`model`, que añade el adaptador), usando el helper de parseo y validación del SDK. |
 | `max_tokens` | 🟡 8000 por llamada (cota de coste: ≤ $0,16 de salida por llamada a precios vigentes). Si `stop_reason == "max_tokens"` → salida inválida. |
@@ -1358,6 +1358,9 @@ Igual que el comentario, más detalle de analizadores (versión, duración, esta
 | `agent.provider` | enum | `anthropic` | `anthropic` |
 | `agent.model` | string | `claude-opus-5-5` | IDs de modelo válidos |
 | `agent.effort` | enum | `low` | `low`, `medium`, `high` |
+| `agent.routing.enabled` | bool | `false` | — (v1.1, ADR-035) |
+| `agent.routing.model` | string | `claude-sonnet-5-5` | IDs de modelo válidos |
+| `agent.routing.classes` | enum[] | `["literal"]` | clases de caso de ADR-034 |
 | `bots.dependencyUpdateAuthors` | string[] | `["dependabot[bot]","renovate[bot]"]` | — |
 | `evidence.artifactRetentionDays` | int | `90` | 1–90/400 (según visibilidad) |
 | `publish.identity` | enum | `github-token` | `github-token`, `github-app` |
@@ -1477,7 +1480,7 @@ Supuestos: repo privado, GitHub Free, 100 PRs/mes, 10 % con remediaciones, 5 rem
 
 1. Solo los jobs necesarios (camino rápido `analyze → publish`; `propose` solo con candidatos y clave; `verify-dynamic` solo si quedan candidatos).
 2. Timeouts por job; `verify-dynamic` configurable con máximo duro de 30 min.
-3. Agente: `max_tokens` fijo, tope de 5 por PR, máximo 1 reintento por salida inválida.
+3. Agente: `max_tokens` fijo, tope de 5 por PR, máximo 1 reintento por salida inválida. Desde v1.1, como máximo `2 × maxPerPullRequest` peticiones por PR, incluidos reintentos y escalados ([ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md)).
 4. Clave dedicada con créditos prepago sin recarga automática (o límite de gasto del workspace).
 5. Tokens, coste estimado y minutos por job en el informe y en `remediation-run.json`.
 6. Artefactos ≤ 2 MB por ejecución (compresión, logs truncados).

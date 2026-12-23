@@ -1,6 +1,8 @@
 import { isDependencyLocation, projectDirOf } from '../domain/index.ts';
 import type {
   Decision,
+  Escalation,
+  EscalationReason,
   Finding,
   ModeReason,
   Remediation,
@@ -136,7 +138,7 @@ function decisionText(run: RunRecord, d: Decision | undefined): string {
   if (d.action === 'abstain') {
     return d.code.startsWith('DETECT_ONLY')
       ? `Detection only (${code(d.code)})`
-      : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? '')}${d.agent ? `; ${code(d.agent.model)}` : ''})`;
+      : `Not remediated (${code(d.code)}: ${cell(CODE_TEXT[d.code] ?? '')}${d.agent ? `; ${code(d.agent.model)}${escalationText(d.agent.escalations)}` : ''})`;
   }
   const r = remediationFor(run, d.findingId);
   if (!r) return 'Fix proposed';
@@ -416,13 +418,28 @@ function changeLine(r: Remediation): string {
   }
   const agent = r.agent;
   const by = agent
-    ? ` — proposed by ${code(agent.model)} (${code(agent.promptTemplateVersion)})`
+    ? ` — proposed by ${code(agent.model)} (${code(agent.promptTemplateVersion)}${
+        agent.caseClass ? `, case class ${code(agent.caseClass)}` : ''
+      })${escalationText(agent.escalations)}`
     : '';
   // The rationale is model output about untrusted code: shown only inside a code span.
   const why = agent?.rationale
     ? `\n  - Rationale given by the model: ${code(agent.rationale.slice(0, 300))}`
     : '';
   return `- \`fix(security)\`: parameterized the ${plan.driver} query at ${code(`${plan.filePath}:${plan.callRange.line}`)}${by}${why}`;
+}
+
+const ESCALATION_TEXT: Record<EscalationReason, string> = {
+  refused: 'refused',
+  'invalid-output': 'gave no valid answer',
+  unavailable: 'was unavailable',
+  'precheck-failed': 'proposed a change that failed the pre-check',
+};
+
+/** The models passed over before the one that proposed the fix (ADR-035). */
+function escalationText(escalations: readonly Escalation[] | undefined): string {
+  if (!escalations?.length) return '';
+  return `, after ${escalations.map((e) => `${code(e.model)} ${ESCALATION_TEXT[e.reason]}`).join(' and ')}`;
 }
 
 function summaryText(run: RunRecord, fixes: readonly Remediation[], originalPr: number): string {

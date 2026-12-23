@@ -41,6 +41,36 @@ export function classifySqliCase(f: SqliCaseFeatures): SqliCaseClass {
   return 'literal';
 }
 
+/** Routing by case class (ADR-035): off unless the adopter turns it on in the base branch. */
+export interface AgentRouting {
+  readonly enabled: boolean;
+  /** Cheaper model tried first for the classes listed. */
+  readonly model: string;
+  readonly classes: readonly SqliCaseClass[];
+}
+
+/**
+ * Models to ask, in order, for a context of class `caseClass` (ADR-035). The chain only climbs:
+ * the cheaper model first when routing sends the class to it, then the configured model.
+ */
+export function modelChain(
+  agent: { readonly model: string; readonly routing: AgentRouting },
+  caseClass: SqliCaseClass,
+): readonly string[] {
+  const { routing } = agent;
+  return routing.enabled && routing.classes.includes(caseClass) && routing.model !== agent.model
+    ? [routing.model, agent.model]
+    : [agent.model];
+}
+
+/** Why a model's answer was not the last word and the next model was asked (ADR-035). */
+export type EscalationReason = 'refused' | 'invalid-output' | 'unavailable' | 'precheck-failed';
+
+export interface Escalation {
+  readonly model: string;
+  readonly reason: EscalationReason;
+}
+
 /** Everything an agent provider receives about one finding (docs §13.3). Nothing else is sent. */
 export interface RemediationRequest {
   readonly findingId: string;
@@ -85,12 +115,15 @@ export type RemediationProposal =
       readonly rationale: string;
       readonly usage: ProviderUsage;
       readonly model: string;
+      /** HTTP requests sent, retries included. */
+      readonly requests: number;
     }
   | {
       readonly status: 'declined';
       readonly reason: string;
       readonly usage: ProviderUsage;
       readonly model: string;
+      readonly requests: number;
     };
 
 export interface AgentRecord {
@@ -101,6 +134,9 @@ export interface AgentRecord {
   readonly contextSha256: string;
   readonly usage: ProviderUsage;
   readonly rationale: string;
+  readonly caseClass?: SqliCaseClass;
+  /** Models asked before the one that produced the proposal, and why each was passed over. */
+  readonly escalations?: readonly Escalation[];
 }
 
 /** A SQL injection finding prepared by `analyze` for the `propose` job. */
@@ -118,7 +154,12 @@ export type ProposalOutcome = {
   readonly usage?: ProviderUsage;
   readonly model?: string;
   readonly contextSha256?: string;
+  /** Models asked. */
   readonly attempts: number;
+  readonly caseClass?: SqliCaseClass;
+  readonly escalations?: readonly Escalation[];
+  /** HTTP requests sent to the provider for this context, retries and escalations included. */
+  readonly requests?: number;
 } & (
   | {
       readonly status: 'proposed';

@@ -133,6 +133,8 @@ Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-
 
 **Hecho cuando** una ronda con Opus, Sonnet y Haiku, dentro del presupuesto de D3, produce para cada clase el número de arreglos verificados, declinados correctos y arreglos erróneos publicables.
 
+**Estado (v1.1).** Hecho: [ADR-034](adr/ADR-034-conjunto-de-calidad-ampliado.md).
+
 ### C2. Reparto por clase de caso (v1.1)
 
 **Cambio.**
@@ -144,6 +146,8 @@ Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-
 
 **Hecho cuando** cumple el criterio de v1.1 de ADR-022 con los umbrales de D1: ningún arreglo erróneo publicable en el conjunto ampliado, incluida la parte reservada.
 
+**Estado (v1.1).** Hecho: [ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md). Sonnet 5.5 cumple D1 en la clase `literal`.
+
 ### C3. Escalado y resiliencia (v1.1)
 
 **Cambio.**
@@ -153,11 +157,15 @@ Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-
 
 **Pruebas.** Unitarias para cada transición. Un E2E reutiliza S17: con una clave rechazada no hay escalado posible y el motor se abstiene sin gastar nada.
 
+**Estado (v1.1).** Hecho: [ADR-035](adr/ADR-035-reparto-y-escalado-de-modelos.md), escenarios S17b, S29 y S30. Los declives del modelo barato no escalan.
+
 ### C4. Señal de arreglo revertido (v1.1, opcional)
 
 **Hoy.** ADR-022 la lista como no registrada.
 
 **Cambio.** Al registrar el desenlace (`remediation-outcome.json`), anotar si un commit posterior del PR original revierte un arreglo fusionado. Es opcional: decide si merece la pena según cuántos PRs de arreglo se fusionan en la práctica.
+
+**Estado (v1.1).** Aplazado a v1.2 por falta de datos: [ADR-036](adr/ADR-036-senal-de-arreglo-revertido-aplazada.md).
 
 ### C5. Bucle de mejora supervisada (v1.2)
 
