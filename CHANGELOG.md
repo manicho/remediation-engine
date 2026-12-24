@@ -11,6 +11,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `remediation-fix-states.json` no longer says `kept` when the vulnerable version of a dependency is
   back in its place and npm has moved the other copies of the package around.
+- A slow test suite no longer discards correct fixes. When the tests ran out of time with the fixes
+  and the original code finished them in about as long, the engine called it a regression. It now
+  reports them as not run (`TIMEOUT`). A suite that the original code finishes clearly faster still
+  counts as a regression.
 
 ## [1.3.1] - 2026-12-24
 
