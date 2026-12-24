@@ -92,6 +92,21 @@ describe('state of the merged fixes: npm dependencies', () => {
     expect((await close(gh)).states).toEqual([state]);
   });
 
+  it('the vulnerable version back in its place, with as many copies of both as after the fix', async () => {
+    const copies = (top: string, holder: string, nested: string) =>
+      lock(
+        { 'node_modules/json5': top, [`node_modules/${holder}/node_modules/json5`]: nested },
+        { json5: '^2.2.1' },
+      );
+    const gh = new FakeGitHub({ [LOCK]: copies('2.2.1', 'b', '2.2.2') });
+    // npm moved the copies when it updated the package.
+    const fixed = { [LOCK]: copies('2.2.2', 'a', '2.2.1') };
+    gh.merge(gh.openFix([{ files: fixed, plan: dep('json5', '2.2.1', '2.2.2') }]));
+    expect((await close(gh)).states).toEqual(['kept']);
+    gh.push({ [LOCK]: copies('2.2.1', 'b', '2.2.2') });
+    expect((await close(gh)).states).toEqual(['reverted']);
+  });
+
   it('judges each dependency, also in a subdirectory', async () => {
     const at = (a: string, b: string) => ({
       'app/package-lock.json': lock({ 'node_modules/@x/a': a, 'node_modules/b': b }),

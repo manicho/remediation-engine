@@ -270920,7 +270920,8 @@ function judgeFix(target, before, after, current) {
     was.map((i) => i.scope).filter((s) => count2(was, removed, /* @__PURE__ */ new Set([s])) > count2(fixed, removed, /* @__PURE__ */ new Set([s])))
   );
   if (places.size === 0) return undetermined("fix-not-recognized");
-  if (count2(now, put) >= count2(fixed, put) && count2(now, removed) <= count2(fixed, removed)) {
+  if (count2(now, put) >= count2(fixed, put) && count2(now, removed) <= count2(fixed, removed) && // npm can move the copies of a package around: the totals fit, but the old one is back.
+  count2(now, removed, places) <= count2(fixed, removed, places)) {
     return { state: "kept" };
   }
   if (count2(now, removed, places) >= count2(was, removed, places) && count2(now, put) <= count2(was, put)) {

@@ -97,7 +97,12 @@ export function judgeFix(
   );
   if (places.size === 0) return undetermined('fix-not-recognized');
 
-  if (count(now, put) >= count(fixed, put) && count(now, removed) <= count(fixed, removed)) {
+  if (
+    count(now, put) >= count(fixed, put) &&
+    count(now, removed) <= count(fixed, removed) &&
+    // npm can move the copies of a package around: the totals fit, but the old one is back.
+    count(now, removed, places) <= count(fixed, removed, places)
+  ) {
     return { state: 'kept' };
   }
   if (

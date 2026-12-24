@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `remediation-fix-states.json` no longer says `kept` when the vulnerable version of a dependency is
+  back in its place and npm has moved the other copies of the package around.
+
 ## [1.3.1] - 2026-12-24
 
 ### Fixed

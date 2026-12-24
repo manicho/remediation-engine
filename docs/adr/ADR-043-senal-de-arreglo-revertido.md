@@ -11,7 +11,7 @@
 
 Siguen sin existir. El responsable del proyecto ha decidido implementarla igualmente, sin esperar a esas condiciones.
 
-**La señal solo está probada con escenarios sintéticos**: repositorios de git creados por las pruebas y PRs abiertos por el driver de aceptación. Ningún dato dice con qué frecuencia se equivoca o se abstiene con reversiones hechas por personas en proyectos reales.
+**La señal solo está probada con escenarios sintéticos**: repositorios de git creados por las pruebas y PRs abiertos por el driver de aceptación. Ningún dato dice con qué frecuencia se equivoca o se abstiene con reversiones hechas por personas en proyectos reales. Desde el 2026-12-24 hay una medición con historiales públicos ([ADR-045](ADR-045-medicion-de-la-senal-de-arreglo-revertido.md)).
 
 ## Decisión
 
