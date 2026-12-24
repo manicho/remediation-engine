@@ -59,6 +59,12 @@ export interface DynamicVerificationInput {
 
 const CHECKS: readonly DynamicCheckId[] = ['V8', 'V9', 'V10'];
 const TAIL_LINES = 40;
+/**
+ * A command cut off with the fixes only counts as slower than the original when the original
+ * finished within this share of the time it was given. The baseline has more time left and a warm
+ * npm cache, so a slow suite can finish there and not with the fixes.
+ */
+const CLEARLY_FASTER = 0.8;
 
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
@@ -126,15 +132,24 @@ export async function verifyDynamic(input: DynamicVerificationInput): Promise<Dy
     : undefined;
 
   const installBroke = broken(first.install);
+  const clearlyFaster = (step: Step): boolean =>
+    second !== undefined && second.ms[step] < first.ms[step] * CLEARLY_FASTER;
   return [
     judgeCheck(
       'V8',
       installBroke ? first.install : first.build,
       installBroke ? second?.install : second?.build,
       first.ms.install + first.ms.build,
+      clearlyFaster(installBroke ? 'install' : 'build'),
     ),
-    judgeCheck('V9', first.typecheck, second?.typecheck, first.ms.typecheck),
-    judgeCheck('V10', first.test, second?.test, first.ms.test),
+    judgeCheck(
+      'V9',
+      first.typecheck,
+      second?.typecheck,
+      first.ms.typecheck,
+      clearlyFaster('typecheck'),
+    ),
+    judgeCheck('V10', first.test, second?.test, first.ms.test, clearlyFaster('test')),
   ];
 }
 
@@ -144,6 +159,7 @@ function judgeCheck(
   patched: Outcome,
   baseline: Outcome | undefined,
   durationMs: number,
+  baselineClearlyFaster: boolean,
 ): DynamicCheck {
   const as = (status: VerificationStatus, reasonCode: Reason): DynamicCheck => ({
     checkId,
@@ -162,6 +178,9 @@ function judgeCheck(
       if (baseline?.kind === 'failed') return as('Failed', 'BASELINE_ALREADY_FAILING');
       if (baseline?.kind === 'blocked' && baseline.reason === 'INSTALL_FAILED') {
         return as('Failed', 'BASELINE_ALREADY_FAILING');
+      }
+      if (patched.kind === 'timeout' && baseline?.kind === 'passed' && !baselineClearlyFaster) {
+        return as('Not Run', 'TIMEOUT');
       }
       if (baseline?.kind === 'passed' || baseline?.kind === 'absent')
         return as('Failed', 'REGRESSION');

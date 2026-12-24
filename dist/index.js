@@ -273421,6 +273421,7 @@ import { access, readFile as readFile12 } from "node:fs/promises";
 import { join as join16 } from "node:path";
 var CHECKS = ["V8", "V9", "V10"];
 var TAIL_LINES = 40;
+var CLEARLY_FASTER = 0.8;
 var exists = (path3) => access(path3).then(
   () => true,
   () => false
@@ -273461,18 +273462,26 @@ async function verifyDynamic(input) {
     test: broken(first.test)
   }) : void 0;
   const installBroke = broken(first.install);
+  const clearlyFaster = (step) => second !== void 0 && second.ms[step] < first.ms[step] * CLEARLY_FASTER;
   return [
     judgeCheck(
       "V8",
       installBroke ? first.install : first.build,
       installBroke ? second?.install : second?.build,
-      first.ms.install + first.ms.build
+      first.ms.install + first.ms.build,
+      clearlyFaster(installBroke ? "install" : "build")
     ),
-    judgeCheck("V9", first.typecheck, second?.typecheck, first.ms.typecheck),
-    judgeCheck("V10", first.test, second?.test, first.ms.test)
+    judgeCheck(
+      "V9",
+      first.typecheck,
+      second?.typecheck,
+      first.ms.typecheck,
+      clearlyFaster("typecheck")
+    ),
+    judgeCheck("V10", first.test, second?.test, first.ms.test, clearlyFaster("test"))
   ];
 }
-function judgeCheck(checkId, patched, baseline, durationMs) {
+function judgeCheck(checkId, patched, baseline, durationMs, baselineClearlyFaster) {
   const as = (status, reasonCode) => ({
     checkId,
     status,
@@ -273490,6 +273499,9 @@ function judgeCheck(checkId, patched, baseline, durationMs) {
       if (baseline?.kind === "failed") return as("Failed", "BASELINE_ALREADY_FAILING");
       if (baseline?.kind === "blocked" && baseline.reason === "INSTALL_FAILED") {
         return as("Failed", "BASELINE_ALREADY_FAILING");
+      }
+      if (patched.kind === "timeout" && baseline?.kind === "passed" && !baselineClearlyFaster) {
+        return as("Not Run", "TIMEOUT");
       }
       if (baseline?.kind === "passed" || baseline?.kind === "absent")
         return as("Failed", "REGRESSION");

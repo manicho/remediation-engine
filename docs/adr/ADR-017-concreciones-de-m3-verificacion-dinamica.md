@@ -40,6 +40,7 @@ Riesgo residual (T4, sin cambios): el código del PR puede falsificar un `Passed
 
 - Fallo parcheado y baseline correcto → `Failed`/`REGRESSION`; baseline también fallido (incluida su instalación) → `Failed`/`BASELINE_ALREADY_FAILING` (no bloquea).
 - Baseline que no termina: si el código parcheado falló con error → `Failed`/`TIMEOUT` (bloquea); si ambos agotan el tiempo → `Not Run`/`TIMEOUT`.
+- El código parcheado agota el tiempo y el baseline termina bien: solo es `Failed`/`REGRESSION` si el baseline tardó menos del 80 % del tiempo que tuvo el parcheado en ese paso; si no, `Not Run`/`TIMEOUT`. El baseline dispone de más tiempo y de la caché de npm ya llena, así que una suite lenta puede caber solo en él. Antes se contaba siempre como regresión y se descartaban arreglos correctos (corregido el 2026-12-24, visto al probar el motor con un proyecto grande).
 - Cualquier `Failed` distinto de `BASELINE_ALREADY_FAILING` descarta **todas** las remediaciones (`DISCARD_COMBINED_REGRESSION`).
 - La comparación es por código de salida: si la suite ya fallaba, una regresión añadida no se distingue (se declara en el informe).
 

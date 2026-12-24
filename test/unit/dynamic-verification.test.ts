@@ -1,16 +1,19 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ARTIFACT_FILES, writeArtifact } from '../../src/audit/index.ts';
+import { DEFAULT_CONFIG } from '../../src/config/index.ts';
 import type { DynamicCheck, Remediation } from '../../src/domain/index.ts';
 import { ProcessToolRunner } from '../../src/execution/index.ts';
+import type { ToolCommand, Workspace } from '../../src/execution/index.ts';
 import { main } from '../../src/main.ts';
 import { createLogger } from '../../src/shared/index.ts';
 import {
   applyDynamicRules,
   projectNodeVersion,
   quoteUntrusted,
+  verifyDynamic,
 } from '../../src/verification/index.ts';
 import { analysis } from '../helpers/records.ts';
 
@@ -99,6 +102,106 @@ describe('Rule R', () => {
       'DISCARD_VERIFICATION_NOT_RUN',
       'DISCARD_VERIFICATION_NOT_RUN',
     ]);
+  });
+});
+
+describe('a command that runs out of time with the fixes', () => {
+  const MINUTE = 60_000;
+
+  /** Runs the whole job on a fake clock. Each command needs the given time and then succeeds. */
+  const run = async (needs: (pass: 'patched' | 'baseline', command: string) => number) => {
+    const root = mkdtempSync(join(tmpdir(), 're-dyn-'));
+    const checkout = (dir: string) => {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'package-lock.json'), '{}');
+      writeFileSync(
+        join(dir, 'package.json'),
+        JSON.stringify({ scripts: { build: 'build', test: 'vitest' } }),
+      );
+      return {
+        dir,
+        applyPatch: async () => null,
+        addWorktree: async (path: string) => checkout(path),
+      } as unknown as Workspace;
+    };
+    let clock = 0;
+    const results = await verifyDynamic({
+      head: checkout(join(root, 'head')),
+      headSha: 'a'.repeat(40),
+      scratchDir: root,
+      config: DEFAULT_CONFIG,
+      remediations: [remediation('a', 'patch')],
+      log: () => undefined,
+      now: () => clock,
+      runner: {
+        run: async (cmd: ToolCommand) => {
+          const pass = cmd.cwd?.endsWith('patched') ? 'patched' : 'baseline';
+          const wanted = needs(pass, [cmd.command, ...cmd.args].join(' '));
+          const durationMs = Math.min(wanted, cmd.timeoutMs);
+          clock += durationMs;
+          const timedOut = wanted > cmd.timeoutMs;
+          return {
+            exitCode: timedOut ? null : 0,
+            stdout: '',
+            stderr: '',
+            timedOut,
+            truncated: false,
+            durationMs,
+          };
+        },
+      },
+    });
+    return results.map((c) => `${c.checkId} ${c.status} ${c.reasonCode}`);
+  };
+
+  type Needs = Record<'npm ci' | 'build' | 'npm test', number>;
+  const minutes =
+    (patched: Needs, baseline: Needs) => (pass: 'patched' | 'baseline', command: string) => {
+      const needs = pass === 'patched' ? patched : baseline;
+      const step = command.startsWith('npm ci')
+        ? 'npm ci'
+        : command.endsWith('npm test')
+          ? 'npm test'
+          : 'build';
+      return needs[step] * MINUTE;
+    };
+
+  it('is not a regression when the original code needed about as long', async () => {
+    // The second install is faster because the npm cache is warm, so the same suite now fits.
+    const out = await run(
+      minutes(
+        { 'npm ci': 1, build: 0.1, 'npm test': 7 },
+        { 'npm ci': 0.2, build: 0.1, 'npm test': 7 },
+      ),
+    );
+    expect(out).toEqual(['V8 Passed OK', 'V9 Not Applicable NO_TSCONFIG', 'V10 Not Run TIMEOUT']);
+  });
+
+  it('is not a regression when no time was left to start it', async () => {
+    const out = await run(
+      minutes(
+        { 'npm ci': 0.5, build: 7, 'npm test': 1 },
+        { 'npm ci': 0.5, build: 5, 'npm test': 1 },
+      ),
+    );
+    expect(out).toEqual(['V8 Passed OK', 'V9 Not Applicable NO_TSCONFIG', 'V10 Not Run TIMEOUT']);
+  });
+
+  it('is a regression when the original code is clearly faster', async () => {
+    const hangs = await run(
+      minutes(
+        { 'npm ci': 1, build: 0.1, 'npm test': 60 },
+        { 'npm ci': 1, build: 0.1, 'npm test': 1 },
+      ),
+    );
+    expect(hangs).toContain('V10 Failed REGRESSION');
+    const buildHangs = await run(
+      minutes(
+        { 'npm ci': 1, build: 60, 'npm test': 1 },
+        { 'npm ci': 1, build: 0.1, 'npm test': 1 },
+      ),
+    );
+    expect(buildHangs).toContain('V8 Failed REGRESSION');
   });
 });
 
