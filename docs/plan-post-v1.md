@@ -10,7 +10,7 @@ El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, l
 
 Las versiones v1.0.1, v1.1, v1.2, v1.3 y v1.3.1 están publicadas. Sigue abierto:
 
-- **C4**: la señal de arreglo revertido solo está probada con escenarios sintéticos. Conectarla al bucle de mejora espera los datos que enumera [ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md).
+- **C4**: la señal de arreglo revertido acierta con las dependencias de 120 historiales públicos ([ADR-045](adr/ADR-045-medicion-de-la-senal-de-arreglo-revertido.md)). Conectarla al bucle de mejora sigue esperando desenlaces de SQLi de repositorios adoptantes y el motivo de cada reversión ([ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md)).
 - **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida.
 - **B7**: que una corrección de una línea antigua no mueva `v1` solo se puede probar cuando exista v2.
 
