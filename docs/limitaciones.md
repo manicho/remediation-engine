@@ -30,5 +30,6 @@
 
 - Los PRs de forks y de bots de dependencias solo reciben detección. En los de forks, el informe está en el resumen del job, porque su token no puede comentar.
 - Con `GITHUB_TOKEN`, los checks del PR de arreglo esperan aprobación. El [modo App](instalacion.md#modo-app) lo evita.
+- Si el PR original se cierra sin fusionar cuando tiene un conflicto, o después de que cambie su rama base, GitHub puede no lanzar la ejecución del cierre. El PR de arreglo y su rama `remediation-engine/pr-<N>` se quedan entonces, y hay que cerrarlo y borrarla a mano ([ADR-029](adr/ADR-029-pr-cerrado-durante-la-ejecucion.md)).
 - El desenlace de un arreglo se guarda en un artefacto que caduca. Que se fusionara no prueba que fuera correcto.
 - El motor registra si un arreglo fusionado se revirtió, pero solo hasta que termina el PR original y solo si vuelve el mismo código o la misma versión. Una reversión escrita de otra forma, o en un archivo movido, queda como no determinada. La señal solo se ha probado con escenarios sintéticos ([ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md)).

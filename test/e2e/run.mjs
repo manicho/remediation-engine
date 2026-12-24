@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { api, apiWithBody, gh, noreplyIdentity, sleep } from './lib.mjs';
-import { MARKER, buildScenarios } from './scenarios.mjs';
+import { MARKER, WITHDRAWN, buildScenarios } from './scenarios.mjs';
 import { assertSchema } from '../../src/shared/index.ts';
 
 const REPO = process.env.E2E_REPO ?? 'manicho/remediation-engine-e2e';
@@ -218,6 +218,11 @@ async function createFork(owner) {
 }
 
 const remediationBranch = (n) => `remediation-engine/pr-${n}`;
+const remediationBranchExists = (n) =>
+  gh(['api', `repos/${REPO}/git/ref/heads/${remediationBranch(n)}`], { allowFailure: true }) !==
+  null;
+/** Tries to close the pull request inside the window of S38 before giving up. */
+const CLOSE_ATTEMPTS = 4;
 
 /** Facts the scenarios assert on: engine comment, run record, and the second pull request. */
 function collect(run, { prNumber, headBranch, headSha }) {
@@ -240,10 +245,7 @@ function collect(run, { prNumber, headBranch, headSha }) {
     headBranch,
     headSha,
     remediationPr: undefined,
-    remediationBranchExists:
-      gh(['api', `repos/${REPO}/git/ref/heads/${remediationBranch(prNumber)}`], {
-        allowFailure: true,
-      }) !== null,
+    remediationBranchExists: remediationBranchExists(prNumber),
   };
   if (rem) {
     const commits = api(`repos/${REPO}/pulls/${rem.number}/commits?per_page=100`);
@@ -515,10 +517,7 @@ async function closeFlow(base0, ctx) {
   );
   ctx.closed = {
     secondPrState: rem?.state,
-    branchDeleted:
-      gh(['api', `repos/${REPO}/git/ref/heads/${remediationBranch(base0.prNumber)}`], {
-        allowFailure: true,
-      }) === null,
+    branchDeleted: !remediationBranchExists(base0.prNumber),
   };
   failures.push(...closeChecks(ctx));
   return failures;
@@ -531,11 +530,12 @@ const closeChecks = (ctx) => {
 };
 
 /** Waits until a run reaches verification, when publish is the next job, and returns its id. */
-async function waitForVerification(headSha) {
+async function waitForVerification(headSha, since = 0) {
   const deadline = Date.now() + 8 * 60_000;
   while (Date.now() < deadline) {
-    const run = api(`repos/${REPO}/actions/runs?head_sha=${headSha}&event=pull_request&per_page=5`)
-      .workflow_runs[0];
+    const run = api(
+      `repos/${REPO}/actions/runs?head_sha=${headSha}&event=pull_request&per_page=5`,
+    ).workflow_runs.find((r) => new Date(r.created_at).getTime() >= since);
     if (run) {
       const jobs = api(`repos/${REPO}/actions/runs/${run.id}/jobs?per_page=50`).jobs;
       if (jobs.some((j) => /Verify/.test(j.name) && j.status !== 'queued')) return run.id;
@@ -543,6 +543,43 @@ async function waitForVerification(headSha) {
     await sleep(3000);
   }
   throw new Error(`Timed out waiting for the verification of ${headSha}`);
+}
+
+/** Waits until `publish` starts writing in a run: its step runs, or its branch already exists. */
+async function waitForPublication(runId, prNumber) {
+  const deadline = Date.now() + 10 * 60_000;
+  while (Date.now() < deadline) {
+    const { jobs } = api(`repos/${REPO}/actions/runs/${runId}/jobs?per_page=50`);
+    const job = jobs.find((j) => /Publish$/.test(j.name));
+    const step = job?.steps?.find((s) => s.name === 'Publish');
+    if (step && step.status !== 'queued' && step.status !== 'pending') return;
+    if (job?.status === 'completed' || remediationBranchExists(prNumber)) return;
+    await sleep(job?.status === 'in_progress' ? 300 : 2000);
+  }
+  throw new Error(`Timed out waiting for the publication of run ${runId}`);
+}
+
+/**
+ * S38 (ADR-029): closes the pull request while `publish` writes. The window lasts seconds and
+ * GitHub reports the steps late, so a close that misses it is repeated by reopening the pull
+ * request, which starts another run. Returns the last run it closed the pull request in.
+ */
+async function closeDuringPublish(id, { prNumber, headSha }) {
+  const pulls = `repos/${REPO}/pulls/${prNumber}`;
+  let since = 0;
+  for (let attempt = 1; ; attempt++) {
+    const runId = await waitForVerification(headSha, since);
+    await waitForPublication(runId, prNumber);
+    const closedAt = Date.now();
+    gh(['api', '--method', 'PATCH', pulls, '-f', 'state=closed']);
+    const run = await waitForAttempt(runId, 1);
+    const { detail, status } = downloadRecord(run).record?.publication.remediation ?? {};
+    log(`${id}: closed #${prNumber} during run ${runId}: ${detail ?? status}`);
+    const cleanup = await cleanupRunOf(headSha, closedAt - 5000);
+    if (WITHDRAWN.test(detail ?? '') || attempt === CLOSE_ATTEMPTS) return { runId, cleanup };
+    since = Date.now() - 5000;
+    gh(['api', '--method', 'PATCH', pulls, '-f', 'state=open']);
+  }
 }
 
 /** S8: pushes a new commit to the pull request while the first run is in flight. */
@@ -718,6 +755,12 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
     gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${pr.number}`, '-f', 'state=closed']);
     log(`${id}: closed #${pr.number} during run ${closedRun}`);
   }
+  let closeCleanup;
+  if (def.flow === 'close-during-publish') {
+    const closed = await closeDuringPublish(id, { prNumber: pr.number, headSha });
+    closedRun = closed.runId;
+    closeCleanup = closed.cleanup;
+  }
   // Closing adds a cleanup run on the same commit: the one to check is the run it interrupted.
   let last = await waitForRun(headSha);
   const base0 = { prNumber: pr.number, headBranch: head, headSha };
@@ -739,6 +782,9 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
   const ctx = collect(run, base0);
   failures.push(...baseFailures(run, ctx, def), ...def.check(ctx));
 
+  if (def.flow === 'close-during-publish' && closeCleanup?.conclusion !== 'success') {
+    failures.push(`FAILED: the cleanup run ends well (got: ${closeCleanup?.conclusion})`);
+  }
   if (def.flow === 'idempotency') {
     failures.push(...(await idempotencyFlow(run, base0, ctx, identity)));
   }
@@ -935,8 +981,11 @@ async function runAll() {
   const unknown = ids.filter((id) => !scenarios[id]);
   if (unknown.length > 0) throw new Error(`Unknown scenarios: ${unknown.join(', ')}`);
   const results = [];
-  const pending = [...ids];
-  // Scenarios share nothing: each one has its own branches and pull requests.
+  // S28 writes to the default branch. GitHub may start no run for a pull request that closes right
+  // after its base branch changes (ADR-029), so it waits for the scenarios that close theirs.
+  const alone = ids.filter((id) => scenarios[id].flow === 'dependabot');
+  let pending = ids.filter((id) => !alone.includes(id));
+  // The others share nothing: each one has its own branches and pull requests.
   const lane = async () => {
     for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
       const def = scenarios[id];
@@ -957,6 +1006,8 @@ async function runAll() {
     }
   };
   await Promise.all(Array.from({ length: Number(flag('jobs') ?? 1) }, lane));
+  pending = alone;
+  await lane();
   results.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   for (const r of results) {
     log(

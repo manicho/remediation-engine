@@ -8,12 +8,12 @@ El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, l
 
 ## Pendiente
 
-Las versiones v1.0.1, v1.1, v1.2 y v1.3 están publicadas. Lo que sigue abierto depende de datos o situaciones que aún no existen:
+Las versiones v1.0.1, v1.1, v1.2 y v1.3 están publicadas. Sigue abierto:
 
 - **C4**: la señal de arreglo revertido solo está probada con escenarios sintéticos. Conectarla al bucle de mejora espera los datos que enumera [ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md).
 - **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida.
 - **B7**: que una corrección de una línea antigua no mueva `v1` solo se puede probar cuando exista v2.
-- **A2**: el cierre durante la publicación tiene pruebas unitarias, pero no escenario E2E ([ADR-028](adr/ADR-028-aceptacion-del-mvp.md)).
+- **Cierres sin ejecución**: GitHub no siempre lanza la limpieza al cerrar un PR sin fusionar ([ADR-029](adr/ADR-029-pr-cerrado-durante-la-ejecucion.md)). Falta decidir si el motor retira en otra ejecución los PRs de arreglo que se quedan.
 
 ## Resumen
 
@@ -69,6 +69,8 @@ Se aceptaron el 2026-12-21 con los valores propuestos y constan en [ADR-030](adr
 **Pruebas.** Una unitaria con un SCM falso que cambia el estado del PR justo después de crear la rama, y otra justo después de crear el PR. En ambas, al terminar no quedan ni rama ni PR.
 
 **Hecho cuando** pasan esas pruebas y S21 sigue en verde. Se actualiza ADR-029.
+
+**Estado.** Hecho en v1.0.1. El escenario S38 lo prueba de extremo a extremo desde el 2026-12-24.
 
 ### A3. Cobertura exigida en CI
 

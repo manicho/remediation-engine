@@ -200,6 +200,38 @@ const outcomeOf = (record, pkg) => {
 const PATCHABLE = { 'ansi-regex': '5.0.0', json5: '^2.2.1' };
 /** Has a single old advisory whose only fix is a minor step (4.0.0 -> 4.1.3). */
 const MINOR = { 'ansi-regex': '5.0.0', 'tough-cookie': '4.0.0' };
+/**
+ * Each one has a patch without known vulnerabilities. A commit per fix keeps `publish` writing for
+ * several seconds, enough to close the pull request meanwhile.
+ */
+const MANY = {
+  'ansi-html': '0.0.7',
+  'ansi-regex': '5.0.0',
+  async: '2.6.3',
+  braces: '3.0.2',
+  'color-string': '1.5.4',
+  'glob-parent': '5.1.1',
+  'hosted-git-info': '2.8.8',
+  ini: '1.3.5',
+  json5: '2.2.1',
+  'kind-of': '6.0.2',
+  'loader-utils': '2.0.2',
+  'merge-deep': '3.0.2',
+  micromatch: '4.0.5',
+  minimist: '1.2.5',
+  'node-fetch': '2.6.6',
+  'normalize-url': '4.5.0',
+  'nth-check': '2.0.0',
+  'path-parse': '1.0.6',
+  'set-value': '4.0.0',
+  ssri: '6.0.1',
+  tmpl: '1.0.4',
+  'trim-newlines': '3.0.0',
+  'word-wrap': '1.2.3',
+  y18n: '4.0.0',
+};
+/** The engine published the fixes and then found the pull request closed (ADR-029). */
+export const WITHDRAWN = /while the fixes were being published; they were withdrawn/;
 const nodeScript = (code) => `node -e "${code}"`;
 
 /** The lockfile entry of `pkg` with an integrity that no tarball has: `npm ci` cannot install it. */
@@ -881,6 +913,27 @@ export function buildScenarios(login) {
           ),
           ...must(!secondPr(c), 'no second pull request is opened'),
         ],
+      },
+      S38: {
+        title: 'Closing the pull request while the fixes are published: they are withdrawn',
+        files: () => npmFiles(MANY, '2022-11-01'),
+        flow: 'close-during-publish',
+        check: (c) => {
+          const { code, detail } = c.record?.publication.remediation ?? {};
+          return [
+            ...must(
+              code === 'PUBLISH_SKIPPED_PR_CLOSED' && WITHDRAWN.test(detail),
+              `the close falls inside the publication (got: ${code} ${detail})`,
+            ),
+            ...must(
+              secondPr(c)?.state === 'closed',
+              'the second pull request was opened and closed',
+            ),
+            ...must(!c.remediationBranchExists, 'the remediation branch is deleted'),
+            ...must(c.comments.length === 1, 'exactly one engine comment'),
+            ...must(c.comment?.includes(code), 'the comment says why nothing is published'),
+          ];
+        },
       },
       S9: {
         title: 'Combined fixes cause a test regression',
