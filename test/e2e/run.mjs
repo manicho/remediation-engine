@@ -527,8 +527,9 @@ async function closeFlow(base0, ctx) {
 const LEFTOVER_GRACE_MS = 10 * 60_000;
 
 /**
- * S39 (ADR-044): GitHub starts no run for a pull request closed after its base branch changed, so
- * nothing cleans up. A later run, of another pull request, must do it.
+ * S39 (ADR-044): GitHub starts no run for a pull request closed with a conflict, so nothing cleans
+ * up. A later run, of another pull request, must do it. A base branch that merely changed would not
+ * do: any lookup of the pull request, also by the engine, makes GitHub start the run again.
  */
 async function leftoversFlow(id, base0, ctx, { base, created, identity }) {
   const second = ctx.remediationPr?.number;
@@ -540,8 +541,7 @@ async function leftoversFlow(id, base0, ctx, { base, created, identity }) {
     upsertFile(REPO, branch, file, `${id}\n`, `test(e2e): ${id} change ${branch}`, identity);
 
   touch(base, 'src/base.txt');
-  // The original pull request is not read from here on: GitHub would then start the run.
-  await sleep(20_000);
+  await sleep(20_000); // GitHub sees the conflict.
   const closedAt = Date.now();
   gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${base0.prNumber}`, '-f', 'state=closed']);
   await sleep(LEFTOVER_GRACE_MS + 30_000);
