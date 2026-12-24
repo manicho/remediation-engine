@@ -87,4 +87,5 @@ Para conectarla haría falta:
 - Quedan como `undetermined` reversiones reales: a mano con otra forma de escribir la consulta, junto con un cambio de nombre de la función o moviendo el archivo.
 - Volver a interpolar el mismo valor cuenta como `reverted` aunque ahora se valide en otra parte. Dice que se deshizo el arreglo, no que el código sea vulnerable.
 - Un PR que se reabre y se vuelve a cerrar deja un registro por cierre. Vale el último.
+- Si GitHub no lanza la ejecución del cierre, no hay registro, como tampoco limpieza. Ocurrió una vez en la aceptación ([ADR-028](ADR-028-aceptacion-del-mvp.md)).
 - El artefacto caduca con la retención del repositorio, como el del desenlace.
