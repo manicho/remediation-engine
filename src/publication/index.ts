@@ -15,8 +15,9 @@ export {
   publishRemediations,
   publishedFixes,
   remediationBranch,
+  removeLeftovers,
 } from './publisher.ts';
-export type { FixCommit, PublishInput, ScmPort } from './publisher.ts';
+export type { FixCommit, Leftover, LeftoverInput, PublishInput, ScmPort } from './publisher.ts';
 export {
   TRAILER_BASE_SHA,
   TRAILER_ENGINE_VERSION,

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Remediation } from '../../src/domain/index.ts';
-import { GitHubApiError } from '../../src/github/index.ts';
+import { GitHubApiError, RequestLimitError } from '../../src/github/index.ts';
 import {
   applyUnifiedDiff,
   cleanupRemediation,
@@ -13,8 +13,10 @@ import {
   parseTrailers,
   publishRemediations,
   publishedFixes,
+  remediationBranch,
+  removeLeftovers,
 } from '../../src/publication/index.ts';
-import type { PublishInput, ScmPort } from '../../src/publication/index.ts';
+import type { LeftoverInput, PublishInput, ScmPort } from '../../src/publication/index.ts';
 import { sha256Hex } from '../../src/shared/index.ts';
 
 const git = (cwd: string, ...args: string[]): string =>
@@ -151,12 +153,17 @@ class FakeScm implements ScmPort {
       authorType: 'User',
     });
   }
-  getPullRequest = async () => ({
-    state: this.state,
+  /** When the original pull request ended, or that of another one by its number. */
+  closedAt = new Map<number, string>();
+  getPullRequest = async (n: number) => ({
+    state: this.closedAt.has(n) ? ('closed' as const) : this.state,
     headSha: this.headSha,
     headRef: 'feature',
     baseRef: 'main',
+    closedAt: this.closedAt.get(n) ?? null,
   });
+  listBranches = async (prefix: string) =>
+    [...this.branches.keys()].filter((b) => b.startsWith(prefix));
   getBranchSha = async (b: string) => this.branches.get(b) ?? null;
   getCommit = async (s: string) => {
     const c = this.commits.get(s);
@@ -556,5 +563,151 @@ describe('cleanupRemediation (S12)', () => {
 
   it('does nothing when there is nothing to clean', async () => {
     expect((await cleanupRemediation(new FakeScm(), 7, 'bye')).status).toBe('none');
+  });
+});
+
+describe('removeLeftovers (ADR-044)', () => {
+  const NOW = Date.parse('2026-12-24T12:00:00Z');
+  const LONG_AGO = '2026-12-24T11:00:00Z';
+  const sweep = (scm: FakeScm, extra: Partial<LeftoverInput> = {}) => {
+    const errors: string[] = [];
+    return removeLeftovers({
+      scm,
+      currentPr: 999,
+      closedBefore: new Date(NOW - 10 * 60_000),
+      maxLookups: 30,
+      start: 0,
+      onError: (branch, message) => errors.push(`${branch}: ${message}`),
+      ...extra,
+    }).then((removed) => ({ removed, errors }));
+  };
+  /** The fixes of each pull request are published, and it was closed at `closedAt`. */
+  async function leftBehind(numbers: number[], closedAt = LONG_AGO): Promise<FakeScm> {
+    const scm = new FakeScm();
+    for (const prNumber of numbers) {
+      const fix = remediation('dep', '{"dep":"^1.0.0"}\n', '{"dep":"^1.0.1"}\n');
+      await publishRemediations({ ...input(scm, [fix]), prNumber });
+    }
+    for (const n of numbers) scm.closedAt.set(n, closedAt);
+    return scm;
+  }
+  const untouched = (scm: FakeScm, pulls = 1): void => {
+    expect(scm.deleted).toEqual([]);
+    expect(scm.comments).toEqual([]);
+    expect(scm.pulls.filter((p) => p.state === 'open')).toHaveLength(pulls);
+  };
+
+  it('closes the remediation pull request of a closed one and deletes its branch', async () => {
+    const scm = await leftBehind([7]);
+    expect(await sweep(scm)).toEqual({
+      removed: [{ originalPullRequest: 7, pullRequest: 100, branchDeleted: true }],
+      errors: [],
+    });
+    expect(scm.pulls[0]?.state).toBe('closed');
+    expect(scm.comments).toEqual([
+      { n: 100, body: 'Closing this pull request because #7 was closed.' },
+    ]);
+    expect(scm.branches.size).toBe(0);
+  });
+
+  it('deletes a branch whose pull request is no longer open', async () => {
+    const scm = await leftBehind([7]);
+    Object.assign(scm.pulls[0] as object, { state: 'closed' });
+    expect((await sweep(scm)).removed).toEqual([{ originalPullRequest: 7, branchDeleted: true }]);
+    expect(scm.comments).toEqual([]);
+  });
+
+  it('leaves the fixes of an open pull request', async () => {
+    const scm = await leftBehind([7]);
+    scm.closedAt.clear();
+    expect((await sweep(scm)).removed).toEqual([]);
+    untouched(scm);
+  });
+
+  it('leaves the pull request of this run, even if it was closed', async () => {
+    const scm = await leftBehind([7]);
+    expect((await sweep(scm, { currentPr: 7 })).removed).toEqual([]);
+    untouched(scm);
+  });
+
+  it('waits for the cleanup of a pull request closed a moment ago', async () => {
+    const scm = await leftBehind([7], '2026-12-24T11:50:00Z');
+    expect((await sweep(scm)).removed).toEqual([]);
+    untouched(scm);
+    scm.closedAt.set(7, '2026-12-24T11:49:59Z');
+    expect((await sweep(scm)).removed).toHaveLength(1);
+  });
+
+  it('leaves everything when a person added a commit', async () => {
+    const scm = await leftBehind([7]);
+    const tip = scm.branches.get('remediation-engine/pr-7') as string;
+    scm.commits.set('m'.repeat(40), {
+      message: 'hand',
+      treeSha: 'x',
+      parents: [tip],
+      authorType: 'User',
+    });
+    scm.branches.set('remediation-engine/pr-7', 'm'.repeat(40));
+    expect((await sweep(scm)).removed).toEqual([]);
+    untouched(scm);
+  });
+
+  it('leaves everything when a person pointed the pull request at another branch', async () => {
+    const scm = await leftBehind([7]);
+    Object.assign(scm.pulls[0] as object, { base: 'main' });
+    expect((await sweep(scm)).removed).toEqual([]);
+    untouched(scm);
+  });
+
+  it('only looks at branches named by the engine', async () => {
+    const scm = await leftBehind([7]);
+    const tip = scm.branches.get('remediation-engine/pr-7') as string;
+    scm.branches.clear();
+    for (const b of ['pr-7-copy', 'pr-07', 'pr-', 'other']) {
+      scm.branches.set(`remediation-engine/${b}`, tip);
+    }
+    expect((await sweep(scm)).removed).toEqual([]);
+    untouched(scm);
+  });
+
+  it('says so when a rule of the repository keeps the branch, and only the first time', async () => {
+    const scm = await leftBehind([7]);
+    scm.deleteBranch = async () => undefined;
+    expect((await sweep(scm)).removed).toEqual([
+      { originalPullRequest: 7, pullRequest: 100, branchDeleted: false },
+    ]);
+    expect((await sweep(scm)).removed).toEqual([]);
+  });
+
+  it('goes on after an error, and stops at the limit of requests', async () => {
+    const scm = await leftBehind([7, 8]);
+    const lookUp = scm.getPullRequest;
+    let error: Error = new Error('boom');
+    scm.getPullRequest = async (n) => {
+      if (n === 7) throw error;
+      return lookUp(n);
+    };
+    const first = await sweep(scm);
+    expect(first.errors).toEqual(['remediation-engine/pr-7: boom']);
+    expect(first.removed.map((r) => r.originalPullRequest)).toEqual([8]);
+
+    const limited = await leftBehind([7, 8]);
+    error = new RequestLimitError();
+    limited.getPullRequest = scm.getPullRequest;
+    expect((await sweep(limited)).removed).toEqual([]);
+    expect(limited.branches.size).toBe(2);
+  });
+
+  it('takes turns when there are more branches than it may look up', async () => {
+    const numbers = [1, 2, 3, 4, 5];
+    const turn = async (start: number) =>
+      (await sweep(await leftBehind(numbers), { maxLookups: 2, start })).removed.map(
+        (r) => r.originalPullRequest,
+      );
+    expect(await turn(0)).toEqual([1, 2]);
+    expect(await turn(14)).toEqual([5, 1]);
+    const scm = await leftBehind(numbers);
+    await sweep(scm, { maxLookups: 2, start: 3 });
+    expect([...scm.branches.keys()]).toEqual([1, 2, 3].map(remediationBranch));
   });
 });

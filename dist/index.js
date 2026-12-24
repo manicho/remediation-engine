@@ -269123,8 +269123,17 @@ var GitHubClient = class {
       state: pr.merged ? "merged" : pr.state === "closed" ? "closed" : "open",
       headSha: pr.head.sha,
       headRef: pr.head.ref,
-      baseRef: pr.base.ref
+      baseRef: pr.base.ref,
+      closedAt: pr.closed_at ?? null
     };
+  }
+  /** Names of the branches that start with `prefix`. */
+  async listBranches(prefix) {
+    const refs = await this.request(
+      "GET",
+      `${this.repoPath}/git/matching-refs/heads/${prefix}`
+    );
+    return refs.map((r) => r.ref.replace(/^refs\/heads\//, ""));
   }
   /** SHA a branch points at, or `null` when it does not exist. */
   async getBranchSha(branch) {
@@ -271580,7 +271589,7 @@ function isExcluded(path3, patterns) {
 // package.json
 var package_default = {
   name: "remediation-engine",
-  version: "1.3.0",
+  version: "1.3.1",
   description: "Automated security remediation for GitHub pull requests: detect, fix, verify, propose.",
   private: true,
   type: "module",
@@ -272153,7 +272162,8 @@ function parseTrailers(message) {
 var trailerValues = (message, key) => trailerLines(message).filter(([k]) => k === key).map(([, value]) => value);
 
 // src/publication/publisher.ts
-var remediationBranch = (prNumber) => `remediation-engine/pr-${prNumber}`;
+var BRANCH_PREFIX = "remediation-engine/pr-";
+var remediationBranch = (prNumber) => `${BRANCH_PREFIX}${prNumber}`;
 function isEngineCommit(c) {
   return c.authorType === "Bot" && parseTrailers(c.message)[TRAILER_RUN_ID] !== void 0;
 }
@@ -272356,6 +272366,45 @@ async function cleanupRemediation(scm, prNumber, comment) {
   }
   if (owner.kind === "engine") await scm.deleteBranch(branch);
   return { status: "closed", branch, ...pr ? { pullRequest: pr.number } : {} };
+}
+async function removeLeftovers(input) {
+  const { scm } = input;
+  const branches = (await scm.listBranches(BRANCH_PREFIX)).map((branch) => ({ branch, original: originalPullRequest(branch) })).filter(
+    (b) => b.original !== void 0 && b.original !== input.currentPr && b.branch === remediationBranch(b.original)
+  );
+  const start = branches.length > input.maxLookups ? input.start % branches.length : 0;
+  const turn = [...branches.slice(start), ...branches.slice(0, start)].slice(0, input.maxLookups);
+  const removed = [];
+  for (const { branch, original } of turn) {
+    try {
+      const leftover = await removeLeftover(input, branch, original);
+      if (leftover) removed.push(leftover);
+    } catch (e) {
+      input.onError(branch, toErrorMessage(e));
+      if (e instanceof RequestLimitError) break;
+    }
+  }
+  return removed;
+}
+async function removeLeftover({ scm, closedBefore }, branch, originalPr) {
+  const original = await scm.getPullRequest(originalPr);
+  if (original.state === "open" || !original.closedAt) return void 0;
+  if (new Date(original.closedAt) >= closedBefore) return void 0;
+  if ((await inspectBranch(scm, branch)).kind !== "engine") return void 0;
+  const pr = await scm.findOpenPullRequest(branch);
+  if (pr && pr.baseRef !== original.headRef) return void 0;
+  if (pr) {
+    await scm.createComment(pr.number, closedOriginalComment(originalPr));
+    await scm.updatePullRequest(pr.number, { state: "closed" });
+  }
+  await scm.deleteBranch(branch);
+  const branchDeleted = await scm.getBranchSha(branch) === null;
+  if (!pr && !branchDeleted) return void 0;
+  return {
+    originalPullRequest: originalPr,
+    ...pr ? { pullRequest: pr.number } : {},
+    branchDeleted
+  };
 }
 
 // src/pipeline/fix-states.ts
@@ -273883,6 +273932,45 @@ function totalUsage(proposals) {
   );
 }
 
+// src/pipeline/leftovers.ts
+var LEFTOVER_LIMITS = {
+  /** The cleanup of a pull request takes at most 5 minutes once it starts. */
+  graceMinutes: 10,
+  lookups: 30,
+  requests: 150,
+  milliseconds: 3e4
+};
+async function cleanLeftovers(ctx, options, currentPr, runId) {
+  try {
+    const client = new GitHubClient({
+      ...options,
+      limits: {
+        maxRequests: LEFTOVER_LIMITS.requests,
+        signal: AbortSignal.timeout(LEFTOVER_LIMITS.milliseconds)
+      }
+    });
+    const removed = await removeLeftovers({
+      scm: client,
+      currentPr,
+      closedBefore: new Date(ctx.now().getTime() - LEFTOVER_LIMITS.graceMinutes * 6e4),
+      maxLookups: LEFTOVER_LIMITS.lookups,
+      start: Number(runId) || 0,
+      onError: (branch, message) => ctx.log.warning(`Leftovers: ${branch} was not cleaned up: ${message}`)
+    });
+    if (removed.length === 0) return;
+    const text2 = `Removed what earlier pull requests left behind when they were closed: ${removed.map(describe2).join("; ")}.`;
+    ctx.log.info(text2);
+    appendStepSummary(`
+${text2}`, ctx.env);
+  } catch (e) {
+    ctx.log.warning(`Leftovers were not looked for: ${toErrorMessage(e)}`);
+  }
+}
+var describe2 = (l) => `#${l.originalPullRequest} (${[
+  ...l.pullRequest ? [`remediation pull request #${l.pullRequest} closed`] : [],
+  l.branchDeleted ? "branch deleted" : "branch kept by the repository"
+].join(", ")})`;
+
 // src/pipeline/publish.ts
 var APP_UNAVAILABLE = {
   status: "blocked",
@@ -273912,8 +274000,10 @@ async function runPublish(ctx) {
   );
   const actionsMinutesByJob = minutesByJob(ctx.env, dynamicMs);
   const run2 = readRunInfo(ctx.env);
-  const client = clientFor(ctx, analysis, run2.repository);
-  const publisher = analysis.effectiveConfig?.publish.identity === "github-app" ? clientFor(ctx, analysis, run2.repository, "RE_APP_TOKEN") : client;
+  const options = clientOptions(ctx, analysis, run2.repository);
+  const client = options && new GitHubClient(options);
+  const appOptions = clientOptions(ctx, analysis, run2.repository, "RE_APP_TOKEN");
+  const publisher = analysis.effectiveConfig?.publish.identity === "github-app" ? appOptions && new GitHubClient(appOptions) : client;
   const facts = { agentUsage, actionsMinutesByJob, nodeVersion };
   const remediation = client && !publisher && candidates?.remediations.some(isVerified) ? APP_UNAVAILABLE : await publishBranch(ctx, publisher ?? client, decided, candidates, facts);
   const publication = await publishComment(ctx, client, decided, candidates, remediation, facts);
@@ -273931,6 +274021,9 @@ async function runPublish(ctx) {
   ctx.log.info(
     `Published: ${publication.status}${publication.reason ? ` (${publication.reason})` : ""}; remediation: ${remediation?.status ?? "n/a"}.`
   );
+  if (options && analysis.mode === "FULL") {
+    await cleanLeftovers(ctx, options, analysis.pullRequest.number, run2.id);
+  }
   return { mode: "publish", status: record.errors.length > 0 ? "failed" : "completed" };
 }
 async function loadCandidates(ctx, dir, analysis) {
@@ -274001,17 +274094,17 @@ var recordFacts = ({ agentUsage, actionsMinutesByJob, nodeVersion }) => ({
   actionsMinutesByJob,
   ...nodeVersion ? { nodeVersion } : {}
 });
-function clientFor(ctx, analysis, repository, tokenName = "GITHUB_TOKEN") {
+function clientOptions(ctx, analysis, repository, tokenName = "GITHUB_TOKEN") {
   if (analysis.mode === "SKIP") return void 0;
   if (analysis.pullRequest.origin === "fork") return void 0;
   const token = ctx.env[tokenName];
   if (!token) return void 0;
-  return new GitHubClient({
+  return {
     token,
     repository,
     ...ctx.env["GITHUB_API_URL"] ? { apiUrl: ctx.env["GITHUB_API_URL"] } : {},
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
-  });
+  };
 }
 async function publishBranch(ctx, client, analysis, candidates, facts) {
   if (!client || analysis.mode !== "FULL") return void 0;

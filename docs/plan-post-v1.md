@@ -13,7 +13,6 @@ Las versiones v1.0.1, v1.1, v1.2 y v1.3 están publicadas. Sigue abierto:
 - **C4**: la señal de arreglo revertido solo está probada con escenarios sintéticos. Conectarla al bucle de mejora espera los datos que enumera [ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md).
 - **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida.
 - **B7**: que una corrección de una línea antigua no mueva `v1` solo se puede probar cuando exista v2.
-- **Cierres sin ejecución**: GitHub no siempre lanza la limpieza al cerrar un PR sin fusionar ([ADR-029](adr/ADR-029-pr-cerrado-durante-la-ejecucion.md)). Falta decidir si el motor retira en otra ejecución los PRs de arreglo que se quedan.
 
 ## Resumen
 

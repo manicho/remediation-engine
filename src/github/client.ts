@@ -23,6 +23,8 @@ export interface PullRequestState {
   readonly headSha: string;
   readonly headRef: string;
   readonly baseRef: string;
+  /** When it was closed or merged; `null` while it is open. */
+  readonly closedAt: string | null;
 }
 
 export interface CommitDetails {
@@ -162,6 +164,7 @@ export class GitHubClient {
     const pr = await this.request<{
       state: string;
       merged?: boolean;
+      closed_at?: string | null;
       head: { sha: string; ref: string };
       base: { ref: string };
     }>('GET', `${this.repoPath}/pulls/${prNumber}`);
@@ -170,7 +173,17 @@ export class GitHubClient {
       headSha: pr.head.sha,
       headRef: pr.head.ref,
       baseRef: pr.base.ref,
+      closedAt: pr.closed_at ?? null,
     };
+  }
+
+  /** Names of the branches that start with `prefix`. */
+  async listBranches(prefix: string): Promise<string[]> {
+    const refs = await this.request<{ ref: string }[]>(
+      'GET',
+      `${this.repoPath}/git/matching-refs/heads/${prefix}`,
+    );
+    return refs.map((r) => r.ref.replace(/^refs\/heads\//, ''));
   }
 
   /** SHA a branch points at, or `null` when it does not exist. */
