@@ -8,7 +8,7 @@ El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, l
 
 ## Pendiente
 
-v1.0.1, v1.1 y v1.2 están publicadas, y C4 está implementado para v1.3.0. Lo que sigue abierto depende de datos o situaciones que aún no existen:
+Las versiones v1.0.1, v1.1, v1.2 y v1.3 están publicadas. Lo que sigue abierto depende de datos o situaciones que aún no existen:
 
 - **C4**: la señal de arreglo revertido solo está probada con escenarios sintéticos. Conectarla al bucle de mejora espera los datos que enumera [ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md).
 - **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida.
