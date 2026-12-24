@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -205,5 +205,85 @@ describe('publish mode', () => {
       ),
     ).toBe(1);
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('leftovers of closed pull requests (ADR-044)', () => {
+  const TIP = 'd'.repeat(40);
+  const BASE = 'e'.repeat(40);
+  const message = `fix(deps): bump a\n\nRemediation-Run-Id: 1\nRemediation-Base-Sha: ${BASE}`;
+  const json = (data: unknown) => new Response(JSON.stringify(data));
+  /** #5 was closed long ago and its remediation pull request, #6, is still there. */
+  function leftover() {
+    let exists = true;
+    return api((method, path, search) => {
+      const route = path.replace('/repos/o/r', '');
+      if (method === 'DELETE' && route === '/git/refs/heads/remediation-engine/pr-5') {
+        exists = false;
+        return new Response(null, { status: 204 });
+      }
+      if (method !== 'GET') return undefined;
+      if (route.startsWith('/git/matching-refs/')) {
+        return json(exists ? [{ ref: 'refs/heads/remediation-engine/pr-5' }] : []);
+      }
+      if (route === '/pulls/5') {
+        return json({
+          state: 'closed',
+          closed_at: '2020-01-01T00:00:00Z',
+          head: { sha: BASE, ref: 'old' },
+          base: { ref: 'main' },
+        });
+      }
+      if (route === '/git/ref/heads/remediation-engine/pr-5' && exists) {
+        return json({ object: { sha: TIP } });
+      }
+      if (route === `/git/commits/${TIP}`) {
+        return json({ sha: TIP, message, tree: { sha: 't' }, parents: [{ sha: BASE }] });
+      }
+      if (route.startsWith('/compare/')) {
+        return json({ commits: [{ sha: TIP, commit: { message }, author: { type: 'Bot' } }] });
+      }
+      if (route === '/pulls' && decodeURIComponent(search).includes('remediation-engine/pr-5')) {
+        return json([{ number: 6, html_url: 'u', base: { ref: 'old' } }]);
+      }
+      return undefined;
+    });
+  }
+  const writes = (calls: string[]) =>
+    calls.filter((c) => !c.startsWith('GET') && !c.includes('/issues/7/'));
+
+  it('removes them and says so in the job summary', async () => {
+    const { dir, summary } = await setup();
+    const { calls, fetchImpl } = leftover();
+    expect(await run(baseEnv(dir, summary, { GITHUB_TOKEN: FAKE_TOKEN }), fetchImpl)).toBe(0);
+    expect(writes(calls)).toEqual([
+      'POST /repos/o/r/issues/6/comments',
+      'PATCH /repos/o/r/pulls/6',
+      'DELETE /repos/o/r/git/refs/heads/remediation-engine/pr-5',
+    ]);
+    expect(readFileSync(summary, 'utf8')).toContain(
+      '#5 (remediation pull request #6 closed, branch deleted)',
+    );
+  });
+
+  it('are not looked for in detection-only runs', async () => {
+    const { dir, summary } = await setup(
+      analysis({ mode: 'DETECT_ONLY', modeReason: 'DETECT_ONLY_DEPENDENCY_BOT' }),
+    );
+    const { calls, fetchImpl } = leftover();
+    expect(await run(baseEnv(dir, summary, { GITHUB_TOKEN: FAKE_TOKEN }), fetchImpl)).toBe(0);
+    expect(writes(calls)).toEqual([]);
+    expect(calls.some((c) => c.includes('matching-refs'))).toBe(false);
+  });
+
+  it('never make the run fail', async () => {
+    const { dir, summary } = await setup();
+    const { fetchImpl } = api((_m, path) =>
+      path.includes('matching-refs')
+        ? new Response('{"message":"no"}', { status: 403 })
+        : undefined,
+    );
+    expect(await run(baseEnv(dir, summary, { GITHUB_TOKEN: FAKE_TOKEN }), fetchImpl)).toBe(0);
+    expect(existsSync(join(dir, 'remediation-run.json'))).toBe(true);
   });
 });

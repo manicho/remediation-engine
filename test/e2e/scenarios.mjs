@@ -935,6 +935,19 @@ export function buildScenarios(login) {
           ];
         },
       },
+      S39: {
+        title: 'A later run cleans up a pull request whose cleanup GitHub never started',
+        baseFiles: { 'src/base.txt': 'start\n' },
+        // Changes a line that its base branch changes later: a conflict.
+        files: () => ({
+          ...npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01'),
+          'src/base.txt': 'pull request\n',
+        }),
+        flow: 'leftovers',
+        check: (c) => [
+          ...must(secondPr(c)?.state === 'open', 'a second pull request was open before closing'),
+        ],
+      },
       S9: {
         title: 'Combined fixes cause a test regression',
         // Passes on the original head, fails once ansi-regex is bumped.

@@ -39,7 +39,7 @@ El historial del repositorio coincide: de los 15 PRs cerrados tras un cambio de 
 
 Consultar el PR hace que GitHub recalcule si se puede fusionar. Abrir su página debería tener el mismo efecto, pero no lo hemos medido. El riesgo está en los PRs con conflictos y en los que se cierran sin abrirlos, por ejemplo con un bot o desde la línea de comandos.
 
-Sin esa ejecución, el motor no arranca: el PR de arreglo y su rama se quedan, y no se registra ni el desenlace ni el estado de los arreglos. Hay que cerrarlo y borrar la rama a mano. El evento `pull_request_target` sí se ejecuta con conflictos, pero exige cambiar el workflow de quien usa el motor.
+Sin esa ejecución, el motor no arranca: el PR de arreglo y su rama se quedan, y no se registra ni el desenlace ni el estado de los arreglos. Desde v1.3.1, una ejecución posterior los retira ([ADR-044](ADR-044-restos-de-prs-cerrados.md)). El evento `pull_request_target` sí se ejecuta con conflictos, pero exige cambiar el workflow de quien usa el motor.
 
 ## Alternativas
 

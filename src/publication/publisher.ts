@@ -4,9 +4,9 @@ import type {
   Remediation,
   RemediationPublication,
 } from '../domain/index.ts';
-import { GitHubApiError } from '../github/index.ts';
+import { GitHubApiError, RequestLimitError } from '../github/index.ts';
 import type { ComparedCommit, GitHubClient } from '../github/index.ts';
-import { EngineError, sha256Hex } from '../shared/index.ts';
+import { EngineError, sha256Hex, toErrorMessage } from '../shared/index.ts';
 import { applyUnifiedDiff } from './patch.ts';
 import {
   TRAILER_BASE_SHA,
@@ -25,6 +25,7 @@ export type ScmPort = Pick<
   GitHubClient,
   | 'getPullRequest'
   | 'getBranchSha'
+  | 'listBranches'
   | 'getCommit'
   | 'compareCommits'
   | 'getFileText'
@@ -41,7 +42,8 @@ export type ScmPort = Pick<
   | 'listPullRequestCommits'
 >;
 
-export const remediationBranch = (prNumber: number): string => `remediation-engine/pr-${prNumber}`;
+const BRANCH_PREFIX = 'remediation-engine/pr-';
+export const remediationBranch = (prNumber: number): string => `${BRANCH_PREFIX}${prNumber}`;
 
 export interface PublishInput {
   readonly scm: ScmPort;
@@ -319,4 +321,83 @@ export async function cleanupRemediation(
   }
   if (owner.kind === 'engine') await scm.deleteBranch(branch);
   return { status: 'closed', branch, ...(pr ? { pullRequest: pr.number } : {}) };
+}
+
+export interface LeftoverInput {
+  readonly scm: ScmPort;
+  /** The pull request of this run, whose branch is not looked at. */
+  readonly currentPr: number;
+  /** Only what belongs to pull requests closed before this moment is removed. */
+  readonly closedBefore: Date;
+  /** Original pull requests to look up at most, starting at a position that changes every run. */
+  readonly maxLookups: number;
+  readonly start: number;
+  /** A branch that could not be handled; the others still are. */
+  readonly onError: (branch: string, message: string) => void;
+}
+
+/** What was removed of one closed pull request. */
+export interface Leftover {
+  readonly originalPullRequest: number;
+  /** The remediation pull request that was still open. */
+  readonly pullRequest?: number;
+  readonly branchDeleted: boolean;
+}
+
+/**
+ * Removes the remediation branches, and their open pull requests, of pull requests that ended
+ * without GitHub starting their cleanup (ADR-044). It is stricter than the cleanup itself, because
+ * nobody is waiting for it: anything a person has touched is left alone, pull request included.
+ */
+export async function removeLeftovers(input: LeftoverInput): Promise<Leftover[]> {
+  const { scm } = input;
+  const branches = (await scm.listBranches(BRANCH_PREFIX))
+    .map((branch) => ({ branch, original: originalPullRequest(branch) }))
+    .filter(
+      (b): b is { branch: string; original: number } =>
+        b.original !== undefined &&
+        b.original !== input.currentPr &&
+        b.branch === remediationBranch(b.original),
+    );
+  const start = branches.length > input.maxLookups ? input.start % branches.length : 0;
+  const turn = [...branches.slice(start), ...branches.slice(0, start)].slice(0, input.maxLookups);
+  const removed: Leftover[] = [];
+  for (const { branch, original } of turn) {
+    try {
+      const leftover = await removeLeftover(input, branch, original);
+      if (leftover) removed.push(leftover);
+    } catch (e) {
+      input.onError(branch, toErrorMessage(e));
+      if (e instanceof RequestLimitError) break;
+    }
+  }
+  return removed;
+}
+
+async function removeLeftover(
+  { scm, closedBefore }: LeftoverInput,
+  branch: string,
+  originalPr: number,
+): Promise<Leftover | undefined> {
+  const original = await scm.getPullRequest(originalPr);
+  // Its own cleanup may still be on its way: that one also records how the fixes ended.
+  if (original.state === 'open' || !original.closedAt) return undefined;
+  if (new Date(original.closedAt) >= closedBefore) return undefined;
+  if ((await inspectBranch(scm, branch)).kind !== 'engine') return undefined;
+  const pr = await scm.findOpenPullRequest(branch);
+  // Someone pointed it at another branch to merge the fixes there.
+  if (pr && pr.baseRef !== original.headRef) return undefined;
+  if (pr) {
+    await scm.createComment(pr.number, closedOriginalComment(originalPr));
+    await scm.updatePullRequest(pr.number, { state: 'closed' });
+  }
+  await scm.deleteBranch(branch);
+  // A rule of the repository can keep the branch.
+  const branchDeleted = (await scm.getBranchSha(branch)) === null;
+  if (!pr && !branchDeleted) return undefined;
+  return {
+    originalPullRequest: originalPr,
+    ...(pr ? { pullRequest: pr.number } : {}),
+    branchDeleted,
+  };
 }

@@ -522,6 +522,66 @@ async function closeFlow(base0, ctx) {
   failures.push(...closeChecks(ctx));
   return failures;
 }
+
+/** How long the engine waits before it removes what a closed pull request left (ADR-044). */
+const LEFTOVER_GRACE_MS = 10 * 60_000;
+
+/**
+ * S39 (ADR-044): GitHub starts no run for a pull request closed with a conflict, so nothing cleans
+ * up. A later run, of another pull request, must do it. A base branch that merely changed would not
+ * do: any lookup of the pull request, also by the engine, makes GitHub start the run again.
+ */
+async function leftoversFlow(id, base0, ctx, { base, created, identity }) {
+  const second = ctx.remediationPr?.number;
+  if (!second) return ['FAILED: there is no second pull request to leave behind'];
+  const failures = [];
+  const must = (ok, what) => ok || failures.push(`FAILED: ${what}`);
+  const fix = () => api(`repos/${REPO}/pulls/${second}`);
+  const touch = (branch, file) =>
+    upsertFile(REPO, branch, file, `${id}\n`, `test(e2e): ${id} change ${branch}`, identity);
+
+  touch(base, 'src/base.txt');
+  await sleep(20_000); // GitHub sees the conflict.
+  const closedAt = Date.now();
+  gh(['api', '--method', 'PATCH', `repos/${REPO}/pulls/${base0.prNumber}`, '-f', 'state=closed']);
+  await sleep(LEFTOVER_GRACE_MS + 30_000);
+  const runs = api(
+    `repos/${REPO}/actions/runs?head_sha=${base0.headSha}&event=pull_request&per_page=20`,
+  ).workflow_runs.filter((r) => new Date(r.created_at).getTime() >= closedAt - 5000);
+  if (runs.length > 0) return ['NOT PROVEN: GitHub did start the cleanup of the pull request'];
+  // The runs of other scenarios clean up too, so it may be gone before the next one starts.
+  if (fix().state === 'open') log(`${id}: #${second} was left behind by #${base0.prNumber}`);
+
+  const head = `${base0.headBranch}-next`;
+  const from = api(`repos/${REPO}/git/ref/heads/${base}`).object.sha;
+  apiWithBody('POST', `repos/${REPO}/git/refs`, { ref: `refs/heads/${head}`, sha: from });
+  created.branches.push(head);
+  touch(head, 'src/next.txt');
+  const next = apiWithBody('POST', `repos/${REPO}/pulls`, {
+    title: `test(e2e): scenario ${id} - the pull request after it`,
+    head,
+    base,
+    body: `Automated acceptance scenario ${id}.`,
+  });
+  created.others.push(next.number);
+  const run = await waitForRun(api(`repos/${REPO}/git/ref/heads/${head}`).object.sha);
+  log(`${id}: next pull request #${next.number}, ${run.html_url}`);
+  must(run.conclusion === 'success', `the next run succeeds (got: ${run.conclusion})`);
+  const after = fix();
+  must(after.state === 'closed', 'the second pull request is closed');
+  must(
+    after.closed_at && new Date(after.closed_at) - closedAt >= LEFTOVER_GRACE_MS,
+    'it is closed only after the wait',
+  );
+  must(!remediationBranchExists(base0.prNumber), 'the remediation branch is deleted');
+  const why = api(`repos/${REPO}/issues/${second}/comments`).map((c) => c.body);
+  must(
+    why.includes(`Closing this pull request because #${base0.prNumber} was closed.`),
+    'a comment says why it is closed',
+  );
+  return failures;
+}
+
 const closeChecks = (ctx) => {
   const f = [];
   if (ctx.closed.secondPrState !== 'closed') f.push('FAILED: the second pull request is closed');
@@ -599,7 +659,7 @@ async function pushDuringRun(id, headRepo, head, oldSha, identity, stamp) {
 }
 
 /** Closes every pull request and deletes every branch a scenario created. */
-function cleanUp({ pr, head, branches, fork, files = [] }) {
+function cleanUp({ pr, head, branches, fork, files = [], others = [] }) {
   // Files a scenario wrote on the default branch, such as the configuration of Dependabot.
   for (const { path, branch, identity } of files) {
     const meta = gh(['api', `repos/${REPO}/contents/${path}?ref=${encodeURIComponent(branch)}`], {
@@ -626,6 +686,7 @@ function cleanUp({ pr, head, branches, fork, files = [] }) {
     gh(['api', '--method', 'DELETE', `repos/${repo}/git/refs/heads/${branch}`], {
       allowFailure: true,
     });
+  for (const n of others) close(n);
   if (pr) {
     close(pr);
     const owner = REPO.split('/')[0];
@@ -649,7 +710,7 @@ async function runScenario(id, def, identity, token) {
   const stamp = Date.now().toString(36);
   const main = api(`repos/${REPO}`).default_branch;
   const mainSha = api(`repos/${REPO}/git/ref/heads/${main}`).object.sha;
-  const created = { branches: [], pr: null, fork: null, head: null, files: [] };
+  const created = { branches: [], pr: null, fork: null, head: null, files: [], others: [] };
   try {
     if (def.flow === 'dependabot') {
       return await dependabotExercise(id, def, identity, { stamp, main, mainSha, created });
@@ -799,6 +860,9 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
   }
   if (def.flow === 'reject') {
     failures.push(...(await rejectFlow(base0, { ...ctx, run })));
+  }
+  if (def.flow === 'leftovers') {
+    failures.push(...(await leftoversFlow(id, base0, ctx, { base, created, identity })));
   }
   if (def.flow === 'close') {
     failures.push(...(await closeFlow(base0, ctx)));

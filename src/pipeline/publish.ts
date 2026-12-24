@@ -21,6 +21,7 @@ import type {
   RunRecord,
 } from '../domain/index.ts';
 import { GitHubApiError, GitHubClient, appendStepSummary, readRunInfo } from '../github/index.ts';
+import type { GitHubClientOptions } from '../github/index.ts';
 import { publishRemediations } from '../publication/index.ts';
 import {
   SUMMARY_MARKER,
@@ -36,6 +37,7 @@ import { getInput } from './context.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { expectedDigest } from './inputs.ts';
 import { loadProposals, totalUsage, withProposals } from './proposals.ts';
+import { cleanLeftovers } from './leftovers.ts';
 import { ENGINE_VERSION } from './version.ts';
 
 /** Fails closed: the fixes are never published under an identity the configuration did not ask for. */
@@ -83,12 +85,14 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
   const actionsMinutesByJob = minutesByJob(ctx.env, dynamicMs);
   const run = readRunInfo(ctx.env);
 
-  const client = clientFor(ctx, analysis, run.repository);
+  const options = clientOptions(ctx, analysis, run.repository);
+  const client = options && new GitHubClient(options);
   // App mode (ADR-025): the App opens the pull request with the fixes, so that its checks run
   // without approval. The comment never depends on the App, and can thus report its failures.
+  const appOptions = clientOptions(ctx, analysis, run.repository, 'RE_APP_TOKEN');
   const publisher =
     analysis.effectiveConfig?.publish.identity === 'github-app'
-      ? clientFor(ctx, analysis, run.repository, 'RE_APP_TOKEN')
+      ? appOptions && new GitHubClient(appOptions)
       : client;
   const facts: RecordFacts = { agentUsage, actionsMinutesByJob, nodeVersion };
   const remediation =
@@ -111,6 +115,9 @@ export async function runPublish(ctx: PipelineContext): Promise<RunOutcome> {
   ctx.log.info(
     `Published: ${publication.status}${publication.reason ? ` (${publication.reason})` : ''}; remediation: ${remediation?.status ?? 'n/a'}.`,
   );
+  if (options && analysis.mode === 'FULL') {
+    await cleanLeftovers(ctx, options, analysis.pullRequest.number, run.id);
+  }
   return { mode: 'publish', status: record.errors.length > 0 ? 'failed' : 'completed' };
 }
 
@@ -214,23 +221,23 @@ const recordFacts = ({ agentUsage, actionsMinutesByJob, nodeVersion }: RecordFac
   ...(nodeVersion ? { nodeVersion } : {}),
 });
 
-function clientFor(
+function clientOptions(
   ctx: PipelineContext,
   analysis: AnalysisArtifact,
   repository: string,
   tokenName: 'GITHUB_TOKEN' | 'RE_APP_TOKEN' = 'GITHUB_TOKEN',
-): GitHubClient | undefined {
+): GitHubClientOptions | undefined {
   if (analysis.mode === 'SKIP') return undefined;
   // Forks run with a read-only token: the job summary is their only channel (D2).
   if (analysis.pullRequest.origin === 'fork') return undefined;
   const token = ctx.env[tokenName];
   if (!token) return undefined;
-  return new GitHubClient({
+  return {
     token,
     repository,
     ...(ctx.env['GITHUB_API_URL'] ? { apiUrl: ctx.env['GITHUB_API_URL'] } : {}),
     ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
-  });
+  };
 }
 
 /** Branch and pull request of the verified fixes (FULL mode only). */

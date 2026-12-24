@@ -7,6 +7,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-24
+
+### Fixed
+
+- Remediation pull requests no longer stay open after the original one is closed. GitHub may start no
+  run for a pull request closed without merging while it has a conflict, or after its base branch
+  changed, so nothing cleaned up. Now the next full run on any pull request closes what was left and
+  deletes its branch. It leaves alone branches with commits the engine did not make, remediation
+  pull requests pointed at another branch, and pull requests closed in the last 10 minutes. It needs
+  no new permission or change in your workflow.
+
 ## [1.3.0] - 2026-12-23
 
 ### Added
