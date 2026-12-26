@@ -44,7 +44,7 @@ import {
   toErrorMessage,
 } from '../shared/index.ts';
 import { getInput } from './context.ts';
-import { applyChainOutcomes, groupSteps } from './dependencies.ts';
+import { applyChainOutcomes, groupSteps, newestReleaseMs } from './dependencies.ts';
 import { installTools } from './tools.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { isExcluded } from './paths.ts';
@@ -437,6 +437,7 @@ async function planRemediations(
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
     neutralDir,
+    newestReleaseMs: newestReleaseMs(config, ctx.now()),
     ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
   });
   const facts = new Map<string, DependencyFacts>();

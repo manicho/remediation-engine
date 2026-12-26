@@ -1,6 +1,6 @@
 {
   "name": "remediation-engine",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "Automated security remediation for GitHub pull requests: detect, fix, verify, propose.",
   "private": true,
   "type": "module",

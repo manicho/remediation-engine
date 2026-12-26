@@ -9,6 +9,7 @@ export const MODULE_NAME = 'remediation' as const;
 export {
   DependencyRemediator,
   MAX_PATCH_BYTES,
+  SIBLING_MARGIN_MS,
   commitMessage,
   lockVersions,
   remediationId,

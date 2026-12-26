@@ -265726,6 +265726,7 @@ var common_v1_schema_default = {
                 "ABSTAIN_NO_ELIGIBLE_VERSION",
                 "ABSTAIN_RELEASE_TOO_RECENT",
                 "ABSTAIN_TRANSITIVE_NOT_RESOLVABLE",
+                "ABSTAIN_UPDATE_FAILED",
                 "ABSTAIN_UNSUPPORTED_LOCKFILE",
                 "ABSTAIN_NPM_WORKSPACES_UNSUPPORTED",
                 "ABSTAIN_REGISTRY_UNREACHABLE",
@@ -270665,6 +270666,7 @@ var VersionCatalog = class {
 // src/remediation/dependency.ts
 var NPM_TIMEOUT_MS2 = 18e4;
 var MAX_PATCH_BYTES = 600 * 1024;
+var SIBLING_MARGIN_MS = 60 * 60 * 1e3;
 var GROUPS = [
   "dependencies",
   "devDependencies",
@@ -270785,8 +270787,8 @@ var DependencyRemediator = class {
     }
     return outcomes;
   }
-  npmArgs(plan) {
-    const before = `--before=${plan.publishedAt}`;
+  npmArgs(plan, cutoff) {
+    const before = `--before=${cutoff}`;
     const common = ["--package-lock-only", ...npmFlags(this.registry), before];
     if (plan.direct && plan.style !== "in-range") {
       const style = plan.style === "exact" ? ["--save-exact"] : [`--save-prefix=${plan.style === "tilde" ? "~" : "^"}`];
@@ -270804,10 +270806,17 @@ var DependencyRemediator = class {
       detail
     });
     const notResolvable = plan.direct ? "ABSTAIN_NO_ELIGIBLE_VERSION" : "ABSTAIN_TRANSITIVE_NOT_RESOLVABLE";
-    const res = await runNpm(this.o.runner, cwd, this.npmArgs(plan), {
+    const update = (cutoff) => runNpm(this.o.runner, cwd, this.npmArgs(plan, cutoff), {
       timeoutMs: NPM_TIMEOUT_MS2,
       maxOutputBytes: 4 * 1024 * 1024
     });
+    let res = await update(plan.publishedAt);
+    const publishedMs = Date.parse(plan.publishedAt);
+    const laterMs = Math.min(publishedMs + SIBLING_MARGIN_MS, this.o.newestReleaseMs);
+    if (res.exitCode !== 0 && !res.timedOut && laterMs > publishedMs && /\b(?:ETARGET|ENOVERSIONS)\b/.test(res.stderr)) {
+      await scratch.reset();
+      res = await update(new Date(laterMs).toISOString());
+    }
     if (res.exitCode !== 0 || res.timedOut) {
       await scratch.reset();
       const line = (res.stderr.trim().split("\n").find((l) => /^npm (error|ERR!)/.test(l)) ?? "").replace(/^npm (error|ERR!)\s*/, "").slice(0, 200);
@@ -270815,7 +270824,7 @@ var DependencyRemediator = class {
         res.stderr
       );
       return fail(
-        network ? "ABSTAIN_REGISTRY_UNREACHABLE" : notResolvable,
+        network ? "ABSTAIN_REGISTRY_UNREACHABLE" : "ABSTAIN_UPDATE_FAILED",
         `npm could not carry out the update${line ? `: ${line}` : res.timedOut ? ": timed out" : ""}.`
       );
     }
@@ -271080,6 +271089,7 @@ var CODE_TEXT = {
   ABSTAIN_NO_ELIGIBLE_VERSION: "no eligible fixed version (prerelease, deprecated or vulnerable)",
   ABSTAIN_RELEASE_TOO_RECENT: "the fixed version is too recent",
   ABSTAIN_TRANSITIVE_NOT_RESOLVABLE: "the fix is outside the ranges the parents declare",
+  ABSTAIN_UPDATE_FAILED: "npm could not carry out the update",
   ABSTAIN_UNSUPPORTED_LOCKFILE: "unsupported lockfile version",
   ABSTAIN_NPM_WORKSPACES_UNSUPPORTED: "npm workspaces are not supported",
   ABSTAIN_REGISTRY_UNREACHABLE: "the registry or OSV could not be reached",
@@ -271155,7 +271165,8 @@ function isVerified(r) {
   return r.status === "verified" && r.verification.some((v) => v.mandatory) && r.verification.filter((v) => v.mandatory).every((v) => v.status === "Passed");
 }
 function remediationFor(run2, findingId) {
-  return run2.remediations.find((r) => r.findingIds.includes(findingId));
+  const all = run2.remediations.filter((r) => r.findingIds.includes(findingId));
+  return all.find(isVerified) ?? all[0];
 }
 function isPublished(run2) {
   const p = run2.publication.remediation;
@@ -271166,10 +271177,10 @@ function abstentionText(d) {
 }
 function decisionText(run2, d) {
   if (!d) return "\u2014";
-  if (d.action === "abstain") {
+  const r = remediationFor(run2, d.findingId);
+  if (d.action === "abstain" && !(r && isVerified(r))) {
     return d.code.startsWith("DETECT_ONLY") ? `Detection only (${code(d.code)})` : `Not remediated (${code(d.code)}: ${cell(abstentionText(d))}${d.agent ? `; ${code(d.agent.model)}${escalationText(d.agent.escalations)}` : ""})`;
   }
-  const r = remediationFor(run2, d.findingId);
   if (!r) return "Fix proposed";
   if (r.status === "discarded") {
     return `Fix discarded (${code(r.discardCode ?? "")}: ${cell(CODE_TEXT[r.discardCode ?? ""] ?? "")})`;
@@ -271550,6 +271561,9 @@ function applyChainOutcomes(decisions, outcomes) {
   }
   return { decisions: decisions.map((d) => failed.get(d.findingId) ?? d), candidates };
 }
+function newestReleaseMs(config, now) {
+  return now.getTime() - config.dependencies.minReleaseAgeDays * 864e5;
+}
 
 // src/pipeline/tools.ts
 import { readFile as readFile8 } from "node:fs/promises";
@@ -271590,7 +271604,7 @@ function isExcluded(path3, patterns) {
 // package.json
 var package_default = {
   name: "remediation-engine",
-  version: "1.3.1",
+  version: "1.3.2",
   description: "Automated security remediation for GitHub pull requests: detect, fix, verify, propose.",
   private: true,
   type: "module",
@@ -271956,6 +271970,7 @@ async function planRemediations(ctx, ws, config, headSha, mode, findings, lockfi
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
     neutralDir,
+    newestReleaseMs: newestReleaseMs(config, ctx.now()),
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
   });
   const facts = /* @__PURE__ */ new Map();
@@ -272995,6 +273010,7 @@ async function verifyStaticRound(input) {
   const scratch = await head.addWorktree(input.scratchDir, input.headSha);
   const out = [];
   let failed = false;
+  const claimed = /* @__PURE__ */ new Map();
   try {
     const baselineScan = await input.osv.analyze(
       {
@@ -273013,6 +273029,8 @@ async function verifyStaticRound(input) {
       baseProblems.set(dir, p.ok ? p.problems : /* @__PURE__ */ new Set(["__unavailable__"]));
     }
     const headTuples = tuples(baselineScan.findings);
+    const intended = new Set(input.remediations.flatMap((r) => r.findingIds));
+    const others = input.findings.filter((f) => !intended.has(f.id));
     for (const r of input.remediations) {
       const checks = [];
       const t0 = Date.now();
@@ -273045,6 +273063,7 @@ async function verifyStaticRound(input) {
         scope
       );
       let results;
+      let alsoFixed = [];
       if (patched) {
         const t5 = Date.now();
         results = await hashResults(
@@ -273112,6 +273131,10 @@ async function verifyStaticRound(input) {
               t6
             )
           );
+          alsoFixed = others.filter((f) => {
+            const own = [...tuples([f])];
+            return own.length > 0 && own.every((tup) => headTuples.has(tup) && !after6.has(tup));
+          }).map((f) => f.id).filter((id) => !claimed.has(id));
           const t7 = Date.now();
           const fresh = [...after6].filter((tup) => !headTuples.has(tup));
           checks.push(
@@ -273146,6 +273169,7 @@ async function verifyStaticRound(input) {
         out.push({ ...r, verification: checks, status: "discarded", discardCode: verdict.discard });
       } else {
         await scratch.commitAll(`verified ${r.id}`);
+        for (const id of alsoFixed) claimed.set(id, r.id);
         out.push({
           ...r,
           verification: checks,
@@ -273159,7 +273183,17 @@ async function verifyStaticRound(input) {
   } finally {
     await head.removeWorktree(input.scratchDir).catch(() => void 0);
   }
-  return { remediations: out, failed };
+  if (failed) return { remediations: out, failed };
+  return {
+    remediations: out.map((r) => ({
+      ...r,
+      findingIds: [
+        ...r.findingIds,
+        ...[...claimed].filter(([, owner]) => owner === r.id).map(([id]) => id)
+      ].sort()
+    })),
+    failed
+  };
 }
 function judge(checks) {
   const mandatory = checks.filter((c) => c.mandatory);
@@ -274397,6 +274431,7 @@ async function verifyChain(ctx, analysis, initial) {
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
     neutralDir,
+    newestReleaseMs: newestReleaseMs(configOf(analysis), ctx.now()),
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
   });
   const discarded = [];

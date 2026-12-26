@@ -1,10 +1,11 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AnalysisArtifact, CandidatesArtifact } from '../../src/audit/index.ts';
 import { sha256Hex } from '../../src/shared/index.ts';
-import { ProcessToolRunner } from '../../src/execution/index.ts';
+import { ProcessToolRunner, Workspace } from '../../src/execution/index.ts';
+import { DependencyRemediator, lockVersions } from '../../src/remediation/index.ts';
 import { main } from '../../src/main.ts';
 import { createLogger, schemaErrors } from '../../src/shared/index.ts';
 import type { BuiltRepo } from '../helpers/repo-builder.ts';
@@ -135,6 +136,69 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     expect(await run(repo, 'analyze')).toBe(0);
     const analysis = read<AnalysisArtifact>(repo, 'analysis.json');
     expect(abstentions(analysis)['path-to-regexp']).toBe('ABSTAIN_TRANSITIVE_NOT_RESOLVABLE');
+  });
+
+  it('credits a direct update with the vulnerable packages it brings along (ADR-046)', async () => {
+    // vue-i18n pins the exact version of its own packages, which share its advisory.
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: npmProject({ vue: '~3.5.39', 'vue-i18n': '~11.4.16' }, '2026-11-15'),
+    });
+    expect(await run(repo, 'analyze')).toBe(0);
+    const analysis = read<AnalysisArtifact>(repo, 'analysis.json');
+    const own = abstentions(analysis);
+    expect(own).toMatchObject({
+      '@intlify/core-base': 'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE',
+      '@intlify/shared': 'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE',
+    });
+
+    expect(await run(repo, 'verify-static')).toBe(0);
+    const out = read<CandidatesArtifact>(repo, 'candidates.json');
+    expect(schemaErrors('candidates', out)).toEqual([]);
+    const fix = out.remediations.find((r) => (r.plan as DependencyPlan).packageName === 'vue-i18n');
+    expect(fix?.status).toBe('verified');
+    const fixed = analysis.findings.new
+      .filter((f) => fix?.findingIds.includes(f.id))
+      .map((f) => (f.location as { packageName: string }).packageName);
+    expect(fixed).toEqual(
+      expect.arrayContaining(['vue-i18n', '@intlify/core-base', '@intlify/shared']),
+    );
+  });
+
+  it('updates a package that needs another one published seconds after it', async () => {
+    // better-auth 1.7.16 needs @better-auth/kysely-adapter 1.7.16, published 21 seconds later.
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: npmProject({ 'better-auth': '~1.7.14' }, '2026-11-02'),
+    });
+    const runner = new ProcessToolRunner();
+    const scratch = join(dirname(repo.dir), 'chain');
+    const [outcome] = await new DependencyRemediator({
+      runner,
+      neutralDir: tmpdir(),
+      newestReleaseMs: Date.now(),
+    }).buildChain(new Workspace(repo.dir, runner), scratch, repo.headSha, [
+      {
+        findingIds: ['f'],
+        plan: {
+          kind: 'dependency',
+          packageName: 'better-auth',
+          lockfilePath: 'package-lock.json',
+          projectDir: '',
+          from: '1.7.14',
+          to: '1.7.16',
+          jump: 'patch',
+          direct: true,
+          style: 'tilde',
+          advisories: ['GHSA-q747-mqgr-4gh7'],
+          publishedAt: '2026-11-03T21:23:56.784Z',
+        },
+      },
+    ]);
+    expect(outcome).toMatchObject({ ok: true });
+    if (!outcome?.ok) return;
+    expect(outcome.remediation.patch.unifiedDiff).toContain('kysely-adapter-1.7.16.tgz');
+    expect([
+      ...lockVersions(readFileSync(join(repo.dir, 'package-lock.json'), 'utf8'), 'better-auth'),
+    ]).not.toContain('1.7.16');
   });
 
   it('a patch that resolves from a foreign registry is discarded and the survivors are rebuilt', async () => {

@@ -10,7 +10,7 @@ import type {
   Patch,
   DependencyRemediation,
 } from '../domain/index.ts';
-import type { ToolRunner } from '../execution/index.ts';
+import type { ToolResult, ToolRunner } from '../execution/index.ts';
 import { Workspace, runNpm } from '../execution/index.ts';
 import { sha256Hex, toErrorMessage } from '../shared/index.ts';
 import { DEFAULT_REGISTRY, VersionCatalog, npmFlags } from './registry.ts';
@@ -18,6 +18,11 @@ import { DEFAULT_REGISTRY, VersionCatalog, npmFlags } from './registry.ts';
 const NPM_TIMEOUT_MS = 180_000;
 /** Combined size cap of the dependency patches of one run (docs §25.4, artifacts ≤ 2 MB). */
 export const MAX_PATCH_BYTES = 600 * 1024;
+/**
+ * Room for the packages a release needs that are published right after it. The packages of one
+ * repository often depend on the exact version of each other and reach the registry minutes apart.
+ */
+export const SIBLING_MARGIN_MS = 60 * 60 * 1000;
 const GROUPS: readonly DependencyGroup[] = [
   'dependencies',
   'devDependencies',
@@ -30,6 +35,8 @@ export interface DependencyRemediatorOptions {
   readonly neutralDir: string;
   readonly registry?: string;
   readonly fetchImpl?: typeof fetch;
+  /** Nothing published after this moment is ever installed (`dependencies.minReleaseAgeDays`). */
+  readonly newestReleaseMs: number;
 }
 
 export interface AssessInput {
@@ -203,8 +210,8 @@ export class DependencyRemediator {
     return outcomes;
   }
 
-  private npmArgs(plan: DependencyPlan): string[] {
-    const before = `--before=${plan.publishedAt}`;
+  private npmArgs(plan: DependencyPlan, cutoff: string): string[] {
+    const before = `--before=${cutoff}`;
     const common = ['--package-lock-only', ...npmFlags(this.registry), before];
     if (plan.direct && plan.style !== 'in-range') {
       const style =
@@ -229,10 +236,24 @@ export class DependencyRemediator {
     const notResolvable = plan.direct
       ? 'ABSTAIN_NO_ELIGIBLE_VERSION'
       : 'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE';
-    const res = await runNpm(this.o.runner, cwd, this.npmArgs(plan), {
-      timeoutMs: NPM_TIMEOUT_MS,
-      maxOutputBytes: 4 * 1024 * 1024,
-    });
+    const update = (cutoff: string): Promise<ToolResult> =>
+      runNpm(this.o.runner, cwd, this.npmArgs(plan, cutoff), {
+        timeoutMs: NPM_TIMEOUT_MS,
+        maxOutputBytes: 4 * 1024 * 1024,
+      });
+    let res = await update(plan.publishedAt);
+    // The exact time comes first: it is what makes `npm update` land on the target.
+    const publishedMs = Date.parse(plan.publishedAt);
+    const laterMs = Math.min(publishedMs + SIBLING_MARGIN_MS, this.o.newestReleaseMs);
+    if (
+      res.exitCode !== 0 &&
+      !res.timedOut &&
+      laterMs > publishedMs &&
+      /\b(?:ETARGET|ENOVERSIONS)\b/.test(res.stderr)
+    ) {
+      await scratch.reset();
+      res = await update(new Date(laterMs).toISOString());
+    }
     if (res.exitCode !== 0 || res.timedOut) {
       await scratch.reset();
       const line = (
@@ -247,7 +268,7 @@ export class DependencyRemediator {
         res.stderr,
       );
       return fail(
-        network ? 'ABSTAIN_REGISTRY_UNREACHABLE' : notResolvable,
+        network ? 'ABSTAIN_REGISTRY_UNREACHABLE' : 'ABSTAIN_UPDATE_FAILED',
         `npm could not carry out the update${line ? `: ${line}` : res.timedOut ? ': timed out' : ''}.`,
       );
     }

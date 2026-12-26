@@ -28,6 +28,7 @@ Verificado con npm 12.0.2:
 
 - Directas: `npm install <pkg>@<ver> --save-prefix=^|~ | --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund --before=<ISO> --registry=https://registry.npmjs.org/`. Conserva el estilo del rango y el formato de `package.json`.
 - Transitivas: `npm update <pkg> --package-lock-only --before=<fecha de publicación del objetivo>`. Sube a la versión más alta dentro del rango publicada hasta esa fecha; usando la fecha exacta del objetivo se aterriza en él. `npm install pkg@x --no-save --package-lock-only` no hace nada y no se usa. Si el resultado no es el objetivo → `ABSTAIN_TRANSITIVE_NOT_RESOLVABLE`.
+- Desde v1.3.2, si npm no encuentra una versión que el objetivo necesita, se repite con más margen, y los demás fallos de npm tienen su propio código ([ADR-046](ADR-046-arreglos-indirectos-y-paquetes-hermanos.md)).
 - npm reordena alfabéticamente `dependencies`; un `package.json` desordenado produce un parche fuera de alcance que V2 descarta (comportamiento seguro, queda registrado).
 
 ### Parches encadenados

@@ -948,6 +948,46 @@ export function buildScenarios(login) {
           ...must(secondPr(c)?.state === 'open', 'a second pull request was open before closing'),
         ],
       },
+      S40: {
+        title: 'An update is credited with the vulnerable packages it brings along',
+        // vue-i18n pins the exact version of its own packages, which share its advisory.
+        files: () => npmFiles({ vue: '~3.5.39', 'vue-i18n': '~11.4.16' }, '2026-11-15'),
+        check: (c) => {
+          const fix = c.record?.remediations.find((r) => r.plan.packageName === 'vue-i18n');
+          const brought = ['@intlify/core-base', '@intlify/shared'];
+          const rows = brought.map((name) =>
+            c.comment?.split('\n').find((l) => l.startsWith('|') && l.includes(`${name}@`)),
+          );
+          return [
+            ...must(fix?.status === 'verified', 'vue-i18n is remediated'),
+            ...must(
+              brought.every(
+                (name) =>
+                  decisionFor(c.record, name)?.code === 'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE' &&
+                  fix?.findingIds.includes(decisionFor(c.record, name)?.findingId),
+              ),
+              'the packages without a fix of their own are credited to vue-i18n',
+            ),
+            ...must(
+              rows.every((row) => row?.includes(`Fixed in #${secondPr(c)?.number}`)),
+              'the comment says that they are fixed',
+            ),
+            ...must(
+              secondPr(c)?.body?.includes('Fixes 3 vulnerable dependencies'),
+              'the second pull request counts them',
+            ),
+          ];
+        },
+      },
+      S41: {
+        title: 'An update that needs a package published seconds after it',
+        // better-auth 1.7.16 needs @better-auth/kysely-adapter 1.7.16, published 21 seconds later.
+        files: () => npmFiles({ 'better-auth': '~1.7.14' }, '2026-11-02'),
+        check: (c) => [
+          ...must(outcomeOf(c.record, 'better-auth') === 'verified', 'better-auth is remediated'),
+          ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+        ],
+      },
       S9: {
         title: 'Combined fixes cause a test regression',
         // Passes on the original head, fails once ansi-regex is bumped.

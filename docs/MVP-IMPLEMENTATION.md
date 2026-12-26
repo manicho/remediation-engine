@@ -1732,6 +1732,7 @@ Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 ·
 | `ABSTAIN_NO_ELIGIBLE_VERSION` | Las versiones corregidas son prerelease, `deprecated` o vulnerables. |
 | `ABSTAIN_RELEASE_TOO_RECENT` | La versión corregida no cumple la antigüedad mínima. |
 | `ABSTAIN_TRANSITIVE_NOT_RESOLVABLE` | Transitiva no corregible dentro de los rangos declarados. |
+| `ABSTAIN_UPDATE_FAILED` | npm no pudo hacer la actualización (desde v1.3.2, [ADR-046](adr/ADR-046-arreglos-indirectos-y-paquetes-hermanos.md)). |
 | `ABSTAIN_UNSUPPORTED_LOCKFILE` | Lockfile v1 u otro formato no soportado. |
 | `ABSTAIN_NPM_WORKSPACES_UNSUPPORTED` | Proyecto con npm workspaces. |
 | `ABSTAIN_REGISTRY_UNREACHABLE` | Registro inaccesible o que requiere autenticación. |
