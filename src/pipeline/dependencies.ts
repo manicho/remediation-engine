@@ -1,5 +1,11 @@
 import { compareVersions } from '../domain/index.ts';
-import type { AbstainDecision, Decision, DependencyPlan, Remediation } from '../domain/index.ts';
+import type {
+  AbstainDecision,
+  Decision,
+  DependencyPlan,
+  EffectiveConfig,
+  Remediation,
+} from '../domain/index.ts';
 import type { ChainOutcome, ChainStep } from '../remediation/index.ts';
 
 /**
@@ -44,4 +50,9 @@ export function applyChainOutcomes(
     }
   }
   return { decisions: decisions.map((d) => failed.get(d.findingId) ?? d), candidates };
+}
+
+/** Nothing published after this moment is old enough for the configuration. */
+export function newestReleaseMs(config: EffectiveConfig, now: Date): number {
+  return now.getTime() - config.dependencies.minReleaseAgeDays * 86_400_000;
 }

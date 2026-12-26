@@ -36,6 +36,11 @@ function tuples(findings: readonly Finding[]): Set<string> {
   return out;
 }
 
+export interface StaticRound {
+  readonly remediations: DependencyRemediation[];
+  readonly failed: boolean;
+}
+
 const lockfilesOf = (rs: readonly DependencyRemediation[]): string[] => [
   ...new Set(rs.map((r) => r.plan.lockfilePath)),
 ];
@@ -45,15 +50,18 @@ const lockfilesOf = (rs: readonly DependencyRemediation[]): string[] => [
  * Every patch is checked on the state the previous verified patches leave, so the chain that is
  * published is exactly the chain that was verified. Patches that fail are discarded and the caller
  * rebuilds the survivors, since later diffs were produced on top of the failed one.
+ *
+ * When every patch passes, each one also gets the findings that disappeared with it although it was
+ * not made for them: updating a package moves the ones it brings along (ADR-046).
  */
-export async function verifyStaticRound(
-  input: StaticVerificationInput,
-): Promise<{ remediations: DependencyRemediation[]; failed: boolean }> {
+export async function verifyStaticRound(input: StaticVerificationInput): Promise<StaticRound> {
   const { head, runner } = input;
   const lockfiles = lockfilesOf(input.remediations);
   const scratch = await head.addWorktree(input.scratchDir, input.headSha);
   const out: DependencyRemediation[] = [];
   let failed = false;
+  /** Finding → first remediation of the chain without it. */
+  const claimed = new Map<string, string>();
   try {
     const baselineScan = await input.osv.analyze(
       {
@@ -72,6 +80,8 @@ export async function verifyStaticRound(
       baseProblems.set(dir, p.ok ? p.problems : new Set(['__unavailable__']));
     }
     const headTuples = tuples(baselineScan.findings);
+    const intended = new Set(input.remediations.flatMap((r) => r.findingIds));
+    const others = input.findings.filter((f) => !intended.has(f.id));
 
     for (const r of input.remediations) {
       const checks: VerificationResult[] = [];
@@ -110,6 +120,7 @@ export async function verifyStaticRound(
       );
 
       let results: Record<string, string> | undefined;
+      let alsoFixed: string[] = [];
       if (patched) {
         const t5 = Date.now();
         results = await hashResults(
@@ -183,6 +194,13 @@ export async function verifyStaticRound(
                   t6,
                 ),
           );
+          alsoFixed = others
+            .filter((f) => {
+              const own = [...tuples([f])];
+              return own.length > 0 && own.every((tup) => headTuples.has(tup) && !after6.has(tup));
+            })
+            .map((f) => f.id)
+            .filter((id) => !claimed.has(id));
           const t7 = Date.now();
           const fresh = [...after6].filter((tup) => !headTuples.has(tup));
           checks.push(
@@ -221,6 +239,7 @@ export async function verifyStaticRound(
       } else {
         // The next patch is verified on top of this one.
         await scratch.commitAll(`verified ${r.id}`);
+        for (const id of alsoFixed) claimed.set(id, r.id);
         out.push({
           ...r,
           verification: checks,
@@ -234,7 +253,18 @@ export async function verifyStaticRound(
   } finally {
     await head.removeWorktree(input.scratchDir).catch(() => undefined);
   }
-  return { remediations: out, failed };
+  // A chain with a failure is rebuilt, and what disappeared may then depend on something else.
+  if (failed) return { remediations: out, failed };
+  return {
+    remediations: out.map((r) => ({
+      ...r,
+      findingIds: [
+        ...r.findingIds,
+        ...[...claimed].filter(([, owner]) => owner === r.id).map(([id]) => id),
+      ].sort(),
+    })),
+    failed,
+  };
 }
 
 /** P3 (docs §8.3): a mandatory check that did not pass discards that remediation only. */

@@ -14,6 +14,7 @@ export const ABSTENTION_CODES = [
   'ABSTAIN_NO_ELIGIBLE_VERSION',
   'ABSTAIN_RELEASE_TOO_RECENT',
   'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE',
+  'ABSTAIN_UPDATE_FAILED',
   'ABSTAIN_UNSUPPORTED_LOCKFILE',
   'ABSTAIN_NPM_WORKSPACES_UNSUPPORTED',
   'ABSTAIN_REGISTRY_UNREACHABLE',
@@ -72,7 +73,7 @@ export interface DependencyPlan {
   readonly group?: DependencyGroup;
   readonly style: 'caret' | 'tilde' | 'exact' | 'in-range';
   readonly advisories: readonly string[];
-  /** Publication time of `to` (ISO 8601); also the `--before` cut-off that pins npm to it. */
+  /** Publication time of `to` (ISO 8601); also the `--before` cut-off tried first. */
   readonly publishedAt: string;
 }
 
@@ -163,6 +164,7 @@ export interface Patch {
 
 export interface Remediation {
   readonly id: string;
+  /** What it was made for, plus what `verify-static` saw disappear with it (ADR-046). */
   readonly findingIds: readonly string[];
   readonly remediatorId: RemediatorId;
   readonly plan: RemediationPlan;

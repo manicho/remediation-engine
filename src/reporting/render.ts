@@ -28,6 +28,7 @@ const CODE_TEXT: Record<string, string> = {
   ABSTAIN_NO_ELIGIBLE_VERSION: 'no eligible fixed version (prerelease, deprecated or vulnerable)',
   ABSTAIN_RELEASE_TOO_RECENT: 'the fixed version is too recent',
   ABSTAIN_TRANSITIVE_NOT_RESOLVABLE: 'the fix is outside the ranges the parents declare',
+  ABSTAIN_UPDATE_FAILED: 'npm could not carry out the update',
   ABSTAIN_UNSUPPORTED_LOCKFILE: 'unsupported lockfile version',
   ABSTAIN_NPM_WORKSPACES_UNSUPPORTED: 'npm workspaces are not supported',
   ABSTAIN_REGISTRY_UNREACHABLE: 'the registry or OSV could not be reached',
@@ -125,7 +126,8 @@ export function isVerified(r: Remediation): boolean {
 }
 
 function remediationFor(run: RunRecord, findingId: string): Remediation | undefined {
-  return run.remediations.find((r) => r.findingIds.includes(findingId));
+  const all = run.remediations.filter((r) => r.findingIds.includes(findingId));
+  return all.find(isVerified) ?? all[0];
 }
 
 function isPublished(run: RunRecord): boolean {
@@ -142,12 +144,13 @@ function abstentionText(d: Extract<Decision, { action: 'abstain' }>): string {
 
 function decisionText(run: RunRecord, d: Decision | undefined): string {
   if (!d) return '—';
-  if (d.action === 'abstain') {
+  const r = remediationFor(run, d.findingId);
+  // A finding the engine had no fix of its own for can go away with the update of another package.
+  if (d.action === 'abstain' && !(r && isVerified(r))) {
     return d.code.startsWith('DETECT_ONLY')
       ? `Detection only (${code(d.code)})`
       : `Not remediated (${code(d.code)}: ${cell(abstentionText(d))}${d.agent ? `; ${code(d.agent.model)}${escalationText(d.agent.escalations)}` : ''})`;
   }
-  const r = remediationFor(run, d.findingId);
   if (!r) return 'Fix proposed';
   if (r.status === 'discarded') {
     return `Fix discarded (${code(r.discardCode ?? '')}: ${cell(CODE_TEXT[r.discardCode ?? ''] ?? '')})`;

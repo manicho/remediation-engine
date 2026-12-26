@@ -18,6 +18,7 @@ import { registerSecretsFromEnv } from '../shared/index.ts';
 import { pendingDynamicChecks, verifyStaticRound } from '../verification/index.ts';
 import { artifactDir, targetDir } from './analyze.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
+import { newestReleaseMs } from './dependencies.ts';
 import { loadProposals } from './proposals.ts';
 import { verifySqliProposals } from './sqli.ts';
 import { installTools } from './tools.ts';
@@ -92,6 +93,7 @@ async function verifyChain(
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
     neutralDir,
+    newestReleaseMs: newestReleaseMs(configOf(analysis), ctx.now()),
     ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
   });
 
