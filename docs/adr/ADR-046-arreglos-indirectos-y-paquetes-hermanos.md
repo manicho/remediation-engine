@@ -40,6 +40,7 @@ Los fallos de npm que no son de red tienen un código nuevo, `ABSTAIN_UPDATE_FAI
 - Quien valide `remediation-run.json` con una copia antigua del esquema debe actualizarla para admitir el código nuevo.
 - Una actualización con paquetes hermanos tarda una ejecución de npm más.
 - S40 y S41 prueban los dos casos de extremo a extremo.
+- En la misma réplica, repetida con el cambio en los 6 PRs afectados, el informe coincide con lo que resuelven los arreglos (28 de 28). El paquete que fallaba con `ETARGET` ya se actualiza, pero en ese proyecto V5 descarta el arreglo con razón: otra dependencia directa exige la versión exacta anterior de uno de los paquetes que se mueven. Actualizar varias dependencias a la vez queda fuera de esta decisión.
 
 ## Alternativas
 
