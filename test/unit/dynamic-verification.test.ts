@@ -205,6 +205,114 @@ describe('a command that runs out of time with the fixes', () => {
   });
 });
 
+describe('the typecheck of the project (ADR-047)', () => {
+  /**
+   * Runs the job over real directories and returns the checks and the typecheck commands.
+   * `during` runs in place of `npm ci`, the first command that can execute the project's code.
+   */
+  const run = async (
+    scripts: unknown,
+    over: {
+      tsc?: boolean;
+      fails?: (pass: 'patched' | 'baseline') => boolean;
+      testFails?: boolean;
+      during?: (dir: string) => void;
+    } = {},
+  ) => {
+    const root = mkdtempSync(join(tmpdir(), 're-type-'));
+    const checkout = (dir: string) => {
+      mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true });
+      writeFileSync(join(dir, 'package-lock.json'), '{}');
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts }));
+      if (over.tsc) {
+        writeFileSync(join(dir, 'tsconfig.json'), '{}');
+        writeFileSync(join(dir, 'node_modules', '.bin', 'tsc'), '');
+      }
+      return {
+        dir,
+        applyPatch: async () => null,
+        addWorktree: async (path: string) => checkout(path),
+      } as unknown as Workspace;
+    };
+    const commands: string[] = [];
+    const results = await verifyDynamic({
+      head: checkout(join(root, 'head')),
+      headSha: 'a'.repeat(40),
+      scratchDir: root,
+      config: DEFAULT_CONFIG,
+      remediations: [remediation('a', 'patch')],
+      log: () => undefined,
+      runner: {
+        run: async (cmd: ToolCommand) => {
+          const pass = cmd.cwd?.endsWith('patched') ? 'patched' : 'baseline';
+          const line = [cmd.command.split('/').pop(), ...cmd.args].join(' ');
+          const typecheck = /typecheck|tsc/.test(line);
+          if (typecheck) commands.push(`${pass}: ${line}`);
+          else over.during?.(cmd.cwd as string);
+          return {
+            exitCode:
+              (typecheck && over.fails?.(pass)) || (over.testFails && line.endsWith('npm test'))
+                ? 1
+                : 0,
+            stdout: '',
+            stderr: '',
+            timedOut: false,
+            truncated: false,
+            durationMs: 1,
+          };
+        },
+      },
+    });
+    const v9 = results.find((c) => c.checkId === 'V9');
+    return { v9: `${v9?.status} ${v9?.reasonCode}`, commands };
+  };
+  const SCRIPT = { typecheck: 'tsc -p config' };
+
+  it.each([true, false])('uses its own script (with a root tsconfig.json: %s)', async (tsc) => {
+    expect(await run(SCRIPT, { tsc })).toEqual({
+      v9: 'Passed OK',
+      commands: ['patched: sh -c npm run typecheck'],
+    });
+  });
+
+  it.each([undefined, {}, { typecheck: ' ' }, { typecheck: true }, { typeCheck: 'tsc' }])(
+    'falls back to tsc with the scripts %j',
+    async (scripts) => {
+      expect(await run(scripts, { tsc: true })).toEqual({
+        v9: 'Passed OK',
+        commands: ['patched: tsc --noEmit'],
+      });
+      expect(await run(scripts)).toEqual({ v9: 'Not Applicable NO_TSCONFIG', commands: [] });
+    },
+  );
+
+  it('follows Rule R like any other command', async () => {
+    const both = ['patched: sh -c npm run typecheck', 'baseline: sh -c npm run typecheck'];
+    expect(await run(SCRIPT, { fails: (pass) => pass === 'patched' })).toEqual({
+      v9: 'Failed REGRESSION',
+      commands: both,
+    });
+    expect(await run(SCRIPT, { fails: () => true })).toEqual({
+      v9: 'Failed BASELINE_ALREADY_FAILING',
+      commands: both,
+    });
+  });
+
+  it('is not repeated on the original code when it passes with the fixes', async () => {
+    const out = await run({ ...SCRIPT, test: 'vitest' }, { testFails: true });
+    expect(out).toEqual({ v9: 'Passed OK', commands: ['patched: sh -c npm run typecheck'] });
+  });
+
+  it('is decided before any code of the pull request runs', async () => {
+    const rewrite = (scripts: unknown) => (dir: string) =>
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts }));
+    const removed = await run(SCRIPT, { tsc: true, during: rewrite({}) });
+    expect(removed.commands).toEqual(['patched: sh -c npm run typecheck']);
+    const added = await run({}, { tsc: true, during: rewrite(SCRIPT) });
+    expect(added.commands).toEqual(['patched: tsc --noEmit']);
+  });
+});
+
 describe('untrusted output', () => {
   it('cannot issue workflow commands', () => {
     for (const line of quoteUntrusted('::add-mask::x\r  ::error::y\n##[group]z')) {

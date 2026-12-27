@@ -10,7 +10,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { runNpm, safeNpmrc } from '../../src/execution/index.ts';
+import {
+  npmrcMinReleaseAgeDays,
+  projectMinReleaseAgeDays,
+  runNpm,
+  safeNpmrc,
+} from '../../src/execution/index.ts';
 import type { ToolCommand, ToolResult } from '../../src/execution/index.ts';
 
 const OK: ToolResult = {
@@ -87,7 +92,53 @@ describe('npm on a project of the pull request (ADR-027)', () => {
       '@corp:registry=https://${TOKEN}.example/',
       '//npm.corp.example/:_authToken=x',
       'legacy-peer-deps=./evil.sh',
+      'min-release-age=0',
+      'min-release-age-exclude[]=*',
     ];
     expect(safeNpmrc([...kept, ...dropped].join('\r\n'))).toBe(`${kept.join('\n')}\n`);
+  });
+});
+
+describe("min-release-age in the project's .npmrc (ADR-047)", () => {
+  // Each expected value is what `npm config get min-release-age` says with npm 12.0.2.
+  it.each([
+    ['min-release-age=7', 7],
+    ['  min-release-age = 7  ', 7],
+    ['min-release-age="7"', 7],
+    ["'min-release-age'='7'", 7],
+    ['min-release-age=7 # days', 7],
+    ['min-release-age=7;days', 7],
+    ['min-release-age=7.5', 7.5],
+    ['min-release-age=0', 0],
+    ['save-exact=true\r\nmin-release-age=7\r\n', 7],
+    ['min-release-age=7\nmin-release-age=2', 2],
+    ['min-release-age=2\nmin-release-age=7', 7],
+  ])('reads %j', (text, days) => {
+    expect(npmrcMinReleaseAgeDays(text)).toBe(days);
+  });
+
+  it.each([
+    '',
+    'min-release-age',
+    'min-release-age=',
+    'min-release-age=soon',
+    'min-release-age=7 days',
+    'min-release-age=-5',
+    'min-release-age=1e999',
+    'min-release-age=${DAYS}',
+    '# min-release-age=7',
+    ';min-release-age=7',
+    'x-min-release-age=7',
+    'min-release-age-exclude[]=7',
+    '[section]\nmin-release-age=7',
+  ])('finds no usable value in %j', (text) => {
+    expect(npmrcMinReleaseAgeDays(text)).toBeUndefined();
+  });
+
+  it('reads the file next to the manifest, if there is one', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 're-npm-'));
+    expect(await projectMinReleaseAgeDays(dir)).toBeUndefined();
+    writeFileSync(join(dir, '.npmrc'), 'min-release-age=14\n');
+    expect(await projectMinReleaseAgeDays(dir)).toBe(14);
   });
 });

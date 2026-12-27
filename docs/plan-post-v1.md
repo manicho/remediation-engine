@@ -8,9 +8,10 @@ El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, l
 
 ## Pendiente
 
-Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1 y v1.3.2 están publicadas. Sigue abierto:
+Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1 y v1.3.2 están publicadas. v1.4.0 está implementada y pendiente de aceptación. Sigue abierto:
 
 - **C4**: la señal de arreglo revertido acierta con las dependencias de 120 historiales públicos ([ADR-045](adr/ADR-045-medicion-de-la-senal-de-arreglo-revertido.md)). Conectarla al bucle de mejora sigue esperando desenlaces de SQLi de repositorios adoptantes y el motivo de cada reversión ([ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md)).
+- **Varias dependencias a la vez**: algunos arreglos exigen subir dos dependencias directas juntas ([limitaciones](limitaciones.md#arreglos)). Se decidirá tras probar el motor con los PRs de otro proyecto grande.
 - **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida.
 - **B7**: que una corrección de una línea antigua no mueva `v1` solo se puede probar cuando exista v2.
 
@@ -24,6 +25,7 @@ Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1 y v1.3.2 están publicadas. Sigue
 | v1.3 | Señal de arreglo revertido | C4 | v1.2 |
 | v1.3.1 | Limpieza de los restos de PRs cerrados ([ADR-044](adr/ADR-044-restos-de-prs-cerrados.md)) | — | v1.3 |
 | v1.3.2 | Correcciones del informe y de la verificación, vistas con PRs reales ([ADR-046](adr/ADR-046-arreglos-indirectos-y-paquetes-hermanos.md)) | — | v1.3.1 |
+| v1.4.0 | Ajustes propios del proyecto: script `typecheck` y `min-release-age` ([ADR-047](adr/ADR-047-ajustes-propios-del-proyecto.md)) | — | v1.3.2 |
 | Según los datos | Haiku por defecto donde lo supere | C6 | v1.1 sostenido y un ADR |
 
 Cada versión sigue el proceso de v1.0.0: ramas y PRs con Conventional Commits y DCO, CI verde, la ejecución completa de los escenarios E2E sobre el commit final y una aprobación expresa antes de crear el tag.

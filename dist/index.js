@@ -268649,6 +268649,22 @@ function safeNpmrc(text2) {
   return text2.split(/\r?\n/).filter((line) => SAFE_SETTING.test(line)).map((line) => `${line}
 `).join("");
 }
+function npmrcMinReleaseAgeDays(text2) {
+  let days;
+  for (const line of text2.split(/[\r\n]+/)) {
+    if (/^\[[^\]]*\]\s*$/.test(line)) break;
+    const value = /^\s*(["']?)min-release-age\1\s*=\s*(["']?)([^\s"';#]+)\2\s*(?:[;#].*)?$/.exec(
+      line
+    )?.[3];
+    const n = Number(value);
+    if (value !== void 0 && Number.isFinite(n) && n >= 0) days = n;
+  }
+  return days;
+}
+async function projectMinReleaseAgeDays(projectDir) {
+  const text2 = await readFile2(join3(projectDir, ".npmrc"), "utf8").catch(() => "");
+  return npmrcMinReleaseAgeDays(text2);
+}
 async function runNpm(runner, projectDir, args2, limits2) {
   const npmrc = join3(projectDir, ".npmrc");
   const aside = `${npmrc}.${randomUUID()}`;
@@ -270332,6 +270348,9 @@ var abstain = (f, code2, detail) => ({
   code: code2,
   detail
 });
+function minReleaseAgeDays(config, projectDays = 0) {
+  return Math.max(config.dependencies.minReleaseAgeDays, projectDays);
+}
 function decideDependency(finding, facts, config, nowMs) {
   const dep = config.dependencies;
   const label = `${facts.packageName}@${facts.from}`;
@@ -270435,11 +270454,13 @@ function decideDependency(finding, facts, config, nowMs) {
       `The registry did not report when ${facts.packageName}@${target.version} was published.`
     );
   }
-  if (nowMs - publishedMs < dep.minReleaseAgeDays * DAY_MS) {
+  const minAgeDays = minReleaseAgeDays(config, facts.projectMinReleaseAgeDays);
+  if (nowMs - publishedMs < minAgeDays * DAY_MS) {
+    const source = minAgeDays > dep.minReleaseAgeDays ? " (min-release-age in the project's .npmrc)" : "";
     return abstain(
       finding,
       "ABSTAIN_RELEASE_TOO_RECENT",
-      `${facts.packageName}@${target.version} was published ${target.publishedAt}, less than ${dep.minReleaseAgeDays} day(s) ago.`
+      `${facts.packageName}@${target.version} was published ${target.publishedAt}, less than ${minAgeDays} day(s) ago${source}.`
     );
   }
   return {
@@ -270739,8 +270760,10 @@ var DependencyRemediator = class {
     const workspaces = manifest.workspaces !== void 0 && manifest.workspaces !== null;
     const group = loc.direct ? GROUPS.find((g) => manifest[g]?.[loc.packageName] !== void 0) : void 0;
     const declaredSpec = group ? manifest[group]?.[loc.packageName] : void 0;
+    const projectDays = await projectMinReleaseAgeDays(join9(input.checkoutDir, projectDir));
     const declared = {
       workspaces,
+      ...projectDays !== void 0 ? { projectMinReleaseAgeDays: projectDays } : {},
       hasTestScript: isRealTestScript(manifest.scripts?.test),
       ...group ? { group } : {},
       ...declaredSpec !== void 0 ? { declaredSpec } : {}
@@ -270812,7 +270835,8 @@ var DependencyRemediator = class {
     });
     let res = await update(plan.publishedAt);
     const publishedMs = Date.parse(plan.publishedAt);
-    const laterMs = Math.min(publishedMs + SIBLING_MARGIN_MS, this.o.newestReleaseMs);
+    const newestMs = this.o.newestReleaseMs(await projectMinReleaseAgeDays(cwd));
+    const laterMs = Math.min(publishedMs + SIBLING_MARGIN_MS, newestMs);
     if (res.exitCode !== 0 && !res.timedOut && laterMs > publishedMs && /\b(?:ETARGET|ENOVERSIONS)\b/.test(res.stderr)) {
       await scratch.reset();
       res = await update(new Date(laterMs).toISOString());
@@ -271562,7 +271586,7 @@ function applyChainOutcomes(decisions, outcomes) {
   return { decisions: decisions.map((d) => failed.get(d.findingId) ?? d), candidates };
 }
 function newestReleaseMs(config, now) {
-  return now.getTime() - config.dependencies.minReleaseAgeDays * 864e5;
+  return (projectDays) => now.getTime() - minReleaseAgeDays(config, projectDays) * 864e5;
 }
 
 // src/pipeline/tools.ts
@@ -271604,7 +271628,7 @@ function isExcluded(path3, patterns) {
 // package.json
 var package_default = {
   name: "remediation-engine",
-  version: "1.3.2",
+  version: "1.4.0",
   description: "Automated security remediation for GitHub pull requests: detect, fix, verify, propose.",
   private: true,
   type: "module",
@@ -273551,8 +273575,13 @@ async function readCommands(dir, config) {
   } catch {
   }
   const build = config.verification.buildCommand ?? (typeof scripts.build === "string" ? "npm run build" : void 0);
+  const typecheck = typeof scripts.typecheck === "string" && scripts.typecheck.trim() !== "" ? "npm run typecheck" : void 0;
   const test = config.verification.testCommand ?? (isRealTestScript(scripts.test) ? "npm test" : void 0);
-  return { ...build ? { build } : {}, ...test ? { test } : {} };
+  return {
+    ...build ? { build } : {},
+    ...typecheck ? { typecheck } : {},
+    ...test ? { test } : {}
+  };
 }
 async function applyVerified(ws, remediations) {
   const expected = {};
@@ -273608,7 +273637,9 @@ ${res.stderr}`)) input.log(line);
   const build = commands.build === void 0 ? { kind: "passed", note: "NO_BUILD_SCRIPT" } : await exec("build", "sh", ["-c", commands.build]);
   const tsc = join16(dir, "node_modules", ".bin", "tsc");
   let typecheck = { kind: "absent", status: "Not Applicable", reason: "NO_TSCONFIG" };
-  if (wanted.typecheck && await exists(join16(dir, "tsconfig.json")) && await exists(tsc)) {
+  if (wanted.typecheck && commands.typecheck !== void 0) {
+    typecheck = await exec("typecheck", "sh", ["-c", commands.typecheck]);
+  } else if (wanted.typecheck && await exists(join16(dir, "tsconfig.json")) && await exists(tsc)) {
     typecheck = await exec("typecheck", tsc, ["--noEmit"]);
   }
   let test = { kind: "absent", status: "Not Run", reason: "NO_TEST_SCRIPT" };
@@ -273632,7 +273663,7 @@ function summary2(c) {
     case "NO_BUILD_SCRIPT":
       return "Dependencies installed; the project has no build script.";
     case "NO_TSCONFIG":
-      return "No tsconfig.json with an installed TypeScript.";
+      return "No typecheck script, and no tsconfig.json with an installed TypeScript.";
     case "NO_TEST_SCRIPT":
       return "The project defines no test command.";
     case "NON_ROOT_PROJECT":

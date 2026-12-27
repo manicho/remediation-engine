@@ -15,10 +15,16 @@ import type { DependencyPlan } from '../../src/domain/index.ts';
 const TOOLS_DIR =
   process.env['RE_TOOLS_DIR'] ?? join(homedir(), '.cache', 'remediation-engine', 'tools');
 
-async function run(repo: BuiltRepo, mode: string, extra: Record<string, string> = {}) {
+async function run(
+  repo: BuiltRepo,
+  mode: string,
+  extra: Record<string, string> = {},
+  now = new Date(),
+) {
   return main(repo.env({ INPUT_MODE: mode, RE_TOOLS_DIR: TOOLS_DIR, ...extra }), {
     log: createLogger(() => undefined),
     runner: new ProcessToolRunner(),
+    now: () => now,
   });
 }
 
@@ -99,6 +105,38 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     expect(abstentions(analysis)).toHaveProperty('ansi-regex');
   });
 
+  it("a stricter min-release-age in the project's .npmrc applies, a looser one does not (ADR-047)", async () => {
+    // json5 2.2.2, its fix, was published on 2022-12-16; the one of ansi-regex, in 2021.
+    const project = npmProject({ json5: '^2.2.1', 'ansi-regex': '5.0.0' }, '2022-11-01');
+    const analyzeOn = async (day: string, npmrc: string) => {
+      const repo = buildRepo('dep-vulnerable', { headFiles: { ...project, '.npmrc': npmrc } });
+      expect(await run(repo, 'analyze', {}, new Date(`${day}T12:00:00Z`))).toBe(0);
+      const analysis = read<AnalysisArtifact>(repo, 'analysis.json');
+      return { repo, own: abstentions(analysis), candidates: analysis.candidates?.length };
+    };
+    const refused = { json5: 'ABSTAIN_RELEASE_TOO_RECENT' };
+
+    // Five days old: enough for the default configuration, not for the project.
+    const strict = await analyzeOn(
+      '2022-12-21',
+      'min-release-age=7\nmin-release-age-exclude[]=json5\n',
+    );
+    expect(strict).toMatchObject({ own: refused, candidates: 1 });
+    expect(await run(strict.repo, 'verify-static')).toBe(0);
+    const out = read<CandidatesArtifact>(strict.repo, 'candidates.json');
+    expect(out.remediations.map((r) => r.status)).toEqual(['verified']);
+    expect(await analyzeOn('2022-12-21', 'save-exact=true\n')).toMatchObject({
+      own: {},
+      candidates: 2,
+    });
+
+    // Two days old: the project cannot ask for less than the configuration.
+    expect(await analyzeOn('2022-12-18', 'min-release-age=0\n')).toMatchObject({
+      own: refused,
+      candidates: 1,
+    });
+  });
+
   it('abstains on major and minor steps with their codes and builds no patch', async () => {
     const repo = buildRepo('dep-vulnerable', {
       headFiles: npmProject({ minimist: '0.0.8', lodash: '4.17.20' }, '2023-01-01'),
@@ -174,7 +212,7 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     const [outcome] = await new DependencyRemediator({
       runner,
       neutralDir: tmpdir(),
-      newestReleaseMs: Date.now(),
+      newestReleaseMs: () => Date.now(),
     }).buildChain(new Workspace(repo.dir, runner), scratch, repo.headSha, [
       {
         findingIds: ['f'],

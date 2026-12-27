@@ -22,7 +22,7 @@ function summary(c: DynamicCheck): string {
     case 'NO_BUILD_SCRIPT':
       return 'Dependencies installed; the project has no build script.';
     case 'NO_TSCONFIG':
-      return 'No tsconfig.json with an installed TypeScript.';
+      return 'No typecheck script, and no tsconfig.json with an installed TypeScript.';
     case 'NO_TEST_SCRIPT':
       return 'The project defines no test command.';
     case 'NON_ROOT_PROJECT':

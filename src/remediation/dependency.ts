@@ -11,7 +11,7 @@ import type {
   DependencyRemediation,
 } from '../domain/index.ts';
 import type { ToolResult, ToolRunner } from '../execution/index.ts';
-import { Workspace, runNpm } from '../execution/index.ts';
+import { Workspace, projectMinReleaseAgeDays, runNpm } from '../execution/index.ts';
 import { sha256Hex, toErrorMessage } from '../shared/index.ts';
 import { DEFAULT_REGISTRY, VersionCatalog, npmFlags } from './registry.ts';
 
@@ -35,8 +35,11 @@ export interface DependencyRemediatorOptions {
   readonly neutralDir: string;
   readonly registry?: string;
   readonly fetchImpl?: typeof fetch;
-  /** Nothing published after this moment is ever installed (`dependencies.minReleaseAgeDays`). */
-  readonly newestReleaseMs: number;
+  /**
+   * Nothing published after this moment is ever installed. Takes the `min-release-age` of the
+   * project, which can only make it earlier (ADR-047).
+   */
+  readonly newestReleaseMs: (projectDays?: number) => number;
 }
 
 export interface AssessInput {
@@ -155,8 +158,10 @@ export class DependencyRemediator {
       ? GROUPS.find((g) => manifest[g]?.[loc.packageName] !== undefined)
       : undefined;
     const declaredSpec = group ? manifest[group]?.[loc.packageName] : undefined;
+    const projectDays = await projectMinReleaseAgeDays(join(input.checkoutDir, projectDir));
     const declared = {
       workspaces,
+      ...(projectDays !== undefined ? { projectMinReleaseAgeDays: projectDays } : {}),
       hasTestScript: isRealTestScript(manifest.scripts?.test),
       ...(group ? { group } : {}),
       ...(declaredSpec !== undefined ? { declaredSpec } : {}),
@@ -244,7 +249,8 @@ export class DependencyRemediator {
     let res = await update(plan.publishedAt);
     // The exact time comes first: it is what makes `npm update` land on the target.
     const publishedMs = Date.parse(plan.publishedAt);
-    const laterMs = Math.min(publishedMs + SIBLING_MARGIN_MS, this.o.newestReleaseMs);
+    const newestMs = this.o.newestReleaseMs(await projectMinReleaseAgeDays(cwd));
+    const laterMs = Math.min(publishedMs + SIBLING_MARGIN_MS, newestMs);
     if (
       res.exitCode !== 0 &&
       !res.timedOut &&

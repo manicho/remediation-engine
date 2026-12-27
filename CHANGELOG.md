@@ -7,6 +7,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
+### Added
+
+- The typecheck now runs the project's own `typecheck` script when `package.json` has one, instead of
+  `tsc --noEmit`. Projects whose root `tsconfig.json` lists no files failed that check with and
+  without the fixes, so it told nothing. As with build and tests, a fix that breaks a script that
+  passed before is discarded.
+- `min-release-age` in the project's `.npmrc` is respected when it asks for more days than
+  `dependencies.minReleaseAgeDays`. It can never lower that setting, because a pull request can
+  change the file. `min-release-age-exclude` has no effect: those packages wait too.
+
 ## [1.3.2] - 2026-12-25
 
 ### Fixed

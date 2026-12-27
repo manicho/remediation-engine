@@ -89,6 +89,27 @@ describe('verify-dynamic with real npm', () => {
     }
   });
 
+  it("uses the project's typecheck script instead of a root tsconfig that fails (ADR-047)", async () => {
+    // `tsc --noEmit` on this root configuration always fails: its list of files is empty.
+    const project = (typecheck?: string) =>
+      buildRepo('dep-vulnerable', {
+        headFiles: {
+          ...npmProject(PATCHABLE, BEFORE, {
+            ...(typecheck ? { scripts: { typecheck } } : {}),
+            devDependencies: { typescript: '4.8.4' },
+          }),
+          'tsconfig.json': '{ "files": [] }\n',
+          'config/tsconfig.json': '{ "files": ["../types.ts"] }\n',
+          'types.ts': 'export const answer: number = 42;\n',
+        },
+      });
+    const own = await pipeline(project('tsc --noEmit -p config'));
+    expect(own.checks[1]).toBe('V9 Passed OK');
+    expect(own.statuses).toEqual({ 'ansi-regex': 'verified', json5: 'verified' });
+    const plain = await pipeline(project());
+    expect(plain.checks[1]).toBe('V9 Failed BASELINE_ALREADY_FAILING');
+  });
+
   it('S9: a regression discards every fix', async () => {
     const test = node("process.exit(require('ansi-regex/package.json').version==='5.0.0'?0:1)");
     const out = await pipeline(

@@ -144,6 +144,27 @@ describe('P1 dependency policy', () => {
     ).toBe('remediate');
   });
 
+  it("the project's own minimum age applies only when it is stricter (ADR-047)", () => {
+    const aged = (days: number, projectMinReleaseAgeDays?: number) =>
+      facts({
+        candidates: [cand('4.17.21', { publishedAt: daysAgo(days) })],
+        projectMinReleaseAgeDays,
+      });
+    const refused = decide(aged(5, 7));
+    expect(code(refused)).toBe('ABSTAIN_RELEASE_TOO_RECENT');
+    expect(refused.action === 'abstain' && refused.detail).toContain(
+      "less than 7 day(s) ago (min-release-age in the project's .npmrc).",
+    );
+    expect(code(decide(aged(7, 7)))).toBe('remediate');
+    // It never relaxes the configuration, which is then the one to blame.
+    const configured = decide(aged(2, 0));
+    expect(code(configured)).toBe('ABSTAIN_RELEASE_TOO_RECENT');
+    expect(configured.action === 'abstain' && configured.detail).toMatch(
+      /less than 3 day\(s\) ago\.$/,
+    );
+    expect(code(decide(aged(5, 3)))).toBe('remediate');
+  });
+
   it('abstains when no version is eligible or no fix exists', () => {
     expect(code(decide(facts({ candidates: [] })))).toBe('ABSTAIN_NO_ELIGIBLE_VERSION');
     expect(code(decide(facts({ candidates: [], advisoriesWithFix: false })))).toBe(

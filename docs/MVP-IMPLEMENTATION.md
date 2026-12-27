@@ -265,7 +265,7 @@ Receptores soportados: instancias de `pg` (`Client`, `Pool`, `PoolClient`) y `my
 | V6 | Revalidación: el hallazgo original ya no aparece | `verify-static` | Obligatoria | Obligatoria |
 | V7 | Regresión de seguridad: ningún hallazgo nuevo en categorías soportadas | `verify-static` | Obligatoria | Obligatoria |
 | V8 | Instalación (`npm ci`) y build (`npm run build` si existe) | `verify-dynamic` | Regla R | Regla R |
-| V9 | Typecheck (`tsc --noEmit` si hay `tsconfig.json` y `typescript`) | `verify-dynamic` | Regla R | Regla R |
+| V9 | Typecheck (script `typecheck` del proyecto o, si no existe, `tsc --noEmit` si hay `tsconfig.json` y `typescript`; ADR-047) | `verify-dynamic` | Regla R | Regla R |
 | V10 | Tests (`npm test` si existe; comando configurable) | `verify-dynamic` | Regla R (minor: `Passed` obligatorio) | Regla R |
 | V11 | Trazabilidad: el informe se genera solo desde registros de verificación | `publish` | Estructural | Estructural |
 

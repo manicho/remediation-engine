@@ -988,6 +988,76 @@ export function buildScenarios(login) {
           ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
         ],
       },
+      S42: {
+        title: 'Types are checked with the typecheck script of the project',
+        // A plain `tsc --noEmit` fails on this root configuration, whose list of files is empty.
+        files: () => ({
+          ...npmFiles(PATCHABLE, '2022-11-01', {
+            scripts: { typecheck: 'tsc --noEmit -p config' },
+            devDependencies: { typescript: '4.8.4' },
+          }),
+          'tsconfig.json': '{ "files": [] }\n',
+          'config/tsconfig.json': '{ "files": ["../types.ts"] }\n',
+          'types.ts': 'export const answer: number = 42;\n',
+        }),
+        check: (c) => [
+          ...must(
+            dynamic(c.record) ===
+              'V8 Passed NO_BUILD_SCRIPT, V9 Passed OK, V10 Not Run NO_TEST_SCRIPT',
+            `V9 passes (got: ${dynamic(c.record)})`,
+          ),
+          ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+        ],
+      },
+      S43: {
+        title: 'Combined fixes break the typecheck script of the project',
+        // Passes on the original head, fails once ansi-regex is bumped. There is no tsconfig.json.
+        files: () =>
+          npmFiles(PATCHABLE, '2022-11-01', {
+            scripts: {
+              typecheck: nodeScript(
+                "process.exit(require('ansi-regex/package.json').version==='5.0.0'?0:1)",
+              ),
+            },
+          }),
+        check: (c) => [
+          ...must(
+            dynamic(c.record).includes('V9 Failed REGRESSION'),
+            `V9 reports a regression (got: ${dynamic(c.record)})`,
+          ),
+          ...must(
+            ['ansi-regex', 'json5'].every(
+              (p) => outcomeOf(c.record, p) === 'DISCARD_COMBINED_REGRESSION',
+            ),
+            'every fix is discarded with DISCARD_COMBINED_REGRESSION',
+          ),
+          ...must(!secondPr(c), 'no second pull request is opened'),
+        ],
+      },
+      S44: {
+        title: 'The project asks for older releases than the configuration',
+        // Old enough for the fix of ansi-regex (2021-09) and not for the one of json5 (2022-12).
+        files: () => {
+          const days = Math.floor((Date.now() - Date.parse('2022-06-01')) / 86_400_000);
+          return {
+            ...npmFiles(PATCHABLE, '2022-11-01'),
+            '.npmrc': `min-release-age=${days}\nmin-release-age-exclude[]=json5\n`,
+          };
+        },
+        check: (c) => {
+          const json5 = decisionFor(c.record, 'json5');
+          return [
+            ...must(outcomeOf(c.record, 'ansi-regex') === 'verified', 'ansi-regex is remediated'),
+            ...must(
+              json5?.code === 'ABSTAIN_RELEASE_TOO_RECENT' &&
+                json5.detail.includes("min-release-age in the project's .npmrc"),
+              `json5 abstains because of the project's .npmrc (got: ${json5?.code} ${json5?.detail})`,
+            ),
+            ...must(c.comment?.includes('ABSTAIN_RELEASE_TOO_RECENT'), 'the comment says why'),
+            ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+          ];
+        },
+      },
       S9: {
         title: 'Combined fixes cause a test regression',
         // Passes on the original head, fails once ansi-regex is bumped.

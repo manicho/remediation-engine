@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -34,12 +34,16 @@ const step = (packageName: string, over: Partial<DependencyPlan> = {}): ChainSte
   findingIds: [packageName],
 });
 
+const anyTime = (): number => Number.MAX_SAFE_INTEGER;
+
 type Reply = { set?: Record<string, string>; error?: string };
 
 /** Real git, and an npm whose updates write the versions `reply` says. */
 function fakeNpm(reply: (name: string, before: string) => Reply) {
   const real = new ProcessToolRunner();
   const cutoffs: string[] = [];
+  /** The `.npmrc` npm would read, at each update. */
+  const npmrcs: string[] = [];
   const runner: ToolRunner = {
     async run(cmd: ToolCommand): Promise<ToolResult> {
       if (cmd.command !== 'npm') return real.run(cmd);
@@ -48,6 +52,8 @@ function fakeNpm(reply: (name: string, before: string) => Reply) {
       const name = (cmd.args[1] ?? '').split('@')[0] ?? '';
       const before = cmd.args.find((a) => a.startsWith('--before='))?.slice(9) ?? '';
       cutoffs.push(before);
+      const npmrc = join(cmd.cwd as string, '.npmrc');
+      if (existsSync(npmrc)) npmrcs.push(readFileSync(npmrc, 'utf8'));
       const { set = {}, error } = reply(name, before);
       if (error) return { ...done, exitCode: 1, stderr: `npm error code ${error}\n` };
       const file = join(cmd.cwd as string, 'package-lock.json');
@@ -59,31 +65,70 @@ function fakeNpm(reply: (name: string, before: string) => Reply) {
       return { ...done, exitCode: 0 };
     },
   };
-  return { runner, cutoffs };
+  return { runner, cutoffs, npmrcs };
 }
 
-function project(packages: Record<string, string>) {
-  const repo = buildRepo('dep-vulnerable', { headFiles: lockWith(packages) });
+function project(packages: Record<string, string>, files: Record<string, string> = {}) {
+  const repo = buildRepo('dep-vulnerable', { headFiles: { ...lockWith(packages), ...files } });
   return { repo, scratch: (name: string) => join(dirname(repo.dir), name) };
 }
+
+describe('the facts about a finding', () => {
+  it('take min-release-age from the .npmrc next to the manifest (ADR-047)', async () => {
+    const checkoutDir = mkdtempSync(join(tmpdir(), 're-facts-'));
+    mkdirSync(join(checkoutDir, 'app'));
+    writeFileSync(join(checkoutDir, '.npmrc'), 'min-release-age=30\n');
+    writeFileSync(join(checkoutDir, 'app', 'package.json'), '{}');
+    const remediator = new DependencyRemediator({
+      // The registry does not answer: only what the project says is under test.
+      runner: { run: () => Promise.reject(new Error('offline')) },
+      neutralDir: tmpdir(),
+      newestReleaseMs: anyTime,
+    });
+    const assess = () =>
+      remediator.assess(
+        {
+          category: 'security.dependency.vulnerable',
+          location: {
+            lockfilePath: 'app/package-lock.json',
+            packageName: 'parent',
+            version: '1.0.0',
+            direct: true,
+          },
+          evidence: { redacted: false },
+        } as unknown as Finding,
+        { checkoutDir, lockfileVersion: 3 },
+      );
+    expect(await assess()).not.toHaveProperty('projectMinReleaseAgeDays');
+    writeFileSync(join(checkoutDir, 'app', '.npmrc'), 'min-release-age=7\n');
+    expect(await assess()).toMatchObject({ projectMinReleaseAgeDays: 7, lookupError: 'offline' });
+  });
+});
 
 describe('packages published together', () => {
   const build = async (
     reply: (name: string, before: string) => Reply,
-    over: { newestReleaseMs?: number; plan?: Partial<DependencyPlan> } = {},
+    over: {
+      newestReleaseMs?: (projectDays?: number) => number;
+      plan?: Partial<DependencyPlan>;
+      npmrc?: string;
+    } = {},
   ) => {
-    const { repo, scratch } = project({ parent: '1.0.0' });
-    const { runner, cutoffs } = fakeNpm(reply);
+    const { repo, scratch } = project(
+      { parent: '1.0.0' },
+      over.npmrc === undefined ? {} : { '.npmrc': over.npmrc },
+    );
+    const { runner, cutoffs, npmrcs } = fakeNpm(reply);
     const remediator = new DependencyRemediator({
       runner,
       neutralDir: tmpdir(),
-      newestReleaseMs: over.newestReleaseMs ?? Number.MAX_SAFE_INTEGER,
+      newestReleaseMs: over.newestReleaseMs ?? anyTime,
     });
     const head = new Workspace(repo.dir, runner);
     const [outcome] = await remediator.buildChain(head, scratch('chain'), repo.headSha, [
       step('parent', over.plan),
     ]);
-    return { outcome, cutoffs };
+    return { outcome, cutoffs, npmrcs };
   };
   /** The release needs a package that reached the registry two minutes later. */
   const lateSibling =
@@ -105,14 +150,34 @@ describe('packages published together', () => {
 
   it('never reaches past the minimum release age', async () => {
     const limit = Date.parse(PUBLISHED) + 60_000;
-    const short = await build(lateSibling('ETARGET'), { newestReleaseMs: limit });
+    const short = await build(lateSibling('ETARGET'), { newestReleaseMs: () => limit });
     expect(short.outcome).toMatchObject({ ok: false, code: 'ABSTAIN_UPDATE_FAILED' });
     expect(short.cutoffs).toEqual([PUBLISHED, at(60_000)]);
-    const none = await build(lateSibling('ETARGET'), { newestReleaseMs: Date.parse(PUBLISHED) });
+    const none = await build(lateSibling('ETARGET'), {
+      newestReleaseMs: () => Date.parse(PUBLISHED),
+    });
     expect(none.cutoffs).toEqual([PUBLISHED]);
-    expect(newestReleaseMs(DEFAULT_CONFIG, new Date(Date.parse(PUBLISHED) + 3 * 86_400_000))).toBe(
-      Date.parse(PUBLISHED),
-    );
+  });
+
+  it('takes the stricter of the configuration and the project (ADR-047)', async () => {
+    // Ten days after the release, plus half the margin for its siblings.
+    const now = new Date(Date.parse(at(10 * 86_400_000 + SIBLING_MARGIN_MS / 2)));
+    const newest = newestReleaseMs(DEFAULT_CONFIG, now);
+    expect([undefined, 0, 2, 3].map((d) => newest(d))).toEqual(Array(4).fill(newest(3)));
+    expect(newest(10)).toBe(Date.parse(at(SIBLING_MARGIN_MS / 2)));
+
+    const cutoffsWith = async (npmrc: string) => {
+      const out = await build(lateSibling('ETARGET'), { newestReleaseMs: newest, npmrc });
+      // npm resolves with the date the engine gives it, never with the project's setting.
+      expect(out.npmrcs.join('')).toBe('');
+      return out.cutoffs;
+    };
+    expect(await cutoffsWith('min-release-age=10\n')).toEqual([
+      PUBLISHED,
+      at(SIBLING_MARGIN_MS / 2),
+    ]);
+    expect(await cutoffsWith('min-release-age=11\n')).toEqual([PUBLISHED]);
+    expect(await cutoffsWith('min-release-age=0\n')).toEqual([PUBLISHED, at(SIBLING_MARGIN_MS)]);
   });
 
   it('does not repeat other failures, and does not blame the versions for them', async () => {
@@ -179,7 +244,7 @@ describe('findings that go away with the update of another package', () => {
     const remediator = new DependencyRemediator({
       runner,
       neutralDir: tmpdir(),
-      newestReleaseMs: Number.MAX_SAFE_INTEGER,
+      newestReleaseMs: anyTime,
     });
     const built = await remediator.buildChain(head, scratch('chain'), repo.headSha, steps);
     const remediations = built.flatMap((o) => (o.ok ? [o.remediation] : []));
