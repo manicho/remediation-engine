@@ -2,11 +2,12 @@ import { compareVersions } from '../domain/index.ts';
 import type {
   AbstainDecision,
   Decision,
+  DependencyFacts,
   DependencyPlan,
   EffectiveConfig,
   Remediation,
 } from '../domain/index.ts';
-import { minReleaseAgeDays } from '../policy/index.ts';
+import { minReleaseAgeDays, minorStepProblem } from '../policy/index.ts';
 import type { ChainOutcome, ChainStep } from '../remediation/index.ts';
 
 /**
@@ -27,11 +28,42 @@ export function groupSteps(decisions: readonly Decision[]): ChainStep[] {
       if (compareVersions(d.plan.to, g.plan.to) > 0) g.plan = d.plan;
     }
   }
-  const order = ([key, g]: [string, { plan: DependencyPlan }]): string =>
-    `${g.plan.jump === 'minor' ? 1 : 0}|${key}`;
-  return [...groups.entries()]
-    .sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))
-    .map(([, g]) => ({ plan: g.plan, findingIds: g.findingIds.sort() }));
+  return inChainOrder(
+    [...groups.values()].map((g) => ({ plan: g.plan, findingIds: g.findingIds.sort() })),
+  );
+}
+
+function inChainOrder(steps: readonly ChainStep[]): ChainStep[] {
+  const order = ({ plan }: ChainStep): string =>
+    `${plan.jump === 'minor' ? 1 : 0}|${plan.lockfilePath}|${plan.packageName}`;
+  return [...steps].sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0));
+}
+
+/**
+ * What to do with the steps npm took to another clean release than the target (ADR-048). The policy
+ * judges that release too, since it may be a minor step where the target was a patch. Returns the
+ * outcomes that stay and, when a release was accepted, the whole chain to build again.
+ */
+export function judgeLanded(
+  outcomes: readonly ChainOutcome[],
+  facts: ReadonlyMap<string, DependencyFacts>,
+  config: EffectiveConfig,
+): { kept: ChainOutcome[]; rebuild: ChainStep[] } {
+  const kept: ChainOutcome[] = [];
+  const accepted: ChainStep[] = [];
+  for (const o of outcomes) {
+    const about = facts.get(o.step.findingIds[0] ?? '');
+    if (o.ok || !o.landed || !about) {
+      kept.push(o);
+      continue;
+    }
+    const problem =
+      o.landed.jump === 'minor' ? minorStepProblem(about, config, o.landed.to) : undefined;
+    if (problem) kept.push({ ok: false, step: o.step, ...problem });
+    else accepted.push({ ...o.step, plan: o.landed });
+  }
+  const built = kept.flatMap((o) => (o.ok ? [o.step] : []));
+  return { kept, rebuild: accepted.length > 0 ? inChainOrder([...built, ...accepted]) : [] };
 }
 
 /** Findings whose remediation could not be built fall back to an abstention with the reason. */

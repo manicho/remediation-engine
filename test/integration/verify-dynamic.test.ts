@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -127,6 +128,25 @@ describe('verify-dynamic with real npm', () => {
       'ansi-regex': 'DISCARD_COMBINED_REGRESSION',
       json5: 'DISCARD_COMBINED_REGRESSION',
     });
+  });
+
+  it('a failure that does not repeat discards nothing (ADR-048)', async () => {
+    const marker = `re-flaky-${randomUUID()}`;
+    // Fails the first time it runs with the fix, and never with the original code.
+    const test = node(
+      `const fs=require('fs'),f=require('path').join(require('os').tmpdir(),'${marker}');if(require('ansi-regex/package.json').version!=='5.0.0'&&!fs.existsSync(f)){fs.writeFileSync(f,'');process.exit(1)}`,
+    );
+    const out = await pipeline(
+      buildRepo('dep-vulnerable', {
+        headFiles: npmProject(PATCHABLE, BEFORE, { scripts: { test } }),
+      }),
+    );
+    expect(out.checks).toEqual([
+      'V8 Passed NO_BUILD_SCRIPT',
+      'V9 Not Applicable NO_TSCONFIG',
+      'V10 Passed PASSED_ON_RETRY',
+    ]);
+    expect(out.statuses).toEqual({ 'ansi-regex': 'verified', json5: 'verified' });
   });
 
   it('a minor step is kept only with passing tests; a failing baseline keeps the patch steps', async () => {

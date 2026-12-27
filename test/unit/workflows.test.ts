@@ -21,6 +21,7 @@ interface Job {
   if?: string;
   permissions?: Record<string, string> | string;
   steps?: Step[];
+  outputs?: Record<string, string>;
   uses?: string;
   secrets?: unknown;
   env?: Record<string, unknown>;
@@ -299,6 +300,39 @@ describe('remediation.yml (the product)', () => {
     );
     expect(download?.with?.['path']).toBe(engine('publish')?.with?.['dynamic-dir']);
     expect(download?.with?.['path']).not.toBe(engine('publish')?.with?.['artifact-dir']);
+  });
+
+  it('reads every artifact from the attempt that wrote it, so failed jobs can be re-run (ADR-048)', () => {
+    const own = '${{ github.run_attempt }}';
+    const after = (job: string) => `\${{ needs.${job}.outputs.attempt }}`;
+    const names = (action: string) =>
+      Object.entries(wf.jobs).flatMap(([job, j]) =>
+        (j.steps ?? [])
+          .filter((s) => s.uses?.startsWith(`actions/${action}-artifact@`))
+          .map((step) => ({ job, step, name: String(step.with?.['name']) })),
+      );
+    const written = new Map<string, string>();
+    for (const { job, step, name } of names('upload')) {
+      const [, kind = '', attempt] =
+        /^remediation-engine-([a-z-]+)-\${{ github\.run_id }}-(.+)$/.exec(name) ?? [];
+      // The job that runs the pull request's code is not trusted to say its attempt.
+      const trusted = job !== 'verify-dynamic';
+      expect(attempt, name).toBe(trusted ? own : after('verify-static'));
+      expect(step.with?.['overwrite'], name).toBe(trusted ? undefined : true);
+      written.set(kind, trusted ? after(job) : after('verify-static'));
+    }
+    const read = names('download');
+    expect(read).toHaveLength(9);
+    for (const { name } of read) {
+      const [, kind = '', attempt] =
+        /^remediation-engine-([a-z-]+)-\${{ github\.run_id }}-(.+)$/.exec(name) ?? [];
+      expect(attempt, name).toBe(written.get(kind));
+      expect(attempt, name).toBeDefined();
+    }
+    for (const job of ['analyze', 'propose', 'verify-static']) {
+      expect(wf.jobs[job]?.outputs?.['attempt'], job).toBe(own);
+    }
+    expect(wf.jobs['verify-dynamic']?.outputs).toBeUndefined();
   });
 
   it('fetches the engine at the workflow commit and runs it as a local action (R-14)', () => {

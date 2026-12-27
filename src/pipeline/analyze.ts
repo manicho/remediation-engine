@@ -44,7 +44,7 @@ import {
   toErrorMessage,
 } from '../shared/index.ts';
 import { getInput } from './context.ts';
-import { applyChainOutcomes, groupSteps, newestReleaseMs } from './dependencies.ts';
+import { applyChainOutcomes, groupSteps, judgeLanded, newestReleaseMs } from './dependencies.ts';
 import { installTools } from './tools.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { isExcluded } from './paths.ts';
@@ -472,9 +472,14 @@ async function planRemediations(
   if (steps.length === 0) {
     return { decisions: decided, candidates: [], sqliContexts, errors: [] };
   }
-  const scratch = join(tmp, `re-chain-${process.pid}`);
-  await rm(scratch, { recursive: true, force: true });
-  const outcomes = await remediator.buildChain(ws, scratch, headSha, steps);
+  const build = async (chain: typeof steps) => {
+    const scratch = join(tmp, `re-chain-${process.pid}`);
+    await rm(scratch, { recursive: true, force: true });
+    return remediator.buildChain(ws, scratch, headSha, chain);
+  };
+  const { kept, rebuild } = judgeLanded(await build(steps), facts, config);
+  const outcomes =
+    rebuild.length === 0 ? kept : [...(await build(rebuild)), ...kept.filter((o) => !o.ok)];
   const applied = applyChainOutcomes(decided, outcomes);
   ctx.log.info(
     `Dependency remediations: ${applied.candidates.length} patch(es) built, ${outcomes.length - applied.candidates.length} abstained.`,

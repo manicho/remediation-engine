@@ -265320,6 +265320,9 @@ function isPrerelease(version) {
   const p = parseVersion(version);
   return p === null || p.prerelease.length > 0;
 }
+function isCleanRelease(c) {
+  return !isPrerelease(c.version) && !c.deprecated && !c.vulnerable;
+}
 function comparePrerelease(a, b) {
   if (a.length === 0 || b.length === 0) return b.length - a.length;
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
@@ -266871,7 +266874,8 @@ var dynamic_results_v1_schema_default = {
             "BASELINE_ALREADY_FAILING",
             "REGRESSION",
             "TIMEOUT",
-            "INSTALL_FAILED"
+            "INSTALL_FAILED",
+            "PASSED_ON_RETRY"
           ]
         },
         durationMs: {
@@ -270360,6 +270364,19 @@ var abstain = (f, code2, detail) => ({
 function minReleaseAgeDays(config, projectDays = 0) {
   return Math.max(config.dependencies.minReleaseAgeDays, projectDays);
 }
+function minorStepProblem(facts, config, version) {
+  const step = `Fixing ${facts.packageName}@${facts.from} needs the minor step to ${version}, which`;
+  if (!config.dependencies.allowMinor) {
+    return { code: "ABSTAIN_MINOR_DISABLED", detail: `${step} is disabled in the configuration.` };
+  }
+  const hasTests = config.verification.testCommand !== void 0 || facts.hasTestScript === true;
+  if (facts.projectDir === "" && hasTests) return void 0;
+  const why = facts.projectDir !== "" ? "only the repository root is built and tested" : "the project defines no test command";
+  return {
+    code: "ABSTAIN_MINOR_REQUIRES_TESTS",
+    detail: `${step} requires passing build and tests; ${why}.`
+  };
+}
 function decideDependency(finding, facts, config, nowMs) {
   const dep = config.dependencies;
   const label = `${facts.packageName}@${facts.from}`;
@@ -270418,8 +270435,7 @@ function decideDependency(finding, facts, config, nowMs) {
     style = parsed;
   }
   const newer = facts.candidates.filter((c) => compareVersions(c.version, facts.from) > 0);
-  const usable = newer.filter((c) => !isPrerelease(c.version) && !c.deprecated);
-  const clean = usable.filter((c) => !c.vulnerable);
+  const clean = newer.filter(isCleanRelease);
   const target = [...clean].sort((a, b) => compareVersions(a.version, b.version))[0];
   if (target === void 0) {
     const anyClean = newer.some((c) => !c.vulnerable);
@@ -270437,24 +270453,8 @@ function decideDependency(finding, facts, config, nowMs) {
       `The minimal fixing version ${target.version} is a major step from ${facts.from} (0.x minor steps count as major).`
     );
   }
-  if (jump === "minor") {
-    if (!dep.allowMinor) {
-      return abstain(
-        finding,
-        "ABSTAIN_MINOR_DISABLED",
-        `Fixing ${label} needs the minor step to ${target.version}, which is disabled in the configuration.`
-      );
-    }
-    const hasTests = config.verification.testCommand !== void 0 || facts.hasTestScript === true;
-    if (facts.projectDir !== "" || !hasTests) {
-      const why = facts.projectDir !== "" ? "only the repository root is built and tested" : "the project defines no test command";
-      return abstain(
-        finding,
-        "ABSTAIN_MINOR_REQUIRES_TESTS",
-        `Fixing ${label} needs the minor step to ${target.version}, which requires passing build and tests; ${why}.`
-      );
-    }
-  }
+  const minor = jump === "minor" ? minorStepProblem(facts, config, target.version) : void 0;
+  if (minor) return abstain(finding, minor.code, minor.detail);
   const publishedMs = target.publishedAt === void 0 ? Number.NaN : Date.parse(target.publishedAt);
   if (Number.isNaN(publishedMs)) {
     return abstain(
@@ -270716,6 +270716,12 @@ function commitMessage(plan) {
     `to fix ${plan.advisories.join(", ") || "known vulnerabilities"}. Only ${plan.direct && plan.style !== "in-range" ? "package.json and package-lock.json change" : "package-lock.json changes"}.`
   ].join("\n");
 }
+function retargeted(plan, c) {
+  if (c.publishedAt === void 0) return void 0;
+  const jump = classifyJump(plan.from, c.version);
+  if (jump === "major" || jump === "none") return void 0;
+  return { ...plan, to: c.version, jump, publishedAt: c.publishedAt };
+}
 function countChangedLines(diff) {
   return diff.split("\n").filter((l) => (l.startsWith("+") || l.startsWith("-")) && !/^(\+\+\+|---) /.test(l)).length;
 }
@@ -270819,6 +270825,31 @@ var DependencyRemediator = class {
     }
     return outcomes;
   }
+  /**
+   * The newest release that makes the same kind of jump as `plan`, for when the minimal one brings
+   * another vulnerability along (ADR-048). `undefined` when there is none or it cannot be known.
+   */
+  async newerPlan(checkoutDir, plan) {
+    const newestMs = this.o.newestReleaseMs(
+      await projectMinReleaseAgeDays(join9(checkoutDir, plan.projectDir))
+    );
+    const known = await this.catalog.candidates(plan.packageName, plan.from).catch(() => []);
+    const [newest] = known.filter(
+      (c) => isCleanRelease(c) && compareVersions(c.version, plan.to) > 0 && classifyJump(plan.from, c.version) === plan.jump && Date.parse(c.publishedAt ?? "") <= newestMs
+    ).sort((a, b) => compareVersions(b.version, a.version));
+    return newest && retargeted(plan, newest);
+  }
+  /**
+   * The clean release npm moved the package to instead of the target. It happens when the target is
+   * a backport: a higher version was already published, and `npm update` takes the highest.
+   */
+  async landedPlan(plan, before, after) {
+    if (after.has(plan.from)) return void 0;
+    const moved = [...after].filter((v) => !before.has(v));
+    const known = await this.catalog.candidates(plan.packageName, plan.from).catch(() => []);
+    const [highest] = known.filter((c) => moved.includes(c.version) && isCleanRelease(c)).sort((a, b) => compareVersions(b.version, a.version));
+    return highest && retargeted(plan, highest);
+  }
   npmArgs(plan, cutoff) {
     const before = `--before=${cutoff}`;
     const common = ["--package-lock-only", ...npmFlags(this.registry), before];
@@ -270842,6 +270873,8 @@ var DependencyRemediator = class {
       timeoutMs: NPM_TIMEOUT_MS2,
       maxOutputBytes: 4 * 1024 * 1024
     });
+    const lock = join9(cwd, "package-lock.json");
+    const before = lockVersions(await readFile7(lock, "utf8"), plan.packageName);
     let res = await update(plan.publishedAt);
     const publishedMs = Date.parse(plan.publishedAt);
     const newestMs = this.o.newestReleaseMs(await projectMinReleaseAgeDays(cwd));
@@ -270861,14 +270894,17 @@ var DependencyRemediator = class {
         `npm could not carry out the update${line ? `: ${line}` : res.timedOut ? ": timed out" : ""}.`
       );
     }
-    const lock = join9(cwd, "package-lock.json");
     const resolved = lockVersions(await readFile7(lock, "utf8"), plan.packageName);
     if (!resolved.has(plan.to)) {
       await scratch.reset();
-      return fail(
-        notResolvable,
-        `npm resolved ${plan.packageName} to ${[...resolved].join(", ") || "nothing"}, not ${plan.to}; the target is outside the declared ranges.`
-      );
+      const landed = await this.landedPlan(plan, before, resolved);
+      return {
+        ok: false,
+        step,
+        code: notResolvable,
+        detail: `npm resolved ${plan.packageName} to ${[...resolved].join(", ") || "nothing"}, not ${plan.to}; the target is outside the declared ranges.`,
+        ...landed ? { landed } : {}
+      };
     }
     const unifiedDiff = await scratch.diff();
     if (unifiedDiff.trim() === "") {
@@ -271577,8 +271613,29 @@ function groupSteps(decisions) {
       if (compareVersions(d.plan.to, g.plan.to) > 0) g.plan = d.plan;
     }
   }
-  const order = ([key, g]) => `${g.plan.jump === "minor" ? 1 : 0}|${key}`;
-  return [...groups.entries()].sort((a, b) => order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0).map(([, g]) => ({ plan: g.plan, findingIds: g.findingIds.sort() }));
+  return inChainOrder(
+    [...groups.values()].map((g) => ({ plan: g.plan, findingIds: g.findingIds.sort() }))
+  );
+}
+function inChainOrder(steps) {
+  const order = ({ plan }) => `${plan.jump === "minor" ? 1 : 0}|${plan.lockfilePath}|${plan.packageName}`;
+  return [...steps].sort((a, b) => order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0);
+}
+function judgeLanded(outcomes, facts, config) {
+  const kept = [];
+  const accepted = [];
+  for (const o of outcomes) {
+    const about = facts.get(o.step.findingIds[0] ?? "");
+    if (o.ok || !o.landed || !about) {
+      kept.push(o);
+      continue;
+    }
+    const problem = o.landed.jump === "minor" ? minorStepProblem(about, config, o.landed.to) : void 0;
+    if (problem) kept.push({ ok: false, step: o.step, ...problem });
+    else accepted.push({ ...o.step, plan: o.landed });
+  }
+  const built = kept.flatMap((o) => o.ok ? [o.step] : []);
+  return { kept, rebuild: accepted.length > 0 ? inChainOrder([...built, ...accepted]) : [] };
 }
 function applyChainOutcomes(decisions, outcomes) {
   const failed = /* @__PURE__ */ new Map();
@@ -272038,9 +272095,13 @@ async function planRemediations(ctx, ws, config, headSha, mode, findings, lockfi
   if (steps.length === 0) {
     return { decisions: decided, candidates: [], sqliContexts, errors: [] };
   }
-  const scratch = join11(tmp, `re-chain-${process.pid}`);
-  await rm6(scratch, { recursive: true, force: true });
-  const outcomes = await remediator.buildChain(ws, scratch, headSha, steps);
+  const build = async (chain) => {
+    const scratch = join11(tmp, `re-chain-${process.pid}`);
+    await rm6(scratch, { recursive: true, force: true });
+    return remediator.buildChain(ws, scratch, headSha, chain);
+  };
+  const { kept, rebuild } = judgeLanded(await build(steps), facts, config);
+  const outcomes = rebuild.length === 0 ? kept : [...await build(rebuild), ...kept.filter((o) => !o.ok)];
   const applied = applyChainOutcomes(decided, outcomes);
   ctx.log.info(
     `Dependency remediations: ${applied.candidates.length} patch(es) built, ${outcomes.length - applied.candidates.length} abstained.`
@@ -273034,6 +273095,22 @@ function tuples(findings) {
   }
   return out;
 }
+function affectedVersions(found) {
+  const key = (tuple) => tuple.replace(/@[^@|]*(\|[^|]*)$/, "$1");
+  const counts = /* @__PURE__ */ new Map();
+  for (const t of found) counts.set(key(t), (counts.get(key(t)) ?? 0) + 1);
+  return (tuple) => counts.get(key(tuple)) ?? 0;
+}
+function compareScans(head, after) {
+  const before = affectedVersions(head);
+  const now = affectedVersions(after);
+  return {
+    /** Advisories that reach more versions of a package than before. */
+    added: [...after].filter((t) => !head.has(t) && now(t) > before(t)),
+    /** Whether the version is gone and was not replaced by another one with the same advisory. */
+    gone: (t) => !after.has(t) && (now(t) === 0 || now(t) < before(t))
+  };
+}
 var lockfilesOf = (rs) => [
   ...new Set(rs.map((r) => r.plan.lockfilePath))
 ];
@@ -273146,7 +273223,8 @@ async function verifyStaticRound(input) {
           const originals = input.findings.filter((f) => r.findingIds.includes(f.id));
           const wanted = tuples(originals);
           const after6 = tuples(scan.findings);
-          const still = [...wanted].filter((tup) => after6.has(tup));
+          const { added, gone } = compareScans(headTuples, after6);
+          const still = [...wanted].filter((tup) => !gone(tup));
           checks.push(
             still.length === 0 ? result2(
               "V6",
@@ -273166,12 +273244,11 @@ async function verifyStaticRound(input) {
           );
           alsoFixed = others.filter((f) => {
             const own = [...tuples([f])];
-            return own.length > 0 && own.every((tup) => headTuples.has(tup) && !after6.has(tup));
+            return own.length > 0 && own.every((tup) => headTuples.has(tup) && gone(tup));
           }).map((f) => f.id).filter((id) => !claimed.has(id));
           const t7 = Date.now();
-          const fresh = [...after6].filter((tup) => !headTuples.has(tup));
           checks.push(
-            fresh.length === 0 ? result2(
+            added.length === 0 ? result2(
               "V7",
               r.id,
               "Passed",
@@ -273183,7 +273260,7 @@ async function verifyStaticRound(input) {
               r.id,
               "Failed",
               "NEW_FINDING",
-              `New: ${fresh.slice(0, 3).join("; ")}`,
+              `New: ${added.slice(0, 3).join("; ")}`,
               t7
             )
           );
@@ -273530,7 +273607,7 @@ async function verifyDynamic(input) {
   }) : void 0;
   const installBroke = broken(first.install);
   const clearlyFaster = (step) => second !== void 0 && second.ms[step] < first.ms[step] * CLEARLY_FASTER;
-  return [
+  const checks = [
     judgeCheck(
       "V8",
       installBroke ? first.install : first.build,
@@ -273547,6 +273624,27 @@ async function verifyDynamic(input) {
     ),
     judgeCheck("V10", first.test, second?.test, first.ms.test, clearlyFaster("test"))
   ];
+  const outcomes = {
+    V8: installBroke ? first.install : first.build,
+    V9: first.typecheck,
+    V10: first.test
+  };
+  const doubtful = (id) => outcomes[id].kind === "failed" && checks.some((c) => c.checkId === id && c.reasonCode === "REGRESSION");
+  if (!CHECKS.some(doubtful)) return checks;
+  const retry = await input.head.addWorktree(join16(input.scratchDir, "retry"), input.headSha);
+  await applyVerified(retry, input.remediations);
+  const again = await runPass(input, retry.dir, commands, start + budget, "retry", {
+    typecheck: installBroke || doubtful("V9"),
+    test: installBroke || doubtful("V10")
+  });
+  return checks.map((c) => {
+    const [outcome, ms] = c.checkId === "V8" ? [again.build, again.ms.install + again.ms.build] : c.checkId === "V9" ? [again.typecheck, again.ms.typecheck] : [again.test, again.ms.test];
+    if (doubtful(c.checkId)) {
+      return outcome.kind === "passed" ? { ...c, status: "Passed", reasonCode: "PASSED_ON_RETRY", durationMs: ms } : c;
+    }
+    const untried = installBroke && c.checkId !== "V8";
+    return untried && (outcome.kind === "passed" || outcome.kind === "absent") ? judgeCheck(c.checkId, outcome, void 0, ms, false) : c;
+  });
 }
 function judgeCheck(checkId, patched, baseline, durationMs, baselineClearlyFaster) {
   const as = (status, reasonCode) => ({
@@ -273671,6 +273769,8 @@ function summary2(c) {
   switch (c.reasonCode) {
     case "OK":
       return `${stage} passed on the patched code.`;
+    case "PASSED_ON_RETRY":
+      return `${stage} failed once on the patched code and passed when repeated.`;
     case "NO_BUILD_SCRIPT":
       return "Dependencies installed; the project has no build script.";
     case "NO_TSCONFIG":
@@ -274328,6 +274428,7 @@ async function runVerifyDynamic(ctx) {
 }
 
 // src/pipeline/verify-static.ts
+import { mkdir as mkdir4 } from "node:fs/promises";
 import { tmpdir as tmpdir7 } from "node:os";
 import { join as join21 } from "node:path";
 
@@ -274416,6 +274517,7 @@ async function verifySqliProposals(ctx, analysis, config, proposals) {
 }
 
 // src/pipeline/verify-static.ts
+var RETRY_WINDOW_MS = 5 * 6e4;
 async function runVerifyStatic(ctx) {
   registerSecretsFromEnv(ctx.env);
   const dir = artifactDir(ctx);
@@ -274459,7 +274561,6 @@ async function runVerifyStatic(ctx) {
   return { mode: "verify-static", status: "completed" };
 }
 async function verifyChain(ctx, analysis, initial) {
-  const headSha = analysis.pullRequest.headSha;
   const installer = await installTools(ctx);
   const osvBin = await installer.install("osv-scanner");
   const osv = new OsvScannerAnalyzer({
@@ -274470,15 +274571,24 @@ async function verifyChain(ctx, analysis, initial) {
   const head = new Workspace(targetDir(ctx), ctx.runner);
   const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir7();
   const neutralDir = join21(tmp, `re-neutral-${process.pid}`);
+  await mkdir4(neutralDir, { recursive: true });
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
     neutralDir,
     newestReleaseMs: newestReleaseMs(configOf(analysis), ctx.now()),
     ...ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}
   });
+  return settleChain(ctx, analysis, initial, { head, osv, remediator, tmp });
+}
+async function settleChain(ctx, analysis, initial, tools) {
+  const { head, osv, remediator, tmp } = tools;
+  const headSha = analysis.pullRequest.headSha;
   const discarded = [];
-  let current = initial;
-  for (let round = 0; round <= initial.length; round++) {
+  const keyOf = (plan) => `${plan.lockfilePath}|${plan.packageName}`;
+  const retried = /* @__PURE__ */ new Map();
+  const start = ctx.now().getTime();
+  let current = [...initial];
+  for (let round = 0; round <= 2 * initial.length; round++) {
     const res = await verifyStaticRound({
       head,
       headSha,
@@ -274491,19 +274601,35 @@ async function verifyChain(ctx, analysis, initial) {
     });
     if (!res.failed) return [...res.remediations, ...discarded];
     const firstFailed = res.remediations.findIndex((r) => r.status === "discarded");
-    const [culprit] = res.remediations.splice(firstFailed, 1);
-    if (culprit) discarded.push(culprit);
-    if (res.remediations.length === 0) return discarded;
-    const steps = res.remediations.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
+    const steps = [];
+    for (const [i, r] of res.remediations.entries()) {
+      if (i !== firstFailed) {
+        steps.push({ plan: r.plan, findingIds: r.findingIds });
+        continue;
+      }
+      const original = retried.get(keyOf(r.plan));
+      const newer = !original && r.discardCode === "DISCARD_NEW_FINDING_INTRODUCED" && ctx.now().getTime() - start < RETRY_WINDOW_MS ? await remediator.newerPlan(head.dir, r.plan) : void 0;
+      if (newer) {
+        retried.set(keyOf(r.plan), r);
+        steps.push({ plan: newer, findingIds: r.findingIds });
+        ctx.log.info(
+          `${r.plan.packageName}@${r.plan.to} brings a new vulnerability; trying ${newer.to}.`
+        );
+      } else discarded.push(original ?? r);
+    }
+    if (steps.length === 0) return discarded;
     const outcomes = await remediator.buildChain(
       head,
       join21(tmp, `re-rebuild-${process.pid}-${round}`),
       headSha,
       steps
     );
-    current = outcomes.flatMap((o) => o.ok ? [o.remediation] : []);
-    if (current.length < outcomes.length) {
-      ctx.log.warning("A remediation could not be rebuilt after a discard and was dropped.");
+    current = [];
+    for (const o of outcomes) {
+      const original = retried.get(keyOf(o.step.plan));
+      if (o.ok) current.push(o.remediation);
+      else if (original) discarded.push(original);
+      else ctx.log.warning("A remediation could not be rebuilt after a discard and was dropped.");
     }
     if (current.length === 0) return discarded;
   }

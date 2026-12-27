@@ -19,6 +19,8 @@ function summary(c: DynamicCheck): string {
   switch (c.reasonCode) {
     case 'OK':
       return `${stage} passed on the patched code.`;
+    case 'PASSED_ON_RETRY':
+      return `${stage} failed once on the patched code and passed when repeated.`;
     case 'NO_BUILD_SCRIPT':
       return 'Dependencies installed; the project has no build script.';
     case 'NO_TSCONFIG':

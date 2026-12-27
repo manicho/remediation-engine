@@ -303,6 +303,39 @@ async function rerun(run, attempt) {
   return waitForAttempt(run.id, attempt);
 }
 
+/**
+ * Repeats one job, with those that need it, as "Re-run failed jobs" does: the rest keep the
+ * artifacts of the first attempt. Nothing may be duplicated.
+ */
+async function partialRerunFlow(run, base0, first) {
+  const failures = [];
+  for (const [i, name] of ['Verify (dynamic)', 'Publish'].entries()) {
+    const { jobs } = api(`repos/${REPO}/actions/runs/${run.id}/jobs?per_page=50`);
+    const job = jobs.find((j) => j.name.endsWith(name));
+    if (!job) {
+      failures.push(`FAILED: the run has no job "${name}" (${jobs.map((j) => j.name).join(', ')})`);
+      continue;
+    }
+    gh(['api', '--method', 'POST', `repos/${REPO}/actions/jobs/${job.id}/rerun`]);
+    const again = await waitForAttempt(run.id, i + 2);
+    const facts = collect(again, base0);
+    const must = (ok, what) => ok || failures.push(`FAILED: ${name} repeated: ${what}`);
+    failures.push(...baseFailures(again, facts).map((f) => `${name} repeated: ${f}`));
+    must(facts.comments.length === 1, 'still exactly one engine comment');
+    must(
+      facts.remediationPr?.number === first.remediationPr?.number,
+      'the same second pull request is reused',
+    );
+    must(facts.remediationTip === first.remediationTip, 'the remediation branch is unchanged');
+    must(
+      JSON.stringify(facts.record?.combinedVerification.map((v) => v.reasonCode)) ===
+        JSON.stringify(first.record?.combinedVerification.map((v) => v.reasonCode)),
+      'the dynamic results are still there',
+    );
+  }
+  return failures;
+}
+
 /** Re-running the same run must not duplicate the PR or the comment; a manual commit is kept. */
 async function idempotencyFlow(run, base0, first, identity) {
   const failures = [];
@@ -762,7 +795,8 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
   if (def.baseFiles) {
     base = `e2e/${id.toLowerCase()}-base-${stamp}`;
     mkBranch(REPO, base, mainSha);
-    for (const [p, c] of Object.entries(def.baseFiles))
+    const files = typeof def.baseFiles === 'function' ? def.baseFiles() : def.baseFiles;
+    for (const [p, c] of Object.entries(files))
       upsertFile(REPO, base, p, c, `test(e2e): ${id} base configuration`, identity);
   }
   if (def.fromScratch) {
@@ -847,6 +881,9 @@ async function exercise(id, def, identity, token, { stamp, main, mainSha, create
   }
   if (def.flow === 'idempotency') {
     failures.push(...(await idempotencyFlow(run, base0, ctx, identity)));
+  }
+  if (def.flow === 'partial-rerun') {
+    failures.push(...(await partialRerunFlow(run, base0, ctx)));
   }
   if (def.flow === 'app') {
     failures.push(...(await appFlow(base0, ctx)));

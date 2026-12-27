@@ -7,6 +7,19 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- An update no longer counts as adding a vulnerability when it only moves another copy of a package
+  to a version with an advisory that copy already had.
+- When the minimal clean version of a dependency brings a new vulnerability along, the engine tries
+  once more with the newest version of the same kind of step, instead of discarding the fix.
+- A build, typecheck or test run that fails with the fixes and passes without them is repeated once
+  before the fixes are blamed. If it passes, the report says so (`PASSED_ON_RETRY`).
+- When npm moves a dependency to a higher clean version than the minimal one, the engine accepts it
+  if the policy allows that step. Otherwise it gives the real reason, such as
+  `ABSTAIN_MINOR_REQUIRES_TESTS`.
+- "Re-run failed jobs" now works. The repeated jobs could not find the artifacts of the others.
+
 ## [1.4.1] - 2026-12-26
 
 ### Fixed

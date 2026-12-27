@@ -2,7 +2,7 @@ import {
   classifyJump,
   compareSeverity,
   compareVersions,
-  isPrerelease,
+  isCleanRelease,
   specStyle,
 } from '../domain/index.ts';
 import type {
@@ -30,6 +30,28 @@ const abstain = (f: Finding, code: AbstentionCode, detail: string): AbstainDecis
  */
 export function minReleaseAgeDays(config: EffectiveConfig, projectDays = 0): number {
   return Math.max(config.dependencies.minReleaseAgeDays, projectDays);
+}
+
+/** Why the policy does not allow the minor step to `version`; `undefined` when it does. */
+export function minorStepProblem(
+  facts: DependencyFacts,
+  config: EffectiveConfig,
+  version: string,
+): { readonly code: AbstentionCode; readonly detail: string } | undefined {
+  const step = `Fixing ${facts.packageName}@${facts.from} needs the minor step to ${version}, which`;
+  if (!config.dependencies.allowMinor) {
+    return { code: 'ABSTAIN_MINOR_DISABLED', detail: `${step} is disabled in the configuration.` };
+  }
+  const hasTests = config.verification.testCommand !== undefined || facts.hasTestScript === true;
+  if (facts.projectDir === '' && hasTests) return undefined;
+  const why =
+    facts.projectDir !== ''
+      ? 'only the repository root is built and tested'
+      : 'the project defines no test command';
+  return {
+    code: 'ABSTAIN_MINOR_REQUIRES_TESTS',
+    detail: `${step} requires passing build and tests; ${why}.`,
+  };
 }
 
 /**
@@ -102,8 +124,7 @@ export function decideDependency(
   }
 
   const newer = facts.candidates.filter((c) => compareVersions(c.version, facts.from) > 0);
-  const usable = newer.filter((c) => !isPrerelease(c.version) && !c.deprecated);
-  const clean = usable.filter((c) => !c.vulnerable);
+  const clean = newer.filter(isCleanRelease);
   const target = [...clean].sort((a, b) => compareVersions(a.version, b.version))[0];
   if (target === undefined) {
     const anyClean = newer.some((c) => !c.vulnerable);
@@ -124,27 +145,8 @@ export function decideDependency(
       `The minimal fixing version ${target.version} is a major step from ${facts.from} (0.x minor steps count as major).`,
     );
   }
-  if (jump === 'minor') {
-    if (!dep.allowMinor) {
-      return abstain(
-        finding,
-        'ABSTAIN_MINOR_DISABLED',
-        `Fixing ${label} needs the minor step to ${target.version}, which is disabled in the configuration.`,
-      );
-    }
-    const hasTests = config.verification.testCommand !== undefined || facts.hasTestScript === true;
-    if (facts.projectDir !== '' || !hasTests) {
-      const why =
-        facts.projectDir !== ''
-          ? 'only the repository root is built and tested'
-          : 'the project defines no test command';
-      return abstain(
-        finding,
-        'ABSTAIN_MINOR_REQUIRES_TESTS',
-        `Fixing ${label} needs the minor step to ${target.version}, which requires passing build and tests; ${why}.`,
-      );
-    }
-  }
+  const minor = jump === 'minor' ? minorStepProblem(facts, config, target.version) : undefined;
+  if (minor) return abstain(finding, minor.code, minor.detail);
   const publishedMs =
     target.publishedAt === undefined ? Number.NaN : Date.parse(target.publishedAt);
   if (Number.isNaN(publishedMs)) {

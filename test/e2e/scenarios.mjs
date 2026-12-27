@@ -1073,6 +1073,89 @@ export function buildScenarios(login) {
           ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
         ],
       },
+      S46: {
+        title: 'Jobs repeated on their own use what the others left',
+        files: () => npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01'),
+        flow: 'partial-rerun',
+        check: (c) => [...must(secondPr(c)?.state === 'open', 'a second pull request is open')],
+      },
+      S47: {
+        title: 'Tests that fail once with the fixes and pass when repeated',
+        // Fails the first time it runs with the fix, and never with the original code.
+        files: () =>
+          npmFiles(PATCHABLE, '2022-11-01', {
+            scripts: {
+              test: nodeScript(
+                "const fs=require('fs'),f=require('path').join(require('os').tmpdir(),'e2e-s47');if(require('ansi-regex/package.json').version!=='5.0.0'&&!fs.existsSync(f)){fs.writeFileSync(f,'');process.exit(1)}",
+              ),
+            },
+          }),
+        check: (c) => [
+          ...must(
+            dynamic(c.record).includes('V10 Passed PASSED_ON_RETRY'),
+            `V10 passes when repeated (got: ${dynamic(c.record)})`,
+          ),
+          ...must(
+            ['ansi-regex', 'json5'].every((p) => outcomeOf(c.record, p) === 'verified'),
+            'both fixes are verified',
+          ),
+          ...must(
+            secondPr(c)?.state === 'open' && secondPr(c).body?.includes('passed when repeated'),
+            'the second pull request is open and says so',
+          ),
+        ],
+      },
+      S48: {
+        title: 'The minimal fix brings a new vulnerability: a newer version is used',
+        // vitest 4.1.11 pins @vitest/mocker 4.1.11, which has an advisory that 4.1.10 had not.
+        files: () => npmFiles({ vitest: '4.1.10' }, '2026-08-01'),
+        check: (c) => {
+          const plan = c.record?.remediations.find((r) => r.plan.packageName === 'vitest')?.plan;
+          return [
+            ...must(outcomeOf(c.record, 'vitest') === 'verified', 'vitest is remediated'),
+            ...must(
+              plan?.jump === 'patch' && plan.to !== '4.1.11',
+              `it goes past 4.1.11 with a patch step (got: ${plan?.to})`,
+            ),
+            ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+          ];
+        },
+      },
+      S49: {
+        title: 'A fix that also moves a copy that was already vulnerable',
+        // npm takes the copy of glob, which was there before, to another vulnerable version.
+        baseFiles: () => npmFiles({ glob: '~10.5.0' }, '2026-08-20'),
+        files: () => npmFiles({ glob: '~10.5.0', minimatch: '~3.1.5' }, '2026-08-20'),
+        check: (c) => [
+          ...must(
+            outcomeOf(c.record, 'brace-expansion') === 'verified',
+            `brace-expansion is remediated (got: ${outcomeOf(c.record, 'brace-expansion')})`,
+          ),
+          ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+        ],
+      },
+      S50: {
+        title: 'npm prefers a higher clean version to the backport',
+        // The minimal fix of express-rate-limit 8.2.1 is 8.2.2, published after 8.3.0.
+        files: () =>
+          npmFiles({ '@modelcontextprotocol/sdk': '~1.26.0' }, '2026-02-09', {
+            scripts: { test: nodeScript('') },
+          }),
+        check: (c) => {
+          const plan = c.record?.remediations.find(
+            (r) => r.plan.packageName === 'express-rate-limit',
+          )?.plan;
+          return [
+            ...must(
+              outcomeOf(c.record, 'express-rate-limit') === 'verified' &&
+                plan?.to === '8.3.0' &&
+                plan.jump === 'minor',
+              `express-rate-limit goes to 8.3.0 as a minor step (got: ${plan?.to} ${plan?.jump})`,
+            ),
+            ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+          ];
+        },
+      },
       S9: {
         title: 'Combined fixes cause a test regression',
         // Passes on the original head, fails once ansi-regex is bumped.
