@@ -371,6 +371,30 @@ describe('a fix that brings a new vulnerability', () => {
     ]);
   });
 
+  it('is reported once when another fix is discarded after it', async () => {
+    const w = world({
+      lock: { main: '1.0.0', companion: '1.0.0', other: '1.0.0', friend: '1.0.0', third: '1.0.0' },
+      releases: { main: MAIN },
+      newestDay: 100,
+      update: (name, wanted) => {
+        if (name === 'main')
+          return wanted === '1.0.5' ? 'ERESOLVE' : { main: wanted, companion: wanted };
+        return name === 'other' ? { other: '1.0.1', friend: '1.0.1' } : { [name]: '1.0.1' };
+      },
+      advisories: (name, version) =>
+        ['companion', 'friend'].includes(name)
+          ? version === '1.0.1'
+            ? ['GHSA-new']
+            : []
+          : own(name, version),
+    });
+    expect(await w.settle([step('main'), step('other'), step('third')])).toEqual([
+      'third@1.0.1 verified',
+      'main@1.0.1 DISCARD_NEW_FINDING_INTRODUCED',
+      'other@1.0.1 DISCARD_NEW_FINDING_INTRODUCED',
+    ]);
+  }, 20_000);
+
   describe('and whose newer version does the work of another fix', () => {
     // From 1.0.5 on, `main` brings the fixed version of `other` along.
     const covering = (bad: string[]) =>
