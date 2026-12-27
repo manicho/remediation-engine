@@ -1536,8 +1536,8 @@ var require_dataType = __commonJS({
       return types;
     }
     exports.getSchemaTypes = getSchemaTypes;
-    function getJSONTypes(ts6) {
-      const types = Array.isArray(ts6) ? ts6 : ts6 ? [ts6] : [];
+    function getJSONTypes(ts7) {
+      const types = Array.isArray(ts7) ? ts7 : ts7 ? [ts7] : [];
       if (types.every(rules_1.isJSONType))
         return types;
       throw new Error("type must be JSONType or JSONType[]: " + types.join(","));
@@ -2579,18 +2579,18 @@ var require_validate = __commonJS({
       });
       narrowSchemaTypes(it, types);
     }
-    function checkMultipleTypes(it, ts6) {
-      if (ts6.length > 1 && !(ts6.length === 2 && ts6.includes("null"))) {
+    function checkMultipleTypes(it, ts7) {
+      if (ts7.length > 1 && !(ts7.length === 2 && ts7.includes("null"))) {
         strictTypesError(it, "use allowUnionTypes to allow union type keyword");
       }
     }
-    function checkKeywordTypes(it, ts6) {
+    function checkKeywordTypes(it, ts7) {
       const rules = it.self.RULES.all;
       for (const keyword in rules) {
         const rule = rules[keyword];
         if (typeof rule == "object" && (0, applicability_1.shouldUseRule)(it.schema, rule)) {
           const { type } = rule.definition;
-          if (type.length && !type.some((t) => hasApplicableType(ts6, t))) {
+          if (type.length && !type.some((t) => hasApplicableType(ts7, t))) {
             strictTypesError(it, `missing type "${type.join(",")}" for keyword "${keyword}"`);
           }
         }
@@ -2599,18 +2599,18 @@ var require_validate = __commonJS({
     function hasApplicableType(schTs, kwdT) {
       return schTs.includes(kwdT) || kwdT === "number" && schTs.includes("integer");
     }
-    function includesType(ts6, t) {
-      return ts6.includes(t) || t === "integer" && ts6.includes("number");
+    function includesType(ts7, t) {
+      return ts7.includes(t) || t === "integer" && ts7.includes("number");
     }
     function narrowSchemaTypes(it, withTypes) {
-      const ts6 = [];
+      const ts7 = [];
       for (const t of it.dataTypes) {
         if (includesType(withTypes, t))
-          ts6.push(t);
+          ts7.push(t);
         else if (withTypes.includes("integer") && t === "number")
-          ts6.push("integer");
+          ts7.push("integer");
       }
-      it.dataTypes = ts6;
+      it.dataTypes = ts7;
     }
     function strictTypesError(it, msg) {
       const schemaPath = it.schemaEnv.baseId + it.errSchemaPath;
@@ -7535,7 +7535,7 @@ var require__ = __commonJS({
 // node_modules/typescript/lib/typescript.js
 var require_typescript = __commonJS({
   "node_modules/typescript/lib/typescript.js"(exports, module) {
-    var ts6 = {};
+    var ts7 = {};
     ((module2) => {
       "use strict";
       var __defProp2 = Object.defineProperty;
@@ -219054,9 +219054,9 @@ Additional information: BADCLIENT: Bad error code, ${badCode} not found in range
         };
       }
     })({ get exports() {
-      return ts6;
+      return ts7;
     }, set exports(v) {
-      ts6 = v;
+      ts7 = v;
       if (typeof module !== "undefined" && module.exports) {
         module.exports = v;
       }
@@ -223630,9 +223630,9 @@ var require_resolve_block_scalar = __commonJS({
           default: {
             const message = `Unexpected token in block scalar header: ${token.type}`;
             onError(token, "UNEXPECTED_TOKEN", message);
-            const ts6 = token.source;
-            if (ts6 && typeof ts6 === "string")
-              length += ts6.length;
+            const ts7 = token.source;
+            if (ts7 && typeof ts7 === "string")
+              length += ts7.length;
           }
         }
       }
@@ -223942,9 +223942,9 @@ var require_compose_scalar = __commonJS({
       if (schema.compat) {
         const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity.SCALAR];
         if (tag.tag !== compat.tag) {
-          const ts6 = directives.tagString(tag.tag);
+          const ts7 = directives.tagString(tag.tag);
           const cs = directives.tagString(compat.tag);
-          const msg = `Value may be parsed as either ${ts6} or ${cs}`;
+          const msg = `Value may be parsed as either ${ts7} or ${cs}`;
           onError(token, "TAG_RESOLVE_FAILED", msg, true);
         }
       }
@@ -268507,8 +268507,17 @@ function sqliFeatures(sf, call, expressions) {
   };
 }
 
-// src/shared/query-calls.ts
+// src/shared/tsconfig.ts
 var import_typescript5 = __toESM(require_typescript(), 1);
+function namesNoFiles(tsconfig) {
+  const { config, error } = import_typescript5.default.parseConfigFileTextToJson("tsconfig.json", tsconfig);
+  if (error !== void 0 || !config) return false;
+  const empty = (list) => Array.isArray(list) && list.length === 0;
+  return empty(config.files) && (config.include === void 0 || empty(config.include)) && config.extends === void 0;
+}
+
+// src/shared/query-calls.ts
+var import_typescript6 = __toESM(require_typescript(), 1);
 var queryCalls = (sf) => findCalls(sf, ["query", "execute"]).map((c) => describe(sf, c));
 function replacedCall(before, after) {
   const [a, b] = [before.text, after.text];
@@ -268528,27 +268537,27 @@ var describe = (sf, call) => ({
   scope: scopeOf2(sf, call)
 });
 function tokens(sf, node) {
-  if (import_typescript5.default.isStringLiteral(node) || import_typescript5.default.isNoSubstitutionTemplateLiteral(node)) {
+  if (import_typescript6.default.isStringLiteral(node) || import_typescript6.default.isNoSubstitutionTemplateLiteral(node)) {
     return [JSON.stringify(node.text)];
   }
   const children = node.getChildren(sf).filter(
-    (c) => c.kind !== import_typescript5.default.SyntaxKind.SemicolonToken && (c.kind < import_typescript5.default.SyntaxKind.FirstJSDocNode || c.kind > import_typescript5.default.SyntaxKind.LastJSDocNode)
+    (c) => c.kind !== import_typescript6.default.SyntaxKind.SemicolonToken && (c.kind < import_typescript6.default.SyntaxKind.FirstJSDocNode || c.kind > import_typescript6.default.SyntaxKind.LastJSDocNode)
   );
   if (children.length === 0) {
     const text2 = node.getText(sf);
     return text2 === "" ? [] : [text2];
   }
-  if (node.kind === import_typescript5.default.SyntaxKind.SyntaxList && children.at(-1)?.kind === import_typescript5.default.SyntaxKind.CommaToken) {
+  if (node.kind === import_typescript6.default.SyntaxKind.SyntaxList && children.at(-1)?.kind === import_typescript6.default.SyntaxKind.CommaToken) {
     children.pop();
   }
   return children.flatMap((c) => tokens(sf, c));
 }
 function scopeOf2(sf, node) {
   const names = [];
-  for (let n = node.parent; n && !import_typescript5.default.isSourceFile(n); n = n.parent) {
-    if (!import_typescript5.default.isFunctionLike(n) && !import_typescript5.default.isClassLike(n)) continue;
+  for (let n = node.parent; n && !import_typescript6.default.isSourceFile(n); n = n.parent) {
+    if (!import_typescript6.default.isFunctionLike(n) && !import_typescript6.default.isClassLike(n)) continue;
     const { parent } = n;
-    const name = n.name ?? (import_typescript5.default.isVariableDeclaration(parent) || import_typescript5.default.isPropertyAssignment(parent) || import_typescript5.default.isPropertyDeclaration(parent) ? parent.name : import_typescript5.default.isBinaryExpression(parent) ? parent.left : void 0);
+    const name = n.name ?? (import_typescript6.default.isVariableDeclaration(parent) || import_typescript6.default.isPropertyAssignment(parent) || import_typescript6.default.isPropertyDeclaration(parent) ? parent.name : import_typescript6.default.isBinaryExpression(parent) ? parent.left : void 0);
     names.unshift(name?.getText(sf) ?? "");
   }
   return names.join(" > ");
@@ -273577,7 +273586,9 @@ async function readCommands(dir, config) {
   const build = config.verification.buildCommand ?? (typeof scripts.build === "string" ? "npm run build" : void 0);
   const typecheck = typeof scripts.typecheck === "string" && scripts.typecheck.trim() !== "" ? "npm run typecheck" : void 0;
   const test = config.verification.testCommand ?? (isRealTestScript(scripts.test) ? "npm test" : void 0);
+  const tsconfig = await readFile12(join16(dir, "tsconfig.json"), "utf8").catch(() => "");
   return {
+    nothingToTypecheck: namesNoFiles(tsconfig),
     ...build ? { build } : {},
     ...typecheck ? { typecheck } : {},
     ...test ? { test } : {}
@@ -273639,7 +273650,7 @@ ${res.stderr}`)) input.log(line);
   let typecheck = { kind: "absent", status: "Not Applicable", reason: "NO_TSCONFIG" };
   if (wanted.typecheck && commands.typecheck !== void 0) {
     typecheck = await exec("typecheck", "sh", ["-c", commands.typecheck]);
-  } else if (wanted.typecheck && await exists(join16(dir, "tsconfig.json")) && await exists(tsc)) {
+  } else if (wanted.typecheck && !commands.nothingToTypecheck && await exists(join16(dir, "tsconfig.json")) && await exists(tsc)) {
     typecheck = await exec("typecheck", tsc, ["--noEmit"]);
   }
   let test = { kind: "absent", status: "Not Run", reason: "NO_TEST_SCRIPT" };
@@ -273663,7 +273674,7 @@ function summary2(c) {
     case "NO_BUILD_SCRIPT":
       return "Dependencies installed; the project has no build script.";
     case "NO_TSCONFIG":
-      return "No typecheck script, and no tsconfig.json with an installed TypeScript.";
+      return "No typecheck script, and no root tsconfig.json with files to check and TypeScript.";
     case "NO_TEST_SCRIPT":
       return "The project defines no test command.";
     case "NON_ROOT_PROJECT":

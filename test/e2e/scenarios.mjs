@@ -1058,6 +1058,21 @@ export function buildScenarios(login) {
           ];
         },
       },
+      S45: {
+        title: 'A root tsconfig.json without files has no types to check',
+        files: () => ({
+          ...npmFiles(PATCHABLE, '2022-11-01', { devDependencies: { typescript: '4.8.4' } }),
+          'tsconfig.json': '{ "files": [] }\n',
+        }),
+        check: (c) => [
+          ...must(
+            dynamic(c.record) ===
+              'V8 Passed NO_BUILD_SCRIPT, V9 Not Applicable NO_TSCONFIG, V10 Not Run NO_TEST_SCRIPT',
+            `V9 is not applicable (got: ${dynamic(c.record)})`,
+          ),
+          ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+        ],
+      },
       S9: {
         title: 'Combined fixes cause a test regression',
         // Passes on the original head, fails once ansi-regex is bumped.

@@ -21,6 +21,8 @@ Si `package.json` tiene un script `typecheck` que no está vacío, V9 ejecuta `n
 - La Regla R no cambia: un fallo solo descarta los arreglos si el código original pasa.
 - No hace falta que haya un `tsconfig.json` en la raíz.
 
+**Ampliación del 2026-12-26, posterior a v1.4.0.** Sin ese script, V9 es `Not Applicable` (`NO_TSCONFIG`) si el `tsconfig.json` raíz tiene `"files": []` y ningún `include` ni `extends`. En ese caso `tsc --noEmit` falla siempre o, si hay `references`, pasa sin comprobar nada, y V9 constaba como `Passed` sin serlo. Con `include` o `extends` puede haber archivos que comprobar, así que se sigue ejecutando. El archivo se lee antes de ejecutar código del PR. S45 lo prueba de extremo a extremo.
+
 ### Antigüedad mínima
 
 Se aplica el valor más alto entre `dependencies.minReleaseAgeDays` y el `min-release-age` del `.npmrc` que está junto al `package.json` que se actualiza.
@@ -39,7 +41,7 @@ npm aplica la excepción paquete a paquete, pero el motor resuelve cada actualiz
 ## Consecuencias
 
 - En los proyectos con script `typecheck`, V9 puede descartar arreglos que rompen los tipos y que antes pasaban.
-- El proyecto de la réplica no tiene ese script, así que en él V9 sigue fallando con y sin los arreglos. No bloquea nada, por la Regla R.
+- El proyecto de la réplica no tiene ese script, así que con v1.4.0 V9 sigue fallando en él con y sin los arreglos, sin bloquear nada. Con la ampliación pasa a `Not Applicable`.
 - Ese script consume parte de `verification.timeoutMinutes`. Si es lento, puede quedar menos tiempo para los tests.
 - Con un `min-release-age` muy alto el motor se abstiene casi siempre. Quien abre el PR puede provocarlo, pero el hallazgo sigue en el informe con su motivo.
 - Un PR que quita `min-release-age` del `.npmrc` vuelve al valor de la configuración. Para que un mínimo no dependa del PR hay que ponerlo en `dependencies.minReleaseAgeDays`.

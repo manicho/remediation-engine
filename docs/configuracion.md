@@ -37,7 +37,7 @@ No se puede configurar: saltos major, arreglo de secretos, fusión automática, 
 
 El motor tiene en cuenta dos cosas que el proyecto ya declara, sin que haya que configurarlas ([ADR-047](adr/ADR-047-ajustes-propios-del-proyecto.md)):
 
-- **Script `typecheck` de `package.json`.** Si existe, los tipos se comprueban con `npm run typecheck`. Si no, con `tsc --noEmit`, cuando hay `tsconfig.json` y TypeScript.
+- **Script `typecheck` de `package.json`.** Si existe, los tipos se comprueban con `npm run typecheck`. Si no, con `tsc --noEmit`, cuando hay TypeScript y un `tsconfig.json` con archivos que comprobar.
 - **`min-release-age` del `.npmrc`** que está junto a `package.json`. Se aplica si pide más días que `dependencies.minReleaseAgeDays`. Un valor menor no tiene efecto, porque el PR puede cambiar ese archivo. `min-release-age-exclude` tampoco lo tiene: el motor espera también con esos paquetes.
 
 ### Modelo y retención de datos

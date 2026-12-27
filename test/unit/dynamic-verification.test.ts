@@ -214,6 +214,7 @@ describe('the typecheck of the project (ADR-047)', () => {
     scripts: unknown,
     over: {
       tsc?: boolean;
+      tsconfig?: string;
       fails?: (pass: 'patched' | 'baseline') => boolean;
       testFails?: boolean;
       during?: (dir: string) => void;
@@ -225,7 +226,7 @@ describe('the typecheck of the project (ADR-047)', () => {
       writeFileSync(join(dir, 'package-lock.json'), '{}');
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts }));
       if (over.tsc) {
-        writeFileSync(join(dir, 'tsconfig.json'), '{}');
+        writeFileSync(join(dir, 'tsconfig.json'), over.tsconfig ?? '{}');
         writeFileSync(join(dir, 'node_modules', '.bin', 'tsc'), '');
       }
       return {
@@ -286,6 +287,32 @@ describe('the typecheck of the project (ADR-047)', () => {
     },
   );
 
+  it.each([
+    '{ "files": [] }',
+    '{ "files": [], "include": [] }',
+    // A solution: `tsc --noEmit` passes without looking at the projects it refers to.
+    '{ // comment\n "files": [], "references": [{ "path": "app" }], }',
+  ])('has nothing to check with the root configuration %s', async (tsconfig) => {
+    expect(await run({}, { tsc: true, tsconfig })).toEqual({
+      v9: 'Not Applicable NO_TSCONFIG',
+      commands: [],
+    });
+    expect((await run(SCRIPT, { tsc: true, tsconfig })).v9).toBe('Passed OK');
+  });
+
+  it.each([
+    '{ "files": ["a.ts"] }',
+    '{ "include": [] }',
+    '{ "files": [], "include": ["src"] }',
+    '{ "files": [], "extends": "./base.json" }',
+    '{ "files": [], ',
+    'null',
+    '',
+  ])('still runs tsc with the root configuration %j', async (tsconfig) => {
+    const out = await run({}, { tsc: true, tsconfig });
+    expect(out.commands).toEqual(['patched: tsc --noEmit']);
+  });
+
   it('follows Rule R like any other command', async () => {
     const both = ['patched: sh -c npm run typecheck', 'baseline: sh -c npm run typecheck'];
     expect(await run(SCRIPT, { fails: (pass) => pass === 'patched' })).toEqual({
@@ -310,6 +337,14 @@ describe('the typecheck of the project (ADR-047)', () => {
     expect(removed.commands).toEqual(['patched: sh -c npm run typecheck']);
     const added = await run({}, { tsc: true, during: rewrite(SCRIPT) });
     expect(added.commands).toEqual(['patched: tsc --noEmit']);
+    const emptied = await run(
+      {},
+      {
+        tsc: true,
+        during: (dir) => writeFileSync(join(dir, 'tsconfig.json'), '{ "files": [] }'),
+      },
+    );
+    expect(emptied.commands).toEqual(['patched: tsc --noEmit']);
   });
 });
 
