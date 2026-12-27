@@ -6,9 +6,9 @@
 
 ## Contexto
 
-La réplica privada de ADR-046 mostró dos casos en los que el motor no tenía en cuenta lo que el proyecto ya declara:
+La réplica privada de ADR-046 mostró dos casos en los que el motor no tenía en cuenta lo que un proyecto puede declarar:
 
-- **Tipos (V9).** El motor ejecutaba siempre `tsc --noEmit`. En ese proyecto fallaba con y sin los arreglos, porque su `tsconfig.json` raíz tiene `"files": []` y los tipos se comprueban con el script `typecheck`. V9 no aportaba nada.
+- **Tipos (V9).** El motor ejecutaba siempre `tsc --noEmit`. Con un `tsconfig.json` raíz que tiene `"files": []`, como el de ese proyecto, falla con y sin los arreglos y V9 no aporta nada. Los proyectos que comprueban los tipos con otra configuración suelen hacerlo con un script `typecheck`, que el motor no usaba.
 - **Antigüedad mínima.** npm permite exigir en el `.npmrc` que las versiones tengan unos días (`min-release-age`). El motor solo miraba `dependencies.minReleaseAgeDays`, así que podía proponer una versión más reciente de lo que el proyecto admite.
 
 ## Decisión
@@ -39,6 +39,7 @@ npm aplica la excepción paquete a paquete, pero el motor resuelve cada actualiz
 ## Consecuencias
 
 - En los proyectos con script `typecheck`, V9 puede descartar arreglos que rompen los tipos y que antes pasaban.
+- El proyecto de la réplica no tiene ese script, así que en él V9 sigue fallando con y sin los arreglos. No bloquea nada, por la Regla R.
 - Ese script consume parte de `verification.timeoutMinutes`. Si es lento, puede quedar menos tiempo para los tests.
 - Con un `min-release-age` muy alto el motor se abstiene casi siempre. Quien abre el PR puede provocarlo, pero el hallazgo sigue en el informe con su motivo.
 - Un PR que quita `min-release-age` del `.npmrc` vuelve al valor de la configuración. Para que un mínimo no dependa del PR hay que ponerlo en `dependencies.minReleaseAgeDays`.

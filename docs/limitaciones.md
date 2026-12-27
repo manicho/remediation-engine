@@ -6,7 +6,7 @@
 - Solo npm, con `package-lock.json` versión 2 o 3. No hay soporte para yarn ni pnpm.
 - Los proyectos con npm workspaces o registros privados se analizan, pero no se arreglan.
 - Build y tests solo se ejecutan si el proyecto está en la raíz del repositorio. Los que necesitan servicios externos, como una base de datos, fallan igual con y sin el arreglo, y así se informa.
-- Los tipos se comprueban con el script `typecheck` o, si no existe, con `tsc --noEmit`. Un script con otro nombre no se usa.
+- Los tipos se comprueban con el script `typecheck` o, si no existe, con `tsc --noEmit`. Un script con otro nombre no se usa. Sin ese script, si el `tsconfig.json` de la raíz tiene `"files": []`, la comprobación falla con y sin los arreglos, y así se informa.
 
 ## Detección
 
