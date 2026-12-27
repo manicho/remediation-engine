@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Without a `typecheck` script, the typecheck is reported as not applicable when the root
+  `tsconfig.json` has an empty `files` and no `include` or `extends`. It used to fail with and
+  without the fixes or, with `references`, to pass without checking anything.
+
 ## [1.4.0] - 2026-12-26
 
 ### Added

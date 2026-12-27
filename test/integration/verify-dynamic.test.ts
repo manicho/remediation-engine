@@ -107,7 +107,8 @@ describe('verify-dynamic with real npm', () => {
     expect(own.checks[1]).toBe('V9 Passed OK');
     expect(own.statuses).toEqual({ 'ansi-regex': 'verified', json5: 'verified' });
     const plain = await pipeline(project());
-    expect(plain.checks[1]).toBe('V9 Failed BASELINE_ALREADY_FAILING');
+    expect(plain.checks[1]).toBe('V9 Not Applicable NO_TSCONFIG');
+    expect(plain.statuses).toEqual({ 'ansi-regex': 'verified', json5: 'verified' });
   });
 
   it('S9: a regression discards every fix', async () => {

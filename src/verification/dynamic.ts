@@ -10,7 +10,7 @@ import type {
   VerificationStatus,
 } from '../domain/index.ts';
 import type { ToolResult, ToolRunner, Workspace } from '../execution/index.ts';
-import { EngineError } from '../shared/index.ts';
+import { EngineError, namesNoFiles } from '../shared/index.ts';
 import { hashResults } from './checks.ts';
 
 /**
@@ -33,6 +33,8 @@ interface Commands {
   readonly build?: string;
   /** The project's own script. Without it, a plain `tsc --noEmit` is tried (ADR-047). */
   readonly typecheck?: string;
+  /** The root `tsconfig.json` names no files, so `tsc --noEmit` would check nothing. */
+  readonly nothingToTypecheck: boolean;
   readonly test?: string;
 }
 
@@ -212,7 +214,9 @@ async function readCommands(dir: string, config: EffectiveConfig): Promise<Comma
       : undefined;
   const test =
     config.verification.testCommand ?? (isRealTestScript(scripts.test) ? 'npm test' : undefined);
+  const tsconfig = await readFile(join(dir, 'tsconfig.json'), 'utf8').catch(() => '');
   return {
+    nothingToTypecheck: namesNoFiles(tsconfig),
     ...(build ? { build } : {}),
     ...(typecheck ? { typecheck } : {}),
     ...(test ? { test } : {}),
@@ -291,6 +295,7 @@ async function runPass(
     typecheck = await exec('typecheck', 'sh', ['-c', commands.typecheck]);
   } else if (
     wanted.typecheck &&
+    !commands.nothingToTypecheck &&
     (await exists(join(dir, 'tsconfig.json'))) &&
     (await exists(tsc))
   ) {
