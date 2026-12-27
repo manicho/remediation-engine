@@ -6,6 +6,7 @@ import type {
   EffectiveConfig,
   Remediation,
 } from '../domain/index.ts';
+import { minReleaseAgeDays } from '../policy/index.ts';
 import type { ChainOutcome, ChainStep } from '../remediation/index.ts';
 
 /**
@@ -52,7 +53,13 @@ export function applyChainOutcomes(
   return { decisions: decisions.map((d) => failed.get(d.findingId) ?? d), candidates };
 }
 
-/** Nothing published after this moment is old enough for the configuration. */
-export function newestReleaseMs(config: EffectiveConfig, now: Date): number {
-  return now.getTime() - config.dependencies.minReleaseAgeDays * 86_400_000;
+/**
+ * Nothing published after this moment is old enough, given the configuration and the
+ * `min-release-age` of the project the update is for.
+ */
+export function newestReleaseMs(
+  config: EffectiveConfig,
+  now: Date,
+): (projectDays?: number) => number {
+  return (projectDays) => now.getTime() - minReleaseAgeDays(config, projectDays) * 86_400_000;
 }

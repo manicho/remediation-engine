@@ -30,6 +30,30 @@ export function safeNpmrc(text: string): string {
 }
 
 /**
+ * Days of `min-release-age` in a project's `.npmrc`, read the way npm does: the last value wins and
+ * a section ends the settings. Only the number is taken and npm never sees the line, so the file
+ * stays as harmless as `safeNpmrc` leaves it. `undefined` when there is no usable value.
+ */
+export function npmrcMinReleaseAgeDays(text: string): number | undefined {
+  let days: number | undefined;
+  for (const line of text.split(/[\r\n]+/)) {
+    if (/^\[[^\]]*\]\s*$/.test(line)) break;
+    const value = /^\s*(["']?)min-release-age\1\s*=\s*(["']?)([^\s"';#]+)\2\s*(?:[;#].*)?$/.exec(
+      line,
+    )?.[3];
+    const n = Number(value);
+    if (value !== undefined && Number.isFinite(n) && n >= 0) days = n;
+  }
+  return days;
+}
+
+/** `npmrcMinReleaseAgeDays` of the `.npmrc` next to a manifest, the only one npm reads. */
+export async function projectMinReleaseAgeDays(projectDir: string): Promise<number | undefined> {
+  const text = await readFile(join(projectDir, '.npmrc'), 'utf8').catch(() => '');
+  return npmrcMinReleaseAgeDays(text);
+}
+
+/**
  * Runs npm on a project of the pull request from a job that must execute none of its code. The
  * project's `.npmrc` can name programs for npm to run, so it is set aside meanwhile (ADR-027).
  */

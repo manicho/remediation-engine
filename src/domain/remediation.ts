@@ -227,6 +227,8 @@ export interface DependencyFacts {
   readonly advisoryIds: readonly string[];
   /** Whether `package.json` defines a test script other than npm's placeholder. */
   readonly hasTestScript?: boolean;
+  /** `min-release-age` of the project's `.npmrc`, in days. It comes from the pull request. */
+  readonly projectMinReleaseAgeDays?: number;
   /** Whether any advisory names a fixed version. */
   readonly advisoriesWithFix: boolean;
   /** Published versions greater than `from`, ascending. */

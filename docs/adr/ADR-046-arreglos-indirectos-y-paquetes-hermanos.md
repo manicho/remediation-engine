@@ -28,7 +28,7 @@ El comentario, el PR de arreglo, los trailers de los commits y `remediation-outc
 
 Primero se prueba con la fecha exacta, como hasta ahora: es lo que hace que `npm update` se quede en la versión elegida. Si npm falla porque no encuentra una versión (`ETARGET` o `ENOVERSIONS`), se repite una vez con una hora más.
 
-La fecha nunca supera la que permite `dependencies.minReleaseAgeDays`. El resultado pasa las mismas verificaciones, y si npm elige otra versión del paquete se abstiene igual que antes.
+La fecha nunca supera la que permite `dependencies.minReleaseAgeDays` o, desde v1.4.0, el `min-release-age` del proyecto si es más estricto ([ADR-047](ADR-047-ajustes-propios-del-proyecto.md)). El resultado pasa las mismas verificaciones, y si npm elige otra versión del paquete se abstiene igual que antes.
 
 ### Fallos de npm
 

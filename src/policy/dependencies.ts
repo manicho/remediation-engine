@@ -25,6 +25,14 @@ const abstain = (f: Finding, code: AbstentionCode, detail: string): AbstainDecis
 });
 
 /**
+ * Minimum age of a release, in days. The project's own `min-release-age` counts only when it is
+ * stricter: its `.npmrc` comes from the pull request, which must not relax the policy (ADR-047).
+ */
+export function minReleaseAgeDays(config: EffectiveConfig, projectDays = 0): number {
+  return Math.max(config.dependencies.minReleaseAgeDays, projectDays);
+}
+
+/**
  * P1 — dependency policy (docs §8.1). Pure: all registry and OSV knowledge arrives in `facts`.
  * Picks the minimal published version that clears every advisory and judges the step to it.
  * A minor step is only attempted when `verify-dynamic` can run the project's tests (root project
@@ -146,11 +154,14 @@ export function decideDependency(
       `The registry did not report when ${facts.packageName}@${target.version} was published.`,
     );
   }
-  if (nowMs - publishedMs < dep.minReleaseAgeDays * DAY_MS) {
+  const minAgeDays = minReleaseAgeDays(config, facts.projectMinReleaseAgeDays);
+  if (nowMs - publishedMs < minAgeDays * DAY_MS) {
+    const source =
+      minAgeDays > dep.minReleaseAgeDays ? " (min-release-age in the project's .npmrc)" : '';
     return abstain(
       finding,
       'ABSTAIN_RELEASE_TOO_RECENT',
-      `${facts.packageName}@${target.version} was published ${target.publishedAt}, less than ${dep.minReleaseAgeDays} day(s) ago.`,
+      `${facts.packageName}@${target.version} was published ${target.publishedAt}, less than ${minAgeDays} day(s) ago${source}.`,
     );
   }
 

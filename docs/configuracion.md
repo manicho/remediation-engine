@@ -9,7 +9,7 @@
 | `version` | obligatoria | `1` | Versión del esquema. |
 | `dependencies.remediate` | `true` | booleano | Arregla dependencias. |
 | `dependencies.allowMinor` | `true` | booleano | Permite saltos minor, siempre con build y tests correctos. |
-| `dependencies.minReleaseAgeDays` | `3` | 0–30 | Días mínimos desde la publicación de la versión. |
+| `dependencies.minReleaseAgeDays` | `3` | 0–30 | Días mínimos desde la publicación de la versión. Si el proyecto exige más, [se aplica lo suyo](#ajustes-del-propio-proyecto). |
 | `dependencies.minSeverity` | `low` | `low`, `medium`, `high`, `critical` | Severidad mínima que se arregla. |
 | `dependencies.includeDevDependencies` | `true` | booleano | Incluye `devDependencies`. |
 | `dependencies.allowedRegistryHosts` | `registry.npmjs.org` | lista | Servidores admitidos en las entradas del lockfile que cambian. |
@@ -20,7 +20,7 @@
 | `paths.exclude` | tests, `vendor`, `dist`, `*.min.js` y generados | lista de patrones | Rutas que no se analizan. Sustituye a la lista por defecto. |
 | `verification.buildCommand` | `npm run build`, si existe | texto | Comando de build. |
 | `verification.testCommand` | `npm test`, si existe | texto | Comando de tests. |
-| `verification.timeoutMinutes` | `15` | 1–30 | Tiempo máximo de build y tests. |
+| `verification.timeoutMinutes` | `15` | 1–30 | Tiempo máximo de instalación, build, comprobación de tipos y tests. |
 | `agent.model` | `claude-opus-5-6` | ID de modelo | Necesita [retención de datos de 30 días](#modelo-y-retención-de-datos). Otros modelos se equivocaron más ([comparativa](comparativa-modelos-sqli.md)). |
 | `agent.effort` | `low` | `low`, `medium`, `high` | Esfuerzo del modelo. |
 | `agent.routing.enabled` | `false` | booleano | Activa el [reparto por clase de caso](#reparto-por-clase-de-caso). |
@@ -32,6 +32,13 @@
 | `debug.logPrompts` | `false` | booleano | Escribe en el log el código enviado al modelo. No lo actives en repositorios públicos. |
 
 No se puede configurar: saltos major, arreglo de secretos, fusión automática, verificaciones obligatorias ni arreglos en PRs de forks o bots.
+
+### Ajustes del propio proyecto
+
+El motor tiene en cuenta dos cosas que el proyecto ya declara, sin que haya que configurarlas ([ADR-047](adr/ADR-047-ajustes-propios-del-proyecto.md)):
+
+- **Script `typecheck` de `package.json`.** Si existe, los tipos se comprueban con `npm run typecheck`. Si no, con `tsc --noEmit`, cuando hay `tsconfig.json` y TypeScript.
+- **`min-release-age` del `.npmrc`** que está junto a `package.json`. Se aplica si pide más días que `dependencies.minReleaseAgeDays`. Un valor menor no tiene efecto, porque el PR puede cambiar ese archivo. `min-release-age-exclude` tampoco lo tiene: el motor espera también con esos paquetes.
 
 ### Modelo y retención de datos
 

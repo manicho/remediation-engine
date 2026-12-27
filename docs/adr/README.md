@@ -50,5 +50,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-044](ADR-044-restos-de-prs-cerrados.md) | Limpieza de los restos de PRs cerrados | D12 |
 | [ADR-045](ADR-045-medicion-de-la-senal-de-arreglo-revertido.md) | Medición de la señal de arreglo revertido con historiales reales | D10, D12 |
 | [ADR-046](ADR-046-arreglos-indirectos-y-paquetes-hermanos.md) | Arreglos indirectos y paquetes publicados juntos | D7, D11 |
+| [ADR-047](ADR-047-ajustes-propios-del-proyecto.md) | Ajustes propios del proyecto: comprobación de tipos y antigüedad mínima | D7, D11 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.

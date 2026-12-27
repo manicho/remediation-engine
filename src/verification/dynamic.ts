@@ -31,6 +31,8 @@ type Step = 'install' | 'build' | 'typecheck' | 'test';
 
 interface Commands {
   readonly build?: string;
+  /** The project's own script. Without it, a plain `tsc --noEmit` is tried (ADR-047). */
+  readonly typecheck?: string;
   readonly test?: string;
 }
 
@@ -192,7 +194,7 @@ function judgeCheck(
 }
 
 async function readCommands(dir: string, config: EffectiveConfig): Promise<Commands> {
-  let scripts: { build?: unknown; test?: unknown } = {};
+  let scripts: { build?: unknown; typecheck?: unknown; test?: unknown } = {};
   try {
     const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as {
       scripts?: typeof scripts;
@@ -204,9 +206,17 @@ async function readCommands(dir: string, config: EffectiveConfig): Promise<Comma
   const build =
     config.verification.buildCommand ??
     (typeof scripts.build === 'string' ? 'npm run build' : undefined);
+  const typecheck =
+    typeof scripts.typecheck === 'string' && scripts.typecheck.trim() !== ''
+      ? 'npm run typecheck'
+      : undefined;
   const test =
     config.verification.testCommand ?? (isRealTestScript(scripts.test) ? 'npm test' : undefined);
-  return { ...(build ? { build } : {}), ...(test ? { test } : {}) };
+  return {
+    ...(build ? { build } : {}),
+    ...(typecheck ? { typecheck } : {}),
+    ...(test ? { test } : {}),
+  };
 }
 
 /** Applies the verified chain and checks that the files are byte for byte the verified ones. */
@@ -277,7 +287,13 @@ async function runPass(
 
   const tsc = join(dir, 'node_modules', '.bin', 'tsc');
   let typecheck: Outcome = { kind: 'absent', status: 'Not Applicable', reason: 'NO_TSCONFIG' };
-  if (wanted.typecheck && (await exists(join(dir, 'tsconfig.json'))) && (await exists(tsc))) {
+  if (wanted.typecheck && commands.typecheck !== undefined) {
+    typecheck = await exec('typecheck', 'sh', ['-c', commands.typecheck]);
+  } else if (
+    wanted.typecheck &&
+    (await exists(join(dir, 'tsconfig.json'))) &&
+    (await exists(tsc))
+  ) {
     typecheck = await exec('typecheck', tsc, ['--noEmit']);
   }
   let test: Outcome = { kind: 'absent', status: 'Not Run', reason: 'NO_TEST_SCRIPT' };

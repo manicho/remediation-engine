@@ -6,6 +6,7 @@
 - Solo npm, con `package-lock.json` versión 2 o 3. No hay soporte para yarn ni pnpm.
 - Los proyectos con npm workspaces o registros privados se analizan, pero no se arreglan.
 - Build y tests solo se ejecutan si el proyecto está en la raíz del repositorio. Los que necesitan servicios externos, como una base de datos, fallan igual con y sin el arreglo, y así se informa.
+- Los tipos se comprueban con el script `typecheck` o, si no existe, con `tsc --noEmit`. Un script con otro nombre no se usa. Sin ese script, si el `tsconfig.json` de la raíz tiene `"files": []`, la comprobación falla con y sin los arreglos, y así se informa.
 
 ## Detección
 
@@ -18,6 +19,7 @@
 - XSS, inyección de comandos, path traversal y secretos: solo detección.
 - Los secretos del informe los detecta gitleaks, que descarta los valores con poca entropía o que contienen una palabra común: en una prueba con 3000 valores aleatorios no detectó 41 (1,4 %). Antes de enviar una función al modelo, el motor aplica además su propio detector, que marca esos valores ([ADR-031](adr/ADR-031-detector-propio-de-secretos.md)). Aun así, un secreto corto, poco aleatorio o fuera de un literal puede escapar a los dos.
 - Dependencias: nunca saltos major, ni minor en paquetes 0.x. Una dependencia transitiva solo se actualiza dentro de los rangos declarados. Si npm necesita resolver una dependencia git, el motor se abstiene.
+- `min-release-age` del `.npmrc` solo cuenta si es más estricto que la configuración, y `min-release-age-exclude` no se aplica: el arreglo de un paquete excluido espera los mismos días que los demás ([ADR-047](adr/ADR-047-ajustes-propios-del-proyecto.md)).
 - Cada arreglo actualiza una sola dependencia. Si otra dependencia directa exige la versión exacta anterior de algo que el arreglo mueve, habría que subir las dos a la vez: el motor descarta el arreglo (`DISCARD_VERIFICATION_FAILED`, V5) y lo dice en el informe.
 - Si el registro de npm u OSV siguen sin responder tras los reintentos ([ADR-033](adr/ADR-033-reintentos-de-osv.md)), el motor se abstiene con `ABSTAIN_REGISTRY_UNREACHABLE` y lo dice en el informe. La siguiente ejecución del PR lo vuelve a intentar.
 - SQLi: solo llamadas `query` y `execute` de `pg` y `mysql2`, con la consulta escrita en la propia llamada. Quedan fuera nombres de tabla o columna, varias sentencias, sentencias que no admiten parámetros y valores ya escapados.
