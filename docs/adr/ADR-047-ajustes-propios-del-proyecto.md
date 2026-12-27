@@ -21,7 +21,7 @@ Si `package.json` tiene un script `typecheck` que no está vacío, V9 ejecuta `n
 - La Regla R no cambia: un fallo solo descarta los arreglos si el código original pasa.
 - No hace falta que haya un `tsconfig.json` en la raíz.
 
-**Ampliación del 2026-12-26, posterior a v1.4.0.** Sin ese script, V9 es `Not Applicable` (`NO_TSCONFIG`) si el `tsconfig.json` raíz tiene `"files": []` y ningún `include` ni `extends`. En ese caso `tsc --noEmit` falla siempre o, si hay `references`, pasa sin comprobar nada, y V9 constaba como `Passed` sin serlo. Con `include` o `extends` puede haber archivos que comprobar, así que se sigue ejecutando. El archivo se lee antes de ejecutar código del PR. S45 lo prueba de extremo a extremo.
+**Ampliación de v1.4.1 (2026-12-26).** Sin ese script, V9 es `Not Applicable` (`NO_TSCONFIG`) si el `tsconfig.json` raíz tiene `"files": []` y ningún `include` ni `extends`. En ese caso `tsc --noEmit` falla siempre o, si hay `references`, pasa sin comprobar nada, y V9 constaba como `Passed` sin serlo. Con `include` o `extends` puede haber archivos que comprobar, así que se sigue ejecutando. El archivo se lee antes de ejecutar código del PR. S45 lo prueba de extremo a extremo.
 
 ### Antigüedad mínima
 
