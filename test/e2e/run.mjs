@@ -141,24 +141,24 @@ function runFacts(run) {
   };
 }
 
+/**
+ * `gh` for what a run left behind. Returns null when there is nothing, which some scenarios expect.
+ * Any other error stops the scenario: an unread log must not pass for one without secrets.
+ */
+function ghRunOutput(args) {
+  try {
+    return gh(args);
+  } catch (e) {
+    if (/no valid artifacts found|no artifact matches|log not found/.test(e.message)) return null;
+    throw e;
+  }
+}
+
 function downloadRecord(run) {
   const dir = mkdtempSync(join(tmpdir(), 're-e2e-'));
-  const attempt = run.run_attempt ?? 1;
-  const res = gh(
-    [
-      'run',
-      'download',
-      String(run.id),
-      '-R',
-      REPO,
-      '-p',
-      `remediation-engine-*-${run.id}-${attempt}`,
-      '-D',
-      dir,
-    ],
-    { allowFailure: true },
-  );
-  if (res === null) return { record: undefined, analysis: undefined };
+  const pattern = `remediation-engine-*-${run.id}-${run.run_attempt ?? 1}`;
+  const args = ['run', 'download', String(run.id), '-R', REPO, '-p', pattern, '-D', dir];
+  if (ghRunOutput(args) === null) return {};
   const read = (name) => {
     const found = [];
     const walk = (d) =>
@@ -230,8 +230,7 @@ function collect(run, { prNumber, headBranch, headSha }) {
   const comments = api(`repos/${REPO}/issues/${prNumber}/comments?per_page=100`).filter((c) =>
     c.body.includes(MARKER),
   );
-  const logs =
-    gh(['run', 'view', String(run.id), '-R', REPO, '--log'], { allowFailure: true }) ?? '';
+  const logs = ghRunOutput(['run', 'view', String(run.id), '-R', REPO, '--log']) ?? '';
   const owner = REPO.split('/')[0];
   const rem = api(
     `repos/${REPO}/pulls?state=all&head=${owner}:${encodeURIComponent(remediationBranch(prNumber))}`,
