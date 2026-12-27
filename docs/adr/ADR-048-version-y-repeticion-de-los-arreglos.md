@@ -29,6 +29,7 @@ Por cada lockfile, paquete y aviso se cuentan las versiones instaladas afectadas
 - Se busca la versión limpia más reciente con **el mismo tipo de salto** y con la antigüedad mínima exigida. Un parche nunca se convierte en minor.
 - Hay un solo reintento por arreglo, y solo durante los primeros 5 minutos de `verify-static`, que tiene 15 en total. Cada reintento obliga a verificar la cadena otra vez.
 - Si la nueva versión tampoco pasa o no se puede instalar, el informe da el descarte original.
+- La versión nueva puede mover otros paquetes y dejar sin efecto sus arreglos. Si pasa, cuentan como suyos (ADR-046); si no pasa, esos arreglos se recuperan.
 
 La versión mínima sigue siendo la primera opción, porque es la que menos cambia.
 

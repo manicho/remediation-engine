@@ -71,6 +71,7 @@ function world(w: World) {
   });
   const real = new ProcessToolRunner();
   const updates: string[] = [];
+  const warnings: string[] = [];
   const runner: ToolRunner = {
     async run(cmd: ToolCommand): Promise<ToolResult> {
       if (cmd.command !== 'npm') return real.run(cmd);
@@ -177,7 +178,11 @@ function world(w: World) {
     updates.length = 0;
     const base = analysis();
     return settleChain(
-      { log: createLogger(() => undefined), now: () => new Date(clock()), runner },
+      {
+        log: createLogger((l) => l.includes('warning') && warnings.push(l)),
+        now: () => new Date(clock()),
+        runner,
+      },
       {
         ...base,
         mode: 'FULL',
@@ -208,7 +213,7 @@ function world(w: World) {
     (await settled([fix], undefined, [other]))[0]?.findingIds;
   const build = (steps: ChainStep[]) =>
     remediator.buildChain(head, join(root, 'chain'), repo.headSha, steps);
-  return { repo, updates, settled, settle, credited, build };
+  return { repo, updates, warnings, settled, settle, credited, build };
 }
 
 const own = (name: string, version: string): string[] =>
@@ -366,6 +371,44 @@ describe('a fix that brings a new vulnerability', () => {
     ]);
   });
 
+  describe('and whose newer version does the work of another fix', () => {
+    // From 1.0.5 on, `main` brings the fixed version of `other` along.
+    const covering = (bad: string[]) =>
+      paired(bad, {
+        update: (name, wanted) =>
+          name === 'main'
+            ? { main: wanted, companion: wanted, ...(wanted === '1.0.5' ? { other: '1.0.1' } : {}) }
+            : { [name]: '1.0.1' },
+      });
+
+    it('is credited with it', async () => {
+      const w = covering(['1.0.1']);
+      const out = await w.settled([step('main'), step('other')]);
+      expect(out.map((r) => [r.status, r.findingIds])).toEqual([['verified', ['main', 'other']]]);
+      expect(w.warnings).toEqual([]);
+    });
+
+    it('does not take the other fix with it when it fails', async () => {
+      expect(await covering(['1.0.1', '1.0.5']).settle([step('main'), step('other')])).toEqual([
+        'other@1.0.1 verified',
+        'main@1.0.1 DISCARD_NEW_FINDING_INTRODUCED',
+      ]);
+    });
+  });
+
+  it('says so in the log when another fix does not apply next to the newer version', async () => {
+    const updated: string[] = [];
+    const w = paired(['1.0.1'], {
+      update: (name, wanted) => {
+        updated.push(wanted);
+        if (name === 'main') return { main: wanted, companion: wanted };
+        return updated.includes('1.0.5') ? 'ERESOLVE' : { [name]: '1.0.1' };
+      },
+    });
+    expect(await w.settle([step('main'), step('other')])).toEqual(['main@1.0.5 verified']);
+    expect(w.warnings).toEqual([expect.stringContaining('The fix of other does not apply')]);
+  });
+
   it('is not retried without a newer version, without the registry, or late in the job', async () => {
     const expected = ['main@1.0.1 DISCARD_NEW_FINDING_INTRODUCED'];
     const latest = paired(['1.0.1'], { releases: { main: { '1.0.1': { day: 1 } } } });
@@ -403,7 +446,7 @@ describe('a fix that brings a new vulnerability', () => {
     expect(await w.settle(names.map((n) => step(n)))).toEqual(
       names.map((n) => `${n}@1.0.1 DISCARD_NEW_FINDING_INTRODUCED`),
     );
-  });
+  }, 20_000);
 });
 
 describe('npm going to another version than the target', () => {

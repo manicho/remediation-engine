@@ -129,6 +129,8 @@ export async function settleChain(
   const retried = new Map<string, DependencyRemediation>();
   const start = ctx.now().getTime();
   let current = [...initial];
+  /** Every fix still to be published, also those the last chain could not include. */
+  let steps: ChainStep[] = initial.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
   for (let round = 0; round <= 2 * initial.length; round++) {
     const res = await verifyStaticRound({
       head,
@@ -140,30 +142,34 @@ export async function settleChain(
       findings: analysis.findings.new,
       remediations: current,
     });
-    if (!res.failed) return [...res.remediations, ...discarded];
     // Patches form a chain: once one fails, the later ones cannot be told apart from collateral
     // damage. Only the first failure is final; everything else is rebuilt on a clean head.
-    const firstFailed = res.remediations.findIndex((r) => r.status === 'discarded');
-    const steps: ChainStep[] = [];
-    for (const [i, r] of res.remediations.entries()) {
-      if (i !== firstFailed) {
-        steps.push({ plan: r.plan, findingIds: r.findingIds });
-        continue;
+    const failed = res.remediations.find((r) => r.status === 'discarded');
+    if (!failed) {
+      const fixed = new Set(res.remediations.flatMap((r) => r.findingIds));
+      for (const { plan, findingIds } of steps) {
+        if (findingIds.every((id) => fixed.has(id))) continue;
+        ctx.log.warning(`The fix of ${plan.packageName} does not apply next to the others.`);
       }
-      const original = retried.get(keyOf(r.plan));
-      const newer =
-        !original &&
-        r.discardCode === 'DISCARD_NEW_FINDING_INTRODUCED' &&
-        ctx.now().getTime() - start < RETRY_WINDOW_MS
-          ? await remediator.newerPlan(head.dir, r.plan)
-          : undefined;
-      if (newer) {
-        retried.set(keyOf(r.plan), r);
-        steps.push({ plan: newer, findingIds: r.findingIds });
-        ctx.log.info(
-          `${r.plan.packageName}@${r.plan.to} brings a new vulnerability; trying ${newer.to}.`,
-        );
-      } else discarded.push(original ?? r);
+      return [...res.remediations, ...discarded];
+    }
+    const key = keyOf(failed.plan);
+    const original = retried.get(key);
+    const newer =
+      !original &&
+      failed.discardCode === 'DISCARD_NEW_FINDING_INTRODUCED' &&
+      ctx.now().getTime() - start < RETRY_WINDOW_MS
+        ? await remediator.newerPlan(head.dir, failed.plan)
+        : undefined;
+    if (newer) {
+      retried.set(key, failed);
+      steps = steps.map((s) => (keyOf(s.plan) === key ? { ...s, plan: newer } : s));
+      ctx.log.info(
+        `${failed.plan.packageName}@${failed.plan.to} brings a new vulnerability; trying ${newer.to}.`,
+      );
+    } else {
+      discarded.push(original ?? failed);
+      steps = steps.filter((s) => keyOf(s.plan) !== key);
     }
     if (steps.length === 0) return discarded;
     const outcomes = await remediator.buildChain(
@@ -174,10 +180,13 @@ export async function settleChain(
     );
     current = [];
     for (const o of outcomes) {
-      const original = retried.get(keyOf(o.step.plan));
+      const wasRetried = retried.get(keyOf(o.step.plan));
       if (o.ok) current.push(o.remediation);
-      else if (original) discarded.push(original);
-      else ctx.log.warning('A remediation could not be rebuilt after a discard and was dropped.');
+      else if (wasRetried) {
+        discarded.push(wasRetried);
+        steps = steps.filter((s) => s !== o.step);
+      }
+      // Any other fix stays in `steps`: a retried one may have done its work, and may yet fail.
     }
     if (current.length === 0) return discarded;
   }
