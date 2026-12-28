@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-27
+
 ### Fixed
 
 - An update no longer counts as adding a vulnerability when it only moves another copy of a package
