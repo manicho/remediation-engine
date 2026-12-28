@@ -3003,7 +3003,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve.call(this, root, ref);
+      let _sch = resolve2.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a2 = root.localRefs) === null || _a2 === void 0 ? void 0 : _a2[ref];
         const { schemaId } = this.opts;
@@ -3030,7 +3030,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve(root, ref) {
+    function resolve2(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -3894,7 +3894,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve(baseURI, relativeURI, options) {
+    function resolve2(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -4285,7 +4285,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve,
+      resolve: resolve2,
       resolveComponent,
       equal,
       serialize: serialize2,
@@ -128837,7 +128837,7 @@ ${lanes.join("\n")}
         let renamedCatchVariableDeclarations;
         let inGeneratorFunctionBody;
         let inStatementContainingYield;
-        let blocks2;
+        let blocks;
         let blockOffsets;
         let blockActions;
         let blockStack;
@@ -129044,7 +129044,7 @@ ${lanes.join("\n")}
           const statements2 = [];
           const savedInGeneratorFunctionBody = inGeneratorFunctionBody;
           const savedInStatementContainingYield = inStatementContainingYield;
-          const savedBlocks = blocks2;
+          const savedBlocks = blocks;
           const savedBlockOffsets = blockOffsets;
           const savedBlockActions = blockActions;
           const savedBlockStack = blockStack;
@@ -129057,7 +129057,7 @@ ${lanes.join("\n")}
           const savedState = state;
           inGeneratorFunctionBody = true;
           inStatementContainingYield = false;
-          blocks2 = void 0;
+          blocks = void 0;
           blockOffsets = void 0;
           blockActions = void 0;
           blockStack = void 0;
@@ -129085,7 +129085,7 @@ ${lanes.join("\n")}
           statements2.push(factory2.createReturnStatement(buildResult));
           inGeneratorFunctionBody = savedInGeneratorFunctionBody;
           inStatementContainingYield = savedInStatementContainingYield;
-          blocks2 = savedBlocks;
+          blocks = savedBlocks;
           blockOffsets = savedBlockOffsets;
           blockActions = savedBlockActions;
           blockStack = savedBlockStack;
@@ -130026,8 +130026,8 @@ ${lanes.join("\n")}
           labelOffsets[label] = operations ? operations.length : 0;
         }
         function beginBlock(block) {
-          if (!blocks2) {
-            blocks2 = [];
+          if (!blocks) {
+            blocks = [];
             blockActions = [];
             blockOffsets = [];
             blockStack = [];
@@ -130035,7 +130035,7 @@ ${lanes.join("\n")}
           const index = blockActions.length;
           blockActions[index] = 0;
           blockOffsets[index] = operations ? operations.length : 0;
-          blocks2[index] = block;
+          blocks[index] = block;
           blockStack.push(block);
           return index;
         }
@@ -130045,7 +130045,7 @@ ${lanes.join("\n")}
           const index = blockActions.length;
           blockActions[index] = 1;
           blockOffsets[index] = operations ? operations.length : 0;
-          blocks2[index] = block;
+          blocks[index] = block;
           blockStack.pop();
           return block;
         }
@@ -130624,9 +130624,9 @@ ${lanes.join("\n")}
           }
         }
         function tryEnterOrLeaveBlock(operationIndex) {
-          if (blocks2) {
+          if (blocks) {
             for (; blockIndex < blockActions.length && blockOffsets[blockIndex] <= operationIndex; blockIndex++) {
-              const block = blocks2[blockIndex];
+              const block = blocks[blockIndex];
               const blockAction = blockActions[blockIndex];
               switch (block.kind) {
                 case 0:
@@ -131824,7 +131824,7 @@ ${lanes.join("\n")}
           }
         }
         function createImportCallExpressionAMD(arg, containsLexicalThis) {
-          const resolve = factory2.createUniqueName("resolve");
+          const resolve2 = factory2.createUniqueName("resolve");
           const reject = factory2.createUniqueName("reject");
           const parameters = [
             factory2.createParameterDeclaration(
@@ -131833,7 +131833,7 @@ ${lanes.join("\n")}
               /*dotDotDotToken*/
               void 0,
               /*name*/
-              resolve
+              resolve2
             ),
             factory2.createParameterDeclaration(
               /*modifiers*/
@@ -131850,7 +131850,7 @@ ${lanes.join("\n")}
                 factory2.createIdentifier("require"),
                 /*typeArguments*/
                 void 0,
-                [factory2.createArrayLiteralExpression([arg || factory2.createOmittedExpression()]), resolve, reject]
+                [factory2.createArrayLiteralExpression([arg || factory2.createOmittedExpression()]), resolve2, reject]
               )
             )
           ]);
@@ -218781,8 +218781,8 @@ Additional information: BADCLIENT: Bad error code, ${badCode} not found in range
         installPackage(options) {
           this.packageInstallId++;
           const request = { kind: "installPackage", ...options, id: this.packageInstallId };
-          const promise = new Promise((resolve, reject) => {
-            (this.packageInstalledPromise ?? (this.packageInstalledPromise = /* @__PURE__ */ new Map())).set(this.packageInstallId, { resolve, reject });
+          const promise = new Promise((resolve2, reject) => {
+            (this.packageInstalledPromise ?? (this.packageInstalledPromise = /* @__PURE__ */ new Map())).set(this.packageInstallId, { resolve: resolve2, reject });
           });
           this.installer.send(request);
           return promise;
@@ -226814,16 +226814,16 @@ var init_values = __esm({
 var sleep;
 var init_sleep = __esm({
   "node_modules/@anthropic-ai/sdk/internal/utils/sleep.mjs"() {
-    sleep = (ms, signal) => new Promise((resolve) => {
+    sleep = (ms, signal) => new Promise((resolve2) => {
       if (signal?.aborted)
-        return resolve();
+        return resolve2();
       const onAbort = () => {
         clearTimeout(timer);
-        resolve();
+        resolve2();
       };
       const timer = setTimeout(() => {
         signal?.removeEventListener("abort", onAbort);
-        resolve();
+        resolve2();
       }, ms);
       signal?.addEventListener("abort", onAbort, { once: true });
     });
@@ -229729,8 +229729,8 @@ function setContentAttributes(span, attributes, limit2) {
     [ATTR_GEN_AI_OUTPUT_MESSAGES]: output
   };
   const values = {};
-  const blocks2 = toolResult?.map((block) => JSON.stringify(block));
-  const length = [...stopSequences ?? [], ...blocks2 ?? []].reduce((sum, text2) => sum + text2.length + 1, 2) + serialize(others, values) + serialize(messages, values);
+  const blocks = toolResult?.map((block) => JSON.stringify(block));
+  const length = [...stopSequences ?? [], ...blocks ?? []].reduce((sum, text2) => sum + text2.length + 1, 2) + serialize(others, values) + serialize(messages, values);
   const sizeOf = 3 * length <= limit2 ? (text2) => 3 * text2.length : utf8Length;
   const sizeOfMessages = () => Object.keys(messages).reduce((sum, key) => sum + sizeOf(values[key] ?? ""), 0);
   const stopSequencesSize = stopSequences?.reduce((sum, each) => sum + sizeOf(each), 0) ?? 0;
@@ -229754,8 +229754,8 @@ function setContentAttributes(span, attributes, limit2) {
     messagesSize = sizeOfMessages();
   }
   size += messagesSize;
-  if (blocks2 !== void 0) {
-    const kept = truncateToolResultContent(blocks2, limit2 - size, sizeOf);
+  if (blocks !== void 0) {
+    const kept = truncateToolResultContent(blocks, limit2 - size, sizeOf);
     values[ATTR_ANTHROPIC_TOOL_RESULT_CONTENT] = kept.json;
     size += kept.size;
     truncated || (truncated = kept.truncated);
@@ -229837,10 +229837,10 @@ function startThatFits(part, content, limit2) {
   }
   return content.slice(0, length);
 }
-function truncateToolResultContent(blocks2, limit2, sizeOf) {
+function truncateToolResultContent(blocks, limit2, sizeOf) {
   const kept = [];
   let size = 2;
-  for (const block of blocks2) {
+  for (const block of blocks) {
     const next = size + (kept.length === 0 ? 0 : 1) + sizeOf(block);
     if (next > limit2) {
       break;
@@ -229848,7 +229848,7 @@ function truncateToolResultContent(blocks2, limit2, sizeOf) {
     kept.push(block);
     size = next;
   }
-  return { json: "[" + kept.join(",") + "]", size, truncated: kept.length < blocks2.length };
+  return { json: "[" + kept.join(",") + "]", size, truncated: kept.length < blocks.length };
 }
 function utf8Length(text2) {
   let size = 0;
@@ -230335,8 +230335,8 @@ var init_api_promise = __esm({
     APIPromise = /* @__PURE__ */ (() => {
       class APIPromise2 extends Promise {
         constructor(client, responsePromise, parseResponse = defaultParseResponse) {
-          super((resolve) => {
-            resolve(null);
+          super((resolve2) => {
+            resolve2(null);
           });
           this.responsePromise = responsePromise;
           this.parseResponse = parseResponse;
@@ -233859,13 +233859,13 @@ var init_uuid = __esm({
 
 // node_modules/@anthropic-ai/sdk/internal/utils/promise.mjs
 function promiseWithResolvers() {
-  let resolve;
+  let resolve2;
   let reject;
   const promise = new Promise((res, rej) => {
-    resolve = res;
+    resolve2 = res;
     reject = rej;
   });
-  return { promise, resolve, reject };
+  return { promise, resolve: resolve2, reject };
 }
 var init_promise = __esm({
   "node_modules/@anthropic-ai/sdk/internal/utils/promise.mjs"() {
@@ -233906,8 +233906,8 @@ async function settledOrAborted(p, signal) {
     await p;
     return;
   }
-  const { promise: aborted, resolve } = promiseWithResolvers();
-  const onAbort = () => resolve();
+  const { promise: aborted, resolve: resolve2 } = promiseWithResolvers();
+  const onAbort = () => resolve2();
   if (signal.aborted)
     onAbort();
   signal.addEventListener("abort", onAbort, { once: true });
@@ -234311,16 +234311,16 @@ var init_async_queue = __esm({
           if (__classPrivateFieldGet(this, _AsyncQueue_closed, "f") || signal?.aborted) {
             return Promise.resolve({ done: true, value: void 0 });
           }
-          return new Promise((resolve) => {
+          return new Promise((resolve2) => {
             const waiter = (r) => {
               signal?.removeEventListener("abort", onAbort);
-              resolve(r);
+              resolve2(r);
             };
             const onAbort = () => {
               const idx = __classPrivateFieldGet(this, _AsyncQueue_waiters, "f").indexOf(waiter);
               if (idx >= 0)
                 __classPrivateFieldGet(this, _AsyncQueue_waiters, "f").splice(idx, 1);
-              resolve({ done: true, value: void 0 });
+              resolve2({ done: true, value: void 0 });
             };
             __classPrivateFieldGet(this, _AsyncQueue_waiters, "f").push(waiter);
             signal?.addEventListener("abort", onAbort, { once: true });
@@ -236381,14 +236381,14 @@ function procTable() {
   }
 }
 function psTable() {
-  return new Promise((resolve) => {
+  return new Promise((resolve2) => {
     const options = {
       cwd: "/",
       env: { LC_ALL: "C", TZ: "UTC" },
       timeout: PS_MS,
       killSignal: "SIGKILL"
     };
-    child_process.execFile("/bin/ps", ["-A", "-o", "pid=", "-o", "ppid=", "-o", "lstart="], options, (_error, stdout) => resolve([...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.+)$/gm)].map(([, pid, ppid, start]) => ({
+    child_process.execFile("/bin/ps", ["-A", "-o", "pid=", "-o", "ppid=", "-o", "lstart="], options, (_error, stdout) => resolve2([...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.+)$/gm)].map(([, pid, ppid, start]) => ({
       pid: Number(pid),
       ppid: Number(ppid),
       session: -1,
@@ -236632,8 +236632,8 @@ var init_node4 = __esm({
         let unlimit = () => {
         };
         try {
-          await new Promise((resolve, reject) => {
-            __classPrivateFieldSet(this, _Session_waiting, { stdout, stderr, resolve, reject }, "f");
+          await new Promise((resolve2, reject) => {
+            __classPrivateFieldSet(this, _Session_waiting, { stdout, stderr, resolve: resolve2, reject }, "f");
             unlimit = limits(options, (why) => void __classPrivateFieldGet(this, _Session_instances, "m", _Session_stop).call(this, why, { cause: options.signal?.reason }));
             __classPrivateFieldGet(this, _Session_child, "f").proc.stdin.write(text2);
           });
@@ -236675,7 +236675,7 @@ var init_node4 = __esm({
           _Child_isSession.set(this, void 0);
           _Child_watchdog.set(this, void 0);
           _Child_found.set(this, /* @__PURE__ */ new Map());
-          this.ended = new Promise((resolve) => __classPrivateFieldSet(this, _Child_end, resolve, "f"));
+          this.ended = new Promise((resolve2) => __classPrivateFieldSet(this, _Child_end, resolve2, "f"));
           __classPrivateFieldSet(this, _Child_isSession, options.isSession, "f");
           if (process.platform === "win32") {
             this.exited = true;
@@ -236710,7 +236710,7 @@ var init_node4 = __esm({
           proc.once("exit", (code2, signal) => {
             this.exited = true;
             const drain = setTimeout(() => __classPrivateFieldGet(this, _Child_instances, "m", _Child_destroyPipes).call(this), DRAIN_MS);
-            const read = new Promise((resolve) => proc.once("close", resolve));
+            const read = new Promise((resolve2) => proc.once("close", resolve2));
             void Promise.all([read, __classPrivateFieldGet(this, _Child_instances, "m", _Child_stopTree).call(this)]).then(() => {
               clearTimeout(drain);
               __classPrivateFieldGet(this, _Child_instances, "m", _Child_finish).call(this, { code: code2, signal });
@@ -236778,7 +236778,7 @@ var init_node4 = __esm({
           sweep([this], listed && LINUX ? procTable : () => table);
           const end = performance.now() + REAP_MS;
           while (__classPrivateFieldGet(this, _Child_instances, "m", _Child_left).call(this) && performance.now() < end)
-            await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+            await new Promise((resolve2) => setTimeout(resolve2, POLL_MS));
           if (!this.exited)
             __classPrivateFieldGet(this, _Child_instances, "m", _Child_finish).call(this, { code: null, signal: null });
         })(), "f");
@@ -241366,12 +241366,12 @@ var init_BetaMessageStream = __esm({
             }
             return this._emit("error", new AnthropicError(String(error)));
           });
-          __classPrivateFieldSet(this, _BetaMessageStream_connectedPromise, new Promise((resolve, reject) => {
-            __classPrivateFieldSet(this, _BetaMessageStream_resolveConnectedPromise, resolve, "f");
+          __classPrivateFieldSet(this, _BetaMessageStream_connectedPromise, new Promise((resolve2, reject) => {
+            __classPrivateFieldSet(this, _BetaMessageStream_resolveConnectedPromise, resolve2, "f");
             __classPrivateFieldSet(this, _BetaMessageStream_rejectConnectedPromise, reject, "f");
           }), "f");
-          __classPrivateFieldSet(this, _BetaMessageStream_endPromise, new Promise((resolve, reject) => {
-            __classPrivateFieldSet(this, _BetaMessageStream_resolveEndPromise, resolve, "f");
+          __classPrivateFieldSet(this, _BetaMessageStream_endPromise, new Promise((resolve2, reject) => {
+            __classPrivateFieldSet(this, _BetaMessageStream_resolveEndPromise, resolve2, "f");
             __classPrivateFieldSet(this, _BetaMessageStream_rejectEndPromise, reject, "f");
           }), "f");
           __classPrivateFieldGet(this, _BetaMessageStream_connectedPromise, "f").catch(() => {
@@ -241584,11 +241584,11 @@ var init_BetaMessageStream = __esm({
          *   const message = await stream.emitted('message') // rejects if the stream errors
          */
         emitted(event) {
-          return new Promise((resolve, reject) => {
+          return new Promise((resolve2, reject) => {
             __classPrivateFieldSet(this, _BetaMessageStream_catchingPromiseCreated, true, "f");
             if (event !== "error")
               this.once("error", reject);
-            this.once(event, resolve);
+            this.once(event, resolve2);
           });
         }
         async done() {
@@ -241985,7 +241985,7 @@ var init_BetaMessageStream = __esm({
                 if (done) {
                   return { value: void 0, done: true };
                 }
-                return new Promise((resolve, reject) => readQueue.push({ resolve, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
+                return new Promise((resolve2, reject) => readQueue.push({ resolve: resolve2, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
               }
               const chunk = pushQueue.shift();
               return { value: chunk, done: false };
@@ -256407,12 +256407,12 @@ var init_MessageStream = __esm({
             }
             return this._emit("error", new AnthropicError(String(error)));
           });
-          __classPrivateFieldSet(this, _MessageStream_connectedPromise, new Promise((resolve, reject) => {
-            __classPrivateFieldSet(this, _MessageStream_resolveConnectedPromise, resolve, "f");
+          __classPrivateFieldSet(this, _MessageStream_connectedPromise, new Promise((resolve2, reject) => {
+            __classPrivateFieldSet(this, _MessageStream_resolveConnectedPromise, resolve2, "f");
             __classPrivateFieldSet(this, _MessageStream_rejectConnectedPromise, reject, "f");
           }), "f");
-          __classPrivateFieldSet(this, _MessageStream_endPromise, new Promise((resolve, reject) => {
-            __classPrivateFieldSet(this, _MessageStream_resolveEndPromise, resolve, "f");
+          __classPrivateFieldSet(this, _MessageStream_endPromise, new Promise((resolve2, reject) => {
+            __classPrivateFieldSet(this, _MessageStream_resolveEndPromise, resolve2, "f");
             __classPrivateFieldSet(this, _MessageStream_rejectEndPromise, reject, "f");
           }), "f");
           __classPrivateFieldGet(this, _MessageStream_connectedPromise, "f").catch(() => {
@@ -256604,11 +256604,11 @@ var init_MessageStream = __esm({
          *   const message = await stream.emitted('message') // rejects if the stream errors
          */
         emitted(event) {
-          return new Promise((resolve, reject) => {
+          return new Promise((resolve2, reject) => {
             __classPrivateFieldSet(this, _MessageStream_catchingPromiseCreated, true, "f");
             if (event !== "error")
               this.once("error", reject);
-            this.once(event, resolve);
+            this.once(event, resolve2);
           });
         }
         async done() {
@@ -256952,7 +256952,7 @@ var init_MessageStream = __esm({
                 if (done) {
                   return { value: void 0, done: true };
                 }
-                return new Promise((resolve, reject) => readQueue.push({ resolve, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
+                return new Promise((resolve2, reject) => readQueue.push({ resolve: resolve2, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
               }
               const chunk = pushQueue.shift();
               return { value: chunk, done: false };
@@ -264616,7 +264616,7 @@ var init_client = __esm({
           });
           const retries = retriesRemaining;
           let resend;
-          const resent = new Promise((resolve) => resend = resolve).then(() => {
+          const resent = new Promise((resolve2) => resend = resolve2).then(() => {
             loggerFor(this).info(`[${requestLogID}] connection failed while reading the response - retrying, ${retries} attempts remaining`);
             const request = () => this.retryRequest(options, retries, retryOfRequestLogID ?? requestLogID, span);
             return span ? this.insideCallSpan(span, options, request) : request();
@@ -265197,6 +265197,7 @@ var NO_USAGE = { inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 };
 function projectDirOf(plan) {
   return plan.kind === "dependency" ? plan.projectDir : "";
 }
+var isParentUpdate = (r) => r.plan.kind === "dependency" && r.plan.updatedFor !== void 0;
 var isDependencyRemediation = (r) => r.plan.kind === "dependency";
 function isRealTestScript(script) {
   return typeof script === "string" && script.trim() !== "" && !/^echo "Error: no test specified" && exit 1$/.test(script.trim());
@@ -266030,6 +266031,10 @@ var common_v1_schema_default = {
             type: "string"
           }
         },
+        updatedFor: {
+          description: "The vulnerable package this direct dependency brings along, as name@version.",
+          type: "string"
+        },
         publishedAt: {
           type: "string"
         }
@@ -266816,6 +266821,10 @@ var dynamic_results_v1_schema_default = {
       description: "Version of Node.js the project's install, build and tests ran with.",
       type: "string",
       pattern: "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"
+    },
+    withoutParentUpdates: {
+      description: "The checks passed only without the direct dependencies updated for others.",
+      const: true
     },
     checks: {
       type: "array",
@@ -268739,7 +268748,7 @@ var ProcessToolRunner = class {
   run(cmd) {
     const started = Date.now();
     const cap = cmd.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
-    return new Promise((resolve) => {
+    return new Promise((resolve2) => {
       const child = spawn(cmd.command, [...cmd.args], {
         cwd: cmd.cwd,
         env: sanitizedEnv(this.baseEnv, cmd.env),
@@ -268809,7 +268818,7 @@ var ProcessToolRunner = class {
         clearTimeout(timer);
         clearTimeout(drain);
         if (cmd.killTree) kill();
-        resolve({
+        resolve2({
           exitCode,
           stdout: maskText(Buffer.concat(out).toString("utf8")),
           stderr: maskText(spawnError ? `${spawnError}
@@ -270377,6 +270386,10 @@ function minorStepProblem(facts, config, version) {
     detail: `${step} requires passing build and tests; ${why}.`
   };
 }
+function allowsParentUpdate(facts, config, plan) {
+  if (plan.group === "devDependencies" && !config.dependencies.includeDevDependencies) return false;
+  return plan.jump === "patch" || minorStepProblem(facts, config, plan.to) === void 0;
+}
 function decideDependency(finding, facts, config, nowMs) {
   const dep = config.dependencies;
   const label = `${facts.packageName}@${facts.from}`;
@@ -270574,6 +270587,45 @@ function decideFindings(findings, mode, input) {
 import { readFile as readFile7 } from "node:fs/promises";
 import { join as join9, posix } from "node:path";
 
+// src/remediation/dependents.ts
+var GROUPS = ["dependencies", "devDependencies", "optionalDependencies"];
+var PREFIX = "node_modules/";
+var nameOf = (path3) => path3.slice(path3.lastIndexOf(PREFIX) + PREFIX.length);
+function resolve(packages, path3, name) {
+  for (let at = path3; ; ) {
+    const found = `${at === "" ? "" : `${at}/`}${PREFIX}${name}`;
+    if (packages[found]) return found;
+    if (at === "") return void 0;
+    const up = at.lastIndexOf(`/${PREFIX}`);
+    at = up < 0 ? "" : at.slice(0, up);
+  }
+}
+function directDependents(lockText, name, versions) {
+  const { packages = {} } = JSON.parse(lockText);
+  const usedBy = /* @__PURE__ */ new Map();
+  for (const [path3, entry] of Object.entries(packages)) {
+    if (path3 === "") continue;
+    for (const dep of Object.keys({ ...entry.dependencies, ...entry.optionalDependencies })) {
+      const at = resolve(packages, path3, dep);
+      if (at !== void 0) usedBy.set(at, [...usedBy.get(at) ?? [], path3]);
+    }
+  }
+  const seen = new Set(
+    Object.keys(packages).filter(
+      (path3) => nameOf(path3) === name && versions.has(packages[path3]?.version ?? "")
+    )
+  );
+  for (const path3 of seen) for (const user of usedBy.get(path3) ?? []) seen.add(user);
+  const root = packages[""] ?? {};
+  return [...seen].flatMap((path3) => {
+    const packageName = nameOf(path3);
+    const group = GROUPS.find((g) => root[g]?.[packageName] !== void 0);
+    const from = packages[path3]?.version;
+    if (path3 !== `${PREFIX}${packageName}` || packageName === name || !group || !from) return [];
+    return [{ packageName, from, group, spec: root[group]?.[packageName] ?? "" }];
+  });
+}
+
 // src/remediation/registry.ts
 var DEFAULT_REGISTRY = "https://registry.npmjs.org/";
 var OSV_QUERY_BATCH_URL = "https://api.osv.dev/v1/querybatch";
@@ -270697,7 +270749,10 @@ var VersionCatalog = class {
 var NPM_TIMEOUT_MS2 = 18e4;
 var MAX_PATCH_BYTES = 600 * 1024;
 var SIBLING_MARGIN_MS = 60 * 60 * 1e3;
-var GROUPS = [
+var MAX_PARENTS_TRIED = 4;
+var MAX_PARENT_UPDATES = 5;
+var PARENT_WINDOW_MS = 3 * 6e4;
+var GROUPS2 = [
   "dependencies",
   "devDependencies",
   "optionalDependencies"
@@ -270713,6 +270768,7 @@ function commitMessage(plan) {
     `fix(deps): bump ${plan.packageName} ${plan.from} -> ${plan.to}${where} (${shortAdvisories(plan.advisories) || "known vulnerabilities"})`,
     "",
     `Updates the ${kind} dependency ${plan.packageName} from ${plan.from} to ${plan.to} (${plan.jump} update)`,
+    ...plan.updatedFor ? [`because it brings the vulnerable ${plan.updatedFor} along,`] : [],
     `to fix ${plan.advisories.join(", ") || "known vulnerabilities"}. Only ${plan.direct && plan.style !== "in-range" ? "package.json and package-lock.json change" : "package-lock.json changes"}.`
   ].join("\n");
 }
@@ -270773,7 +270829,7 @@ var DependencyRemediator = class {
       };
     }
     const workspaces = manifest.workspaces !== void 0 && manifest.workspaces !== null;
-    const group = loc.direct ? GROUPS.find((g) => manifest[g]?.[loc.packageName] !== void 0) : void 0;
+    const group = loc.direct ? GROUPS2.find((g) => manifest[g]?.[loc.packageName] !== void 0) : void 0;
     const declaredSpec = group ? manifest[group]?.[loc.packageName] : void 0;
     const projectDays = await projectMinReleaseAgeDays(join9(input.checkoutDir, projectDir));
     const declared = {
@@ -270825,6 +270881,87 @@ var DependencyRemediator = class {
       await head.removeWorktree(scratchDir).catch(() => void 0);
     }
     return outcomes;
+  }
+  /**
+   * Updates of direct dependencies that get rid of vulnerable packages they bring along, for the
+   * packages that cannot be updated by themselves (ADR-049). Each one is tried on top of `built` and
+   * is always the newest release of its kind of step, patch before minor. Only what works is
+   * returned; `allows` is the policy.
+   */
+  async parentUpdates(head, scratchDir, headSha, built, pinned, allows, now = Date.now) {
+    const start = now();
+    const scratch = await head.addWorktree(scratchDir, headSha);
+    const found = [];
+    try {
+      for (const r of built) {
+        const error = await scratch.applyPatch(r.patch.unifiedDiff);
+        if (error !== null) return [];
+        await scratch.commitAll(r.id);
+      }
+      const keyOf = (p) => `${p.lockfilePath}|${p.packageName}`;
+      const taken = new Set(built.map((r) => keyOf(r.plan)));
+      for (const pin of pinned) {
+        const lock = join9(scratch.dir, pin.lockfilePath);
+        const before = lockVersions(await readFile7(lock, "utf8"), pin.packageName);
+        for await (const parent of this.parentPlans(scratch, pin)) {
+          if (found.length >= MAX_PARENT_UPDATES || now() - start > PARENT_WINDOW_MS) return found;
+          if (taken.has(keyOf(parent)) || !allows(parent, pin)) continue;
+          const attempt = { plan: parent, findingIds: pin.findingIds };
+          if (!(await this.applyStep(scratch, attempt)).ok) continue;
+          const after = lockVersions(await readFile7(lock, "utf8"), pin.packageName);
+          if (await this.isRid(pin, before, after)) {
+            taken.add(keyOf(parent));
+            found.push(attempt);
+            break;
+          }
+          await scratch.dropLastCommit();
+        }
+      }
+      return found;
+    } finally {
+      await head.removeWorktree(scratchDir).catch(() => void 0);
+    }
+  }
+  /** The updates worth trying to get rid of the vulnerable versions of a package, in order. */
+  async *parentPlans(scratch, pin) {
+    const lockText = await readFile7(join9(scratch.dir, pin.lockfilePath), "utf8");
+    const newestMs = this.o.newestReleaseMs(
+      await projectMinReleaseAgeDays(join9(scratch.dir, pin.projectDir))
+    );
+    const parents = directDependents(lockText, pin.packageName, new Set(pin.versions)).filter(
+      (d) => specStyle(d.spec) !== null
+    );
+    for (const d of parents.slice(0, MAX_PARENTS_TRIED)) {
+      const known = await this.catalog.candidates(d.packageName, d.from).catch(() => []);
+      const newestFirst = known.filter((c) => isCleanRelease(c) && Date.parse(c.publishedAt ?? "") <= newestMs).sort((a, b) => compareVersions(b.version, a.version));
+      for (const jump of ["patch", "minor"]) {
+        const to = newestFirst.find((c) => classifyJump(d.from, c.version) === jump);
+        if (to?.publishedAt === void 0) continue;
+        yield {
+          kind: "dependency",
+          packageName: d.packageName,
+          lockfilePath: pin.lockfilePath,
+          projectDir: pin.projectDir,
+          from: d.from,
+          to: to.version,
+          jump,
+          direct: true,
+          group: d.group,
+          style: specStyle(d.spec) ?? "exact",
+          advisories: pin.advisories,
+          updatedFor: `${pin.packageName}@${pin.versions.join(", ")}`,
+          publishedAt: to.publishedAt
+        };
+      }
+    }
+  }
+  /** Whether every vulnerable version is gone and none that came instead is known to be bad. */
+  async isRid({ packageName, versions }, before, after) {
+    if (versions.some((v) => after.has(v))) return false;
+    const added = [...after].filter((v) => !before.has(v));
+    if (added.length === 0) return true;
+    const known = await this.catalog.candidates(packageName, versions[0] ?? "").catch(() => []);
+    return added.every((v) => known.some((c) => c.version === v && !c.vulnerable));
   }
   /**
    * The newest release that makes the same kind of jump as `plan`, for when the minimal one brings
@@ -271347,6 +271484,13 @@ function limitations(run2) {
       );
     }
   }
+  const left = run2.remediations.filter(
+    (r) => isParentUpdate(r) && r.discardCode === "DISCARD_COMBINED_REGRESSION"
+  );
+  if (left.length > 0 && run2.remediations.some((r) => r.status !== "discarded")) {
+    const names = left.map((r) => code(r.plan.kind === "dependency" ? r.plan.packageName : ""));
+    items.push(`- The checks passed only without the update of ${names.join(", ")}.`);
+  }
   if (run2.remediations.some((r) => projectDirOf(r.plan) !== "")) {
     items.push("- Fixes outside the repository root are not built or tested.");
   }
@@ -271496,7 +271640,7 @@ function targetText(r) {
 function changeLine(r) {
   const { plan } = r;
   if (plan.kind === "dependency") {
-    return `- \`fix(deps)\`: ${code(plan.packageName)} ${code(plan.from)} \u2192 ${code(plan.to)} (${plan.jump}, ${plan.direct ? "direct" : "transitive"}${plan.projectDir ? `, in ${code(plan.projectDir)}` : ""})`;
+    return `- \`fix(deps)\`: ${code(plan.packageName)} ${code(plan.from)} \u2192 ${code(plan.to)} (${plan.jump}, ${plan.direct ? "direct" : "transitive"}${plan.projectDir ? `, in ${code(plan.projectDir)}` : ""}${plan.updatedFor ? `, brings ${code(plan.updatedFor)} along` : ""})`;
   }
   const agent = r.agent;
   const by = agent ? ` \u2014 proposed by ${code(agent.model)} (${code(agent.promptTemplateVersion)}${agent.caseClass ? `, case class ${code(agent.caseClass)}` : ""})${escalationText(agent.escalations)}` : "";
@@ -271625,7 +271769,8 @@ function groupSteps(decisions) {
   );
 }
 function inChainOrder(steps) {
-  const order = ({ plan }) => `${plan.jump === "minor" ? 1 : 0}|${plan.lockfilePath}|${plan.packageName}`;
+  const rank2 = (plan) => plan.updatedFor !== void 0 ? 2 : plan.jump === "minor" ? 1 : 0;
+  const order = ({ plan }) => `${rank2(plan)}|${plan.lockfilePath}|${plan.packageName}`;
   return [...steps].sort((a, b) => order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0);
 }
 function judgeLanded(outcomes, facts, config) {
@@ -271644,19 +271789,66 @@ function judgeLanded(outcomes, facts, config) {
   const built = kept.flatMap((o) => o.ok ? [o.step] : []);
   return { kept, rebuild: accepted.length > 0 ? inChainOrder([...built, ...accepted]) : [] };
 }
+var NOT_BY_ITSELF = /* @__PURE__ */ new Set([
+  "ABSTAIN_TRANSITIVE_NOT_RESOLVABLE",
+  "ABSTAIN_MINOR_REQUIRES_TESTS",
+  "ABSTAIN_MINOR_DISABLED"
+]);
+function pinnedPackages(decisions, facts) {
+  const groups = /* @__PURE__ */ new Map();
+  const ids = /* @__PURE__ */ new Map();
+  for (const d of decisions) {
+    const f = facts.get(d.findingId);
+    if (d.action !== "abstain" || !NOT_BY_ITSELF.has(d.code) || !f || f.direct) continue;
+    const key = `${f.lockfilePath}|${f.packageName}`;
+    groups.set(key, [...groups.get(key) ?? [], f]);
+    ids.set(key, [...ids.get(key) ?? [], d.findingId]);
+  }
+  return [...groups].flatMap(([key, all]) => {
+    const first = all[0];
+    if (!first) return [];
+    const { packageName, lockfilePath, projectDir } = first;
+    return {
+      packageName,
+      lockfilePath,
+      projectDir,
+      versions: [...new Set(all.map((f) => f.from))].sort(compareVersions),
+      advisories: [...new Set(all.flatMap((f) => f.advisoryIds))].sort(),
+      findingIds: (ids.get(key) ?? []).sort()
+    };
+  });
+}
+function withParentUpdates(outcomes, rebuilt) {
+  const fixed = new Set(rebuilt.flatMap((o) => o.ok ? o.step.findingIds : []));
+  return [
+    ...rebuilt.filter((o) => o.ok || o.step.plan.updatedFor === void 0),
+    ...outcomes.filter((o) => !o.ok && !o.step.findingIds.some((id) => fixed.has(id)))
+  ];
+}
+function chainWith(outcomes, updates) {
+  return inChainOrder([...outcomes.flatMap((o) => o.ok ? [o.step] : []), ...updates]);
+}
 function applyChainOutcomes(decisions, outcomes) {
   const failed = /* @__PURE__ */ new Map();
+  const planned = /* @__PURE__ */ new Map();
   const candidates = [];
   for (const o of outcomes) {
     if (o.ok) {
       candidates.push(o.remediation);
+      for (const id of o.step.findingIds) planned.set(id, o.remediation.plan);
       continue;
     }
     for (const id of o.step.findingIds) {
       failed.set(id, { findingId: id, action: "abstain", code: o.code, detail: o.detail });
     }
   }
-  return { decisions: decisions.map((d) => failed.get(d.findingId) ?? d), candidates };
+  return {
+    decisions: decisions.map((d) => {
+      const plan = planned.get(d.findingId);
+      return plan ? { findingId: d.findingId, action: "remediate", remediatorId: "npm-dependency", plan } : failed.get(d.findingId) ?? d;
+    }),
+    candidates
+  };
 }
 function newestReleaseMs(config, now) {
   return (projectDays) => now.getTime() - minReleaseAgeDays(config, projectDays) * 864e5;
@@ -272098,18 +272290,35 @@ async function planRemediations(ctx, ws, config, headSha, mode, findings, lockfi
       `SQL injection: ${sqliContexts.length} context(s) for the agent, ${sqli.length - sqliContexts.length} abstained.`
     );
   }
-  const steps = groupSteps(decided);
-  if (steps.length === 0) {
-    return { decisions: decided, candidates: [], sqliContexts, errors: [] };
-  }
   const build = async (chain) => {
     const scratch = join11(tmp, `re-chain-${process.pid}`);
     await rm6(scratch, { recursive: true, force: true });
-    return remediator.buildChain(ws, scratch, headSha, chain);
+    return chain.length === 0 ? [] : remediator.buildChain(ws, scratch, headSha, chain);
   };
-  const { kept, rebuild } = judgeLanded(await build(steps), facts, config);
-  const outcomes = rebuild.length === 0 ? kept : [...await build(rebuild), ...kept.filter((o) => !o.ok)];
+  const { kept, rebuild } = judgeLanded(await build(groupSteps(decided)), facts, config);
+  let outcomes = rebuild.length === 0 ? kept : [...await build(rebuild), ...kept.filter((o) => !o.ok)];
+  const pinned = pinnedPackages(applyChainOutcomes(decided, outcomes).decisions, facts);
+  if (pinned.length > 0) {
+    const updates = await remediator.parentUpdates(
+      ws,
+      join11(tmp, `re-parents-${process.pid}`),
+      headSha,
+      outcomes.flatMap((o) => o.ok ? [o.remediation] : []),
+      pinned,
+      (plan, about) => {
+        const own = facts.get(about.findingIds[0] ?? "");
+        return own !== void 0 && allowsParentUpdate(own, config, plan);
+      }
+    );
+    for (const { plan } of updates) {
+      ctx.log.info(`${plan.packageName}@${plan.to} gets rid of ${plan.updatedFor ?? ""}.`);
+    }
+    if (updates.length > 0) {
+      outcomes = withParentUpdates(outcomes, await build(chainWith(outcomes, updates)));
+    }
+  }
   const applied = applyChainOutcomes(decided, outcomes);
+  if (outcomes.length === 0) return { ...applied, sqliContexts, errors: [] };
   ctx.log.info(
     `Dependency remediations: ${applied.candidates.length} patch(es) built, ${outcomes.length - applied.candidates.length} abstained.`
   );
@@ -273238,7 +273447,7 @@ async function verifyStaticRound(input) {
               r.id,
               "Passed",
               "OK",
-              `${r.plan.packageName}@${r.plan.from} no longer carries the original advisories.`,
+              `${r.plan.updatedFor ?? `${r.plan.packageName}@${r.plan.from}`} no longer carries the original advisories.`,
               t6
             ) : result2(
               "V6",
@@ -273570,6 +273779,107 @@ function stillPresent(filePath, after, callStart, before, scanned) {
 // src/verification/dynamic.ts
 import { access, readFile as readFile12 } from "node:fs/promises";
 import { join as join16 } from "node:path";
+
+// src/verification/rules.ts
+var STAGE = {
+  V8: "Install and build",
+  V9: "Typecheck",
+  V10: "Tests"
+};
+function summary2(c) {
+  const stage = STAGE[c.checkId];
+  switch (c.reasonCode) {
+    case "OK":
+      return `${stage} passed on the patched code.`;
+    case "PASSED_ON_RETRY":
+      return `${stage} failed once on the patched code and passed when repeated.`;
+    case "NO_BUILD_SCRIPT":
+      return "Dependencies installed; the project has no build script.";
+    case "NO_TSCONFIG":
+      return "No typecheck script, and no root tsconfig.json with files to check and TypeScript.";
+    case "NO_TEST_SCRIPT":
+      return "The project defines no test command.";
+    case "NON_ROOT_PROJECT":
+      return "Only an npm project at the repository root is built and tested.";
+    case "BASELINE_ALREADY_FAILING":
+      return `${stage} fails both with and without the fixes.`;
+    case "REGRESSION":
+      return `${stage} passes without the fixes and fails with them.`;
+    case "TIMEOUT":
+      return `${stage} did not finish within the time budget.`;
+    case "INSTALL_FAILED":
+      return "Not run: the dependencies could not be installed.";
+    default:
+      return "Dynamic verification did not produce a result.";
+  }
+}
+var combined = (c) => ({
+  checkId: c.checkId,
+  remediationId: "combined",
+  status: c.status,
+  reasonCode: c.reasonCode,
+  mandatory: false,
+  evidence: { summary: summary2(c), durationMs: c.durationMs },
+  executedIn: "untrusted-dynamic"
+});
+var unavailable = ["V8", "V9", "V10"].map((checkId) => ({
+  checkId,
+  status: "Not Run",
+  reasonCode: "DYNAMIC_VERIFICATION_NOT_AVAILABLE",
+  durationMs: 0
+}));
+function pendingDynamicChecks() {
+  return unavailable.map(combined);
+}
+var blocksFixes = (c) => c.status === "Failed" && c.reasonCode !== "BASELINE_ALREADY_FAILING";
+function applyDynamicRules(remediations, checks = unavailable, withoutParentUpdates = false) {
+  const results = checks.map(combined);
+  if (checks.some(blocksFixes)) {
+    return {
+      remediations: remediations.map(
+        (r) => r.status === "verified" ? { ...r, status: "discarded", discardCode: "DISCARD_COMBINED_REGRESSION" } : r
+      ),
+      combinedVerification: results
+    };
+  }
+  let dropped = false;
+  const out = remediations.map((r) => {
+    if (r.status !== "verified") return r;
+    if (withoutParentUpdates && isParentUpdate(r)) {
+      return { ...r, status: "discarded", discardCode: "DISCARD_COMBINED_REGRESSION" };
+    }
+    const own = r.plan.kind !== "dependency" || r.plan.jump !== "minor" ? [] : results.filter((v) => v.checkId === "V8" || v.checkId === "V10").map((v) => ({
+      ...v,
+      remediationId: r.id,
+      mandatory: true,
+      ...projectDirOf(r.plan) === "" ? {} : { status: "Not Run", reasonCode: "NON_ROOT_PROJECT" }
+    }));
+    const verification = [...r.verification, ...own];
+    const verdict = judge(verification);
+    const code2 = verdict.discard ?? (dropped ? "DISCARD_VERIFICATION_NOT_RUN" : void 0);
+    if (code2 === void 0) return { ...r, verification };
+    dropped = true;
+    return { ...r, verification, status: "discarded", discardCode: code2 };
+  });
+  const survivors = out.some((r) => r.status === "verified");
+  return {
+    remediations: out,
+    // What passed on the whole set says nothing certain about the reduced one.
+    combinedVerification: dropped && survivors ? results.map(
+      (v) => v.status === "Passed" ? {
+        ...v,
+        status: "Not Run",
+        reasonCode: "VERIFIED_ON_DIFFERENT_SET",
+        evidence: {
+          ...v.evidence,
+          summary: "Passed only with a fix that was then discarded."
+        }
+      } : v
+    ) : results
+  };
+}
+
+// src/verification/dynamic.ts
 var CHECKS = ["V8", "V9", "V10"];
 var TAIL_LINES = 40;
 var CLEARLY_FASTER = 0.8;
@@ -273591,24 +273901,40 @@ async function projectNodeVersion(runner, dir) {
   return res.exitCode === 0 ? /^v(\d{1,4}\.\d{1,4}\.\d{1,4})\s*$/.exec(res.stdout)?.[1] : void 0;
 }
 async function verifyDynamic(input) {
+  const now = input.now ?? Date.now;
+  const deadline = now() + input.config.verification.timeoutMinutes * 6e4;
+  const checks = await checkTogether(input, deadline);
+  const broken = checks.filter(blocksFixes).map((c) => c.checkId);
+  const others = input.remediations.filter((r) => !isParentUpdate(r));
+  if (broken.length === 0 || others.length === 0 || others.length === input.remediations.length) {
+    return { checks };
+  }
+  input.log("Checking again without the updates made for another package.");
+  const scratchDir = join16(input.scratchDir, "without-parents");
+  const again = await checkTogether({ ...input, scratchDir, remediations: others }, deadline);
+  const cleared = again.every(
+    (c) => !blocksFixes(c) && (!broken.includes(c.checkId) || c.status === "Passed")
+  );
+  return cleared ? { checks: again, withoutParentUpdates: true } : { checks };
+}
+async function checkTogether(input, deadline) {
   const rooted = input.remediations.some((r) => projectDirOf(r.plan) === "");
   if (!rooted || !await exists(join16(input.head.dir, "package-lock.json"))) {
     return notRun2("NON_ROOT_PROJECT");
   }
   const commands = await readCommands(input.head.dir, input.config);
-  const now = input.now ?? Date.now;
-  const budget = input.config.verification.timeoutMinutes * 6e4;
-  const start = now();
+  const start = (input.now ?? Date.now)();
+  const half = start + (deadline - start) / 2;
   const patched = await input.head.addWorktree(join16(input.scratchDir, "patched"), input.headSha);
   const baseline = await input.head.addWorktree(join16(input.scratchDir, "baseline"), input.headSha);
   await applyVerified(patched, input.remediations);
-  const first = await runPass(input, patched.dir, commands, start + budget / 2, "patched", {
+  const first = await runPass(input, patched.dir, commands, half, "patched", {
     typecheck: true,
     test: true
   });
   const broken = (o) => o.kind === "failed" || o.kind === "timeout";
   const needed = [first.install, first.build, first.typecheck, first.test].some(broken);
-  const second = needed ? await runPass(input, baseline.dir, commands, start + budget, "baseline", {
+  const second = needed ? await runPass(input, baseline.dir, commands, deadline, "baseline", {
     typecheck: broken(first.typecheck),
     test: broken(first.test)
   }) : void 0;
@@ -273640,7 +273966,7 @@ async function verifyDynamic(input) {
   if (!CHECKS.some(doubtful)) return checks;
   const retry = await input.head.addWorktree(join16(input.scratchDir, "retry"), input.headSha);
   await applyVerified(retry, input.remediations);
-  const again = await runPass(input, retry.dir, commands, start + budget, "retry", {
+  const again = await runPass(input, retry.dir, commands, deadline, "retry", {
     typecheck: installBroke || doubtful("V9"),
     test: installBroke || doubtful("V10")
   });
@@ -273763,102 +274089,6 @@ ${res.stderr}`)) input.log(line);
     test = await exec("test", "sh", ["-c", commands.test]);
   }
   return { install: install2, build, typecheck, test, ms };
-}
-
-// src/verification/rules.ts
-var STAGE = {
-  V8: "Install and build",
-  V9: "Typecheck",
-  V10: "Tests"
-};
-function summary2(c) {
-  const stage = STAGE[c.checkId];
-  switch (c.reasonCode) {
-    case "OK":
-      return `${stage} passed on the patched code.`;
-    case "PASSED_ON_RETRY":
-      return `${stage} failed once on the patched code and passed when repeated.`;
-    case "NO_BUILD_SCRIPT":
-      return "Dependencies installed; the project has no build script.";
-    case "NO_TSCONFIG":
-      return "No typecheck script, and no root tsconfig.json with files to check and TypeScript.";
-    case "NO_TEST_SCRIPT":
-      return "The project defines no test command.";
-    case "NON_ROOT_PROJECT":
-      return "Only an npm project at the repository root is built and tested.";
-    case "BASELINE_ALREADY_FAILING":
-      return `${stage} fails both with and without the fixes.`;
-    case "REGRESSION":
-      return `${stage} passes without the fixes and fails with them.`;
-    case "TIMEOUT":
-      return `${stage} did not finish within the time budget.`;
-    case "INSTALL_FAILED":
-      return "Not run: the dependencies could not be installed.";
-    default:
-      return "Dynamic verification did not produce a result.";
-  }
-}
-var combined = (c) => ({
-  checkId: c.checkId,
-  remediationId: "combined",
-  status: c.status,
-  reasonCode: c.reasonCode,
-  mandatory: false,
-  evidence: { summary: summary2(c), durationMs: c.durationMs },
-  executedIn: "untrusted-dynamic"
-});
-var unavailable = ["V8", "V9", "V10"].map((checkId) => ({
-  checkId,
-  status: "Not Run",
-  reasonCode: "DYNAMIC_VERIFICATION_NOT_AVAILABLE",
-  durationMs: 0
-}));
-function pendingDynamicChecks() {
-  return unavailable.map(combined);
-}
-var blocks = (c) => c.status === "Failed" && c.reasonCode !== "BASELINE_ALREADY_FAILING";
-function applyDynamicRules(remediations, checks = unavailable) {
-  const results = checks.map(combined);
-  if (checks.some(blocks)) {
-    return {
-      remediations: remediations.map(
-        (r) => r.status === "verified" ? { ...r, status: "discarded", discardCode: "DISCARD_COMBINED_REGRESSION" } : r
-      ),
-      combinedVerification: results
-    };
-  }
-  let dropped = false;
-  const out = remediations.map((r) => {
-    if (r.status !== "verified") return r;
-    const own = r.plan.kind !== "dependency" || r.plan.jump !== "minor" ? [] : results.filter((v) => v.checkId === "V8" || v.checkId === "V10").map((v) => ({
-      ...v,
-      remediationId: r.id,
-      mandatory: true,
-      ...projectDirOf(r.plan) === "" ? {} : { status: "Not Run", reasonCode: "NON_ROOT_PROJECT" }
-    }));
-    const verification = [...r.verification, ...own];
-    const verdict = judge(verification);
-    const code2 = verdict.discard ?? (dropped ? "DISCARD_VERIFICATION_NOT_RUN" : void 0);
-    if (code2 === void 0) return { ...r, verification };
-    dropped = true;
-    return { ...r, verification, status: "discarded", discardCode: code2 };
-  });
-  const survivors = out.some((r) => r.status === "verified");
-  return {
-    remediations: out,
-    // What passed on the whole set says nothing certain about the reduced one.
-    combinedVerification: dropped && survivors ? results.map(
-      (v) => v.status === "Passed" ? {
-        ...v,
-        status: "Not Run",
-        reasonCode: "VERIFIED_ON_DIFFERENT_SET",
-        evidence: {
-          ...v.evidence,
-          summary: "Passed only with a fix that was then discarded."
-        }
-      } : v
-    ) : results
-  };
 }
 
 // src/pipeline/inputs.ts
@@ -274268,7 +274498,10 @@ async function finalCandidates(ctx, analysis, candidates) {
     }
   }
   return {
-    candidates: { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) },
+    candidates: {
+      ...candidates,
+      ...applyDynamicRules(candidates.remediations, results?.checks, results?.withoutParentUpdates)
+    },
     ...results ? { dynamicMs: results.checks.reduce((ms, c) => ms + c.durationMs, 0) } : {},
     ...results?.nodeVersion ? { nodeVersion: results.nodeVersion } : {}
   };
@@ -274408,7 +274641,7 @@ async function runVerifyDynamic(ctx) {
   const scratchDir = await mkdtemp4(join19(ctx.env["RUNNER_TEMP"] ?? tmpdir5(), "re-dynamic-"));
   const nodeVersion = await projectNodeVersion(ctx.runner, targetDir(ctx));
   ctx.log.info(`Node.js of the project: ${nodeVersion ?? "unknown"}.`);
-  const checks = await ctx.log.group(
+  const { checks, withoutParentUpdates } = await ctx.log.group(
     "Verify (dynamic)",
     () => verifyDynamic({
       head: new Workspace(targetDir(ctx), ctx.runner),
@@ -274425,6 +274658,7 @@ async function runVerifyDynamic(ctx) {
     headSha,
     combinedPatchSha256: candidates.manifest.combinedPatchSha256,
     ...nodeVersion ? { nodeVersion } : {},
+    ...withoutParentUpdates ? { withoutParentUpdates } : {},
     checks
   };
   await writeArtifact(dir, ARTIFACT_FILES["dynamic-results"], "dynamic-results", results);

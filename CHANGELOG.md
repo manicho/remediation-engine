@@ -7,6 +7,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- When a vulnerable transitive dependency cannot be updated by itself, the engine now updates the
+  direct dependency that brings it along, under the same rules as any other upgrade: no major steps,
+  minor ones only when build and tests pass, and the minimum release age. If that update breaks the
+  build, the typecheck or the tests, only it is discarded, and the other fixes are checked without it.
+
 ## [1.4.2] - 2026-12-27
 
 ### Fixed

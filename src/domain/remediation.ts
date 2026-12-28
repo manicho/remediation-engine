@@ -73,6 +73,11 @@ export interface DependencyPlan {
   readonly group?: DependencyGroup;
   readonly style: 'caret' | 'tilde' | 'exact' | 'in-range';
   readonly advisories: readonly string[];
+  /**
+   * The vulnerable package a direct dependency is updated for, as `name@version`, when it is not
+   * the dependency itself but one it brings along (ADR-049).
+   */
+  readonly updatedFor?: string;
   /** Publication time of `to` (ISO 8601); also the `--before` cut-off tried first. */
   readonly publishedAt: string;
 }
@@ -181,6 +186,10 @@ export interface Remediation {
 
 export type DependencyRemediation = Remediation & { readonly plan: DependencyPlan };
 export type SqliRemediation = Remediation & { readonly plan: SqliPlan };
+
+/** Whether a fix updates a direct dependency only because of one it brings along (ADR-049). */
+export const isParentUpdate = (r: Remediation): boolean =>
+  r.plan.kind === 'dependency' && r.plan.updatedFor !== undefined;
 
 export const isDependencyRemediation = (r: Remediation): r is DependencyRemediation =>
   r.plan.kind === 'dependency';

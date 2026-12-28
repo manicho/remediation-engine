@@ -60,6 +60,24 @@ async function pipeline(repo: BuiltRepo) {
 }
 
 describe('verify-dynamic with real npm', () => {
+  it('publishes the other fixes when an update made for another package breaks the tests', async () => {
+    // Only the update of concurrently, made because of shell-quote, fails these tests (ADR-049).
+    const test = node(
+      "process.exit(require('./node_modules/concurrently/package.json').version==='9.2.4'?0:1)",
+    );
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: npmProject({ concurrently: '9.2.4', json5: '2.2.1' }, '2026-11-10', {
+        scripts: { test },
+      }),
+    });
+    const out = await pipeline(repo);
+    expect(out.checks[2]).toBe('V10 Passed OK');
+    expect(out.statuses).toEqual({
+      json5: 'verified',
+      concurrently: 'DISCARD_COMBINED_REGRESSION',
+    });
+  });
+
   it('builds, typechecks and tests the patched code without any sensitive variable', async () => {
     const repo = buildRepo('dep-vulnerable', {
       headFiles: {

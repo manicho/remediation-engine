@@ -205,7 +205,7 @@ export async function verifyStaticRound(input: StaticVerificationInput): Promise
                   r.id,
                   'Passed',
                   'OK',
-                  `${r.plan.packageName}@${r.plan.from} no longer carries the original advisories.`,
+                  `${r.plan.updatedFor ?? `${r.plan.packageName}@${r.plan.from}`} no longer carries the original advisories.`,
                   t6,
                 )
               : result(

@@ -294,7 +294,7 @@ Todas las políticas son ✅ aprobadas (D8). Los valores son **por defecto** y c
 | Severidad | Todas las que tengan corrección; umbral mínimo configurable. | `ABSTAIN_BELOW_SEVERITY_THRESHOLD` |
 | `devDependencies` | Incluidas; el informe indica el alcance. | — |
 | Sin versión corregida publicada | Se informa. | `ABSTAIN_NO_FIX_AVAILABLE` |
-| Transitiva no resoluble dentro de rangos | Se informa (requiere subir la padre u `overrides`). | `ABSTAIN_TRANSITIVE_NOT_RESOLVABLE` |
+| Transitiva no resoluble dentro de rangos | Desde v1.5 se intenta actualizar la dependencia directa que la trae ([ADR-049](adr/ADR-049-actualizar-la-dependencia-directa.md)); si no basta, se informa. | `ABSTAIN_TRANSITIVE_NOT_RESOLVABLE` |
 
 ### 8.2 P2 — SQLi (agente)
 
@@ -1731,7 +1731,7 @@ Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 ·
 | `ABSTAIN_NO_FIX_AVAILABLE` | No hay versión corregida publicada. |
 | `ABSTAIN_NO_ELIGIBLE_VERSION` | Las versiones corregidas son prerelease, `deprecated` o vulnerables. |
 | `ABSTAIN_RELEASE_TOO_RECENT` | La versión corregida no cumple la antigüedad mínima. |
-| `ABSTAIN_TRANSITIVE_NOT_RESOLVABLE` | Transitiva no corregible dentro de los rangos declarados. |
+| `ABSTAIN_TRANSITIVE_NOT_RESOLVABLE` | Transitiva no corregible dentro de los rangos declarados ni, desde v1.5, actualizando la dependencia directa que la trae. |
 | `ABSTAIN_UPDATE_FAILED` | npm no pudo hacer la actualización (desde v1.3.2, [ADR-046](adr/ADR-046-arreglos-indirectos-y-paquetes-hermanos.md)). |
 | `ABSTAIN_UNSUPPORTED_LOCKFILE` | Lockfile v1 u otro formato no soportado. |
 | `ABSTAIN_NPM_WORKSPACES_UNSUPPORTED` | Proyecto con npm workspaces. |

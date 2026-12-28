@@ -1,4 +1,4 @@
-import { isDependencyLocation, projectDirOf } from '../domain/index.ts';
+import { isDependencyLocation, isParentUpdate, projectDirOf } from '../domain/index.ts';
 import type {
   Decision,
   Escalation,
@@ -262,6 +262,13 @@ function limitations(run: RunRecord): string[] {
       );
     }
   }
+  const left = run.remediations.filter(
+    (r) => isParentUpdate(r) && r.discardCode === 'DISCARD_COMBINED_REGRESSION',
+  );
+  if (left.length > 0 && run.remediations.some((r) => r.status !== 'discarded')) {
+    const names = left.map((r) => code(r.plan.kind === 'dependency' ? r.plan.packageName : ''));
+    items.push(`- The checks passed only without the update of ${names.join(', ')}.`);
+  }
   if (run.remediations.some((r) => projectDirOf(r.plan) !== '')) {
     items.push('- Fixes outside the repository root are not built or tested.');
   }
@@ -430,7 +437,7 @@ function targetText(r: Remediation): string {
 function changeLine(r: Remediation): string {
   const { plan } = r;
   if (plan.kind === 'dependency') {
-    return `- \`fix(deps)\`: ${code(plan.packageName)} ${code(plan.from)} → ${code(plan.to)} (${plan.jump}, ${plan.direct ? 'direct' : 'transitive'}${plan.projectDir ? `, in ${code(plan.projectDir)}` : ''})`;
+    return `- \`fix(deps)\`: ${code(plan.packageName)} ${code(plan.from)} → ${code(plan.to)} (${plan.jump}, ${plan.direct ? 'direct' : 'transitive'}${plan.projectDir ? `, in ${code(plan.projectDir)}` : ''}${plan.updatedFor ? `, brings ${code(plan.updatedFor)} along` : ''})`;
   }
   const agent = r.agent;
   const by = agent

@@ -34,8 +34,9 @@ import {
   setOutput,
 } from '../github/index.ts';
 import type { ModeDecision } from '../policy/index.ts';
-import { decideExecutionMode, decideFindings } from '../policy/index.ts';
+import { allowsParentUpdate, decideExecutionMode, decideFindings } from '../policy/index.ts';
 import { DependencyRemediator, assessSqli } from '../remediation/index.ts';
+import type { ChainStep } from '../remediation/index.ts';
 import { renderJobSummary } from '../reporting/index.ts';
 import {
   EngineError,
@@ -44,7 +45,15 @@ import {
   toErrorMessage,
 } from '../shared/index.ts';
 import { getInput } from './context.ts';
-import { applyChainOutcomes, groupSteps, judgeLanded, newestReleaseMs } from './dependencies.ts';
+import {
+  applyChainOutcomes,
+  chainWith,
+  groupSteps,
+  judgeLanded,
+  newestReleaseMs,
+  pinnedPackages,
+  withParentUpdates,
+} from './dependencies.ts';
 import { installTools } from './tools.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { isExcluded } from './paths.ts';
@@ -468,19 +477,36 @@ async function planRemediations(
       `SQL injection: ${sqliContexts.length} context(s) for the agent, ${sqli.length - sqliContexts.length} abstained.`,
     );
   }
-  const steps = groupSteps(decided);
-  if (steps.length === 0) {
-    return { decisions: decided, candidates: [], sqliContexts, errors: [] };
-  }
-  const build = async (chain: typeof steps) => {
+  const build = async (chain: readonly ChainStep[]) => {
     const scratch = join(tmp, `re-chain-${process.pid}`);
     await rm(scratch, { recursive: true, force: true });
-    return remediator.buildChain(ws, scratch, headSha, chain);
+    return chain.length === 0 ? [] : remediator.buildChain(ws, scratch, headSha, chain);
   };
-  const { kept, rebuild } = judgeLanded(await build(steps), facts, config);
-  const outcomes =
+  const { kept, rebuild } = judgeLanded(await build(groupSteps(decided)), facts, config);
+  let outcomes =
     rebuild.length === 0 ? kept : [...(await build(rebuild)), ...kept.filter((o) => !o.ok)];
+  const pinned = pinnedPackages(applyChainOutcomes(decided, outcomes).decisions, facts);
+  if (pinned.length > 0) {
+    const updates = await remediator.parentUpdates(
+      ws,
+      join(tmp, `re-parents-${process.pid}`),
+      headSha,
+      outcomes.flatMap((o) => (o.ok ? [o.remediation] : [])),
+      pinned,
+      (plan, about) => {
+        const own = facts.get(about.findingIds[0] ?? '');
+        return own !== undefined && allowsParentUpdate(own, config, plan);
+      },
+    );
+    for (const { plan } of updates) {
+      ctx.log.info(`${plan.packageName}@${plan.to} gets rid of ${plan.updatedFor ?? ''}.`);
+    }
+    if (updates.length > 0) {
+      outcomes = withParentUpdates(outcomes, await build(chainWith(outcomes, updates)));
+    }
+  }
   const applied = applyChainOutcomes(decided, outcomes);
+  if (outcomes.length === 0) return { ...applied, sqliContexts, errors: [] };
   ctx.log.info(
     `Dependency remediations: ${applied.candidates.length} patch(es) built, ${outcomes.length - applied.candidates.length} abstained.`,
   );

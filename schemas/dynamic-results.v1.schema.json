@@ -22,6 +22,10 @@
       "type": "string",
       "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"
     },
+    "withoutParentUpdates": {
+      "description": "The checks passed only without the direct dependencies updated for others.",
+      "const": true
+    },
     "checks": {
       "type": "array",
       "minItems": 3,

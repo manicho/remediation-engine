@@ -22,15 +22,15 @@ verified fixes and a traceable report. It never merges anything: a person always
 
 ## What it covers
 
-| Category                           | Detection | Automatic fix                                              |
-| ---------------------------------- | :-------: | ---------------------------------------------------------- |
-| Vulnerable direct dependencies     |    Yes    | Patch upgrades; minor ones only when build and tests pass  |
-| Vulnerable transitive dependencies |    Yes    | Lockfile update within already-declared ranges only        |
-| SQL injection (`pg`, `mysql2`)     |    Yes    | Concatenation or template literal to a parameterized query |
-| Cross-site scripting (XSS)         |    Yes    | No (report only)                                           |
-| Command injection                  |    Yes    | No (report only)                                           |
-| Path traversal                     |    Yes    | No (report only)                                           |
-| Exposed secrets                    |    Yes    | Never; values are masked and rotation is recommended       |
+| Category                           | Detection | Automatic fix                                                                              |
+| ---------------------------------- | :-------: | ------------------------------------------------------------------------------------------ |
+| Vulnerable direct dependencies     |    Yes    | Patch upgrades; minor ones only when build and tests pass                                  |
+| Vulnerable transitive dependencies |    Yes    | Update within the declared ranges, or an upgrade of the direct dependency that brings them |
+| SQL injection (`pg`, `mysql2`)     |    Yes    | Concatenation or template literal to a parameterized query                                 |
+| Cross-site scripting (XSS)         |    Yes    | No (report only)                                                                           |
+| Command injection                  |    Yes    | No (report only)                                                                           |
+| Path traversal                     |    Yes    | No (report only)                                                                           |
+| Exposed secrets                    |    Yes    | Never; values are masked and rotation is recommended                                       |
 
 Pull requests from forks and from dependency-update bots get detection and a report only.
 

@@ -19,7 +19,10 @@ export type {
   ChainOutcome,
   ChainStep,
   DependencyRemediatorOptions,
+  PinnedPackage,
 } from './dependency.ts';
+export { directDependents } from './dependents.ts';
+export type { Dependent } from './dependents.ts';
 export { fixTarget, judgeFix } from './fix-state.ts';
 export type { FixTarget } from './fix-state.ts';
 export { DEFAULT_REGISTRY, VersionCatalog, npmFlags } from './registry.ts';

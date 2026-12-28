@@ -79,6 +79,8 @@ export interface DynamicResultsArtifact {
   readonly combinedPatchSha256: string;
   /** Version of Node.js the install, build and tests ran with (`x.y.z`). */
   readonly nodeVersion?: string;
+  /** The checks only passed without the updates made for another package (ADR-049). */
+  readonly withoutParentUpdates?: true;
   readonly checks: readonly DynamicCheck[];
 }
 

@@ -55,6 +55,19 @@ export function minorStepProblem(
 }
 
 /**
+ * Whether a direct dependency may be updated to get rid of a vulnerable one it brings along
+ * (ADR-049). `facts` are the ones of the vulnerable package, which is in the same project.
+ */
+export function allowsParentUpdate(
+  facts: DependencyFacts,
+  config: EffectiveConfig,
+  plan: DependencyPlan,
+): boolean {
+  if (plan.group === 'devDependencies' && !config.dependencies.includeDevDependencies) return false;
+  return plan.jump === 'patch' || minorStepProblem(facts, config, plan.to) === undefined;
+}
+
+/**
  * P1 — dependency policy (docs §8.1). Pure: all registry and OSV knowledge arrives in `facts`.
  * Picks the minimal published version that clears every advisory and judges the step to it.
  * A minor step is only attempted when `verify-dynamic` can run the project's tests (root project
