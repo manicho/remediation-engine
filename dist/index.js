@@ -274596,7 +274596,7 @@ async function settleChain(ctx, analysis, initial, tools) {
   const start = ctx.now().getTime();
   let current = [...initial];
   let steps = initial.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
-  let leftOut = /* @__PURE__ */ new Map();
+  const leftOut = /* @__PURE__ */ new Map();
   for (let round = 0; round <= 2 * initial.length; round++) {
     const res = await verifyStaticRound({
       head,
@@ -274640,7 +274640,6 @@ async function settleChain(ctx, analysis, initial, tools) {
       steps
     );
     current = [];
-    leftOut = /* @__PURE__ */ new Map();
     for (const o of outcomes) {
       const wasRetried = retried.get(keyOf(o.step.plan));
       if (o.ok) current.push(o.remediation);

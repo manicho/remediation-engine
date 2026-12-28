@@ -131,8 +131,8 @@ export async function settleChain(
   let current = [...initial];
   /** Every fix still to be published, also those the last chain could not include. */
   let steps: ChainStep[] = initial.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
-  /** Why the last chain could not include a fix. */
-  let leftOut = new Map<string, string>();
+  /** Why a chain could not include a fix. */
+  const leftOut = new Map<string, string>();
   for (let round = 0; round <= 2 * initial.length; round++) {
     const res = await verifyStaticRound({
       head,
@@ -183,7 +183,6 @@ export async function settleChain(
       steps,
     );
     current = [];
-    leftOut = new Map();
     for (const o of outcomes) {
       const wasRetried = retried.get(keyOf(o.step.plan));
       if (o.ok) current.push(o.remediation);

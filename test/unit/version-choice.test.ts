@@ -602,6 +602,19 @@ describe('npm going to another version than the target', () => {
   });
 });
 
+it('limits the size of all the patches together, not of each one', async () => {
+  const filler = (name: string, count: number) =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [`${name}/node_modules/filler-${i}`, '1.0.0']),
+    );
+  const w = world({
+    lock: { a: '1.0.0', b: '1.0.0', c: '1.0.0' },
+    update: (name) => ({ [name]: '1.0.1', ...filler(name, name === 'c' ? 10 : 5000) }),
+  });
+  const out = await w.build([step('a'), step('b'), step('c')]);
+  expect(out.map((o) => (o.ok ? 'ok' : o.code))).toEqual(['ok', 'ABSTAIN_PATCH_TOO_LARGE', 'ok']);
+}, 20_000);
+
 it('leaves no scratch worktree behind', async () => {
   const w = world({ lock: { main: '1.0.0' }, update: () => ({ main: '1.0.1' }), advisories: own });
   await w.settle([step('main')]);
