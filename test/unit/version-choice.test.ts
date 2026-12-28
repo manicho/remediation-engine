@@ -371,6 +371,22 @@ describe('a fix that brings a new vulnerability', () => {
     ]);
   });
 
+  it('does not use up the limit of size when its newer version is too large', async () => {
+    const large = Object.fromEntries(
+      Array.from({ length: 12_000 }, (_, i) => [`main/node_modules/filler-${i}`, '1.0.0']),
+    );
+    const w = paired(['1.0.1'], {
+      update: (name, wanted) =>
+        name === 'main'
+          ? { main: wanted, companion: wanted, ...(wanted === '1.0.5' ? large : {}) }
+          : { [name]: '1.0.1' },
+    });
+    expect(await w.settle([step('main'), step('other')])).toEqual([
+      'other@1.0.1 verified',
+      'main@1.0.1 DISCARD_NEW_FINDING_INTRODUCED',
+    ]);
+  }, 20_000);
+
   it('is reported once when another fix is discarded after it', async () => {
     const w = world({
       lock: { main: '1.0.0', companion: '1.0.0', other: '1.0.0', friend: '1.0.0', third: '1.0.0' },
@@ -430,7 +446,11 @@ describe('a fix that brings a new vulnerability', () => {
       },
     });
     expect(await w.settle([step('main'), step('other')])).toEqual(['main@1.0.5 verified']);
-    expect(w.warnings).toEqual([expect.stringContaining('The fix of other does not apply')]);
+    expect(w.warnings).toEqual([
+      expect.stringContaining(
+        'The fix of other was left out: npm could not carry out the update: code ERESOLVE.',
+      ),
+    ]);
   });
 
   it('is not retried without a newer version, without the registry, or late in the job', async () => {

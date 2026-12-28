@@ -212,8 +212,8 @@ export class DependencyRemediator {
       for (const step of steps) {
         const outcome = await this.applyStep(scratch, step);
         if (outcome.ok) {
-          totalBytes += Buffer.byteLength(outcome.remediation.patch.unifiedDiff);
-          if (totalBytes > MAX_PATCH_BYTES) {
+          const bytes = Buffer.byteLength(outcome.remediation.patch.unifiedDiff);
+          if (totalBytes + bytes > MAX_PATCH_BYTES) {
             await scratch.dropLastCommit();
             outcomes.push({
               ok: false,
@@ -223,6 +223,7 @@ export class DependencyRemediator {
             });
             continue;
           }
+          totalBytes += bytes;
         }
         outcomes.push(outcome);
       }

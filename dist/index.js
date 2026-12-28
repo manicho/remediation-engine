@@ -270806,8 +270806,8 @@ var DependencyRemediator = class {
       for (const step of steps) {
         const outcome = await this.applyStep(scratch, step);
         if (outcome.ok) {
-          totalBytes += Buffer.byteLength(outcome.remediation.patch.unifiedDiff);
-          if (totalBytes > MAX_PATCH_BYTES) {
+          const bytes = Buffer.byteLength(outcome.remediation.patch.unifiedDiff);
+          if (totalBytes + bytes > MAX_PATCH_BYTES) {
             await scratch.dropLastCommit();
             outcomes.push({
               ok: false,
@@ -270817,6 +270817,7 @@ var DependencyRemediator = class {
             });
             continue;
           }
+          totalBytes += bytes;
         }
         outcomes.push(outcome);
       }
@@ -274595,6 +274596,7 @@ async function settleChain(ctx, analysis, initial, tools) {
   const start = ctx.now().getTime();
   let current = [...initial];
   let steps = initial.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
+  let leftOut = /* @__PURE__ */ new Map();
   for (let round = 0; round <= 2 * initial.length; round++) {
     const res = await verifyStaticRound({
       head,
@@ -274611,7 +274613,9 @@ async function settleChain(ctx, analysis, initial, tools) {
       const fixed = new Set(res.remediations.flatMap((r) => r.findingIds));
       for (const { plan, findingIds } of steps) {
         if (findingIds.every((id) => fixed.has(id))) continue;
-        ctx.log.warning(`The fix of ${plan.packageName} does not apply next to the others.`);
+        ctx.log.warning(
+          `The fix of ${plan.packageName} was left out: ${leftOut.get(keyOf(plan)) ?? ""}`
+        );
       }
       return [...res.remediations, ...discarded];
     }
@@ -274636,13 +274640,14 @@ async function settleChain(ctx, analysis, initial, tools) {
       steps
     );
     current = [];
+    leftOut = /* @__PURE__ */ new Map();
     for (const o of outcomes) {
       const wasRetried = retried.get(keyOf(o.step.plan));
       if (o.ok) current.push(o.remediation);
       else if (wasRetried) {
         discarded.push(wasRetried);
         steps = steps.filter((s) => s !== o.step);
-      }
+      } else leftOut.set(keyOf(o.step.plan), o.detail);
     }
     if (current.length === 0) return discarded;
   }

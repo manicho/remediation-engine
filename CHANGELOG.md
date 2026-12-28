@@ -18,6 +18,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When npm moves a dependency to a higher clean version than the minimal one, the engine accepts it
   if the policy allows that step. Otherwise it gives the real reason, such as
   `ABSTAIN_MINOR_REQUIRES_TESTS`.
+- An update left out because its patch is too large no longer leaves out the ones after it.
 - "Re-run failed jobs" now works. The repeated jobs could not find the artifacts of the others.
 
 ## [1.4.1] - 2026-12-26

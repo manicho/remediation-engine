@@ -131,6 +131,8 @@ export async function settleChain(
   let current = [...initial];
   /** Every fix still to be published, also those the last chain could not include. */
   let steps: ChainStep[] = initial.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
+  /** Why the last chain could not include a fix. */
+  let leftOut = new Map<string, string>();
   for (let round = 0; round <= 2 * initial.length; round++) {
     const res = await verifyStaticRound({
       head,
@@ -149,7 +151,9 @@ export async function settleChain(
       const fixed = new Set(res.remediations.flatMap((r) => r.findingIds));
       for (const { plan, findingIds } of steps) {
         if (findingIds.every((id) => fixed.has(id))) continue;
-        ctx.log.warning(`The fix of ${plan.packageName} does not apply next to the others.`);
+        ctx.log.warning(
+          `The fix of ${plan.packageName} was left out: ${leftOut.get(keyOf(plan)) ?? ''}`,
+        );
       }
       return [...res.remediations, ...discarded];
     }
@@ -179,6 +183,7 @@ export async function settleChain(
       steps,
     );
     current = [];
+    leftOut = new Map();
     for (const o of outcomes) {
       const wasRetried = retried.get(keyOf(o.step.plan));
       if (o.ok) current.push(o.remediation);
@@ -187,6 +192,7 @@ export async function settleChain(
         steps = steps.filter((s) => s !== o.step);
       }
       // Any other fix stays in `steps`: a retried one may have done its work, and may yet fail.
+      else leftOut.set(keyOf(o.step.plan), o.detail);
     }
     if (current.length === 0) return discarded;
   }
