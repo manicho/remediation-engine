@@ -8,10 +8,11 @@ El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, l
 
 ## Pendiente
 
-Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0 y v1.4.1 están publicadas. v1.4.2 está aceptada y pendiente de publicar. Sigue abierto:
+Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0, v1.4.1 y v1.4.2 están publicadas. Sigue abierto:
 
 - **C4**: la señal de arreglo revertido acierta con las dependencias de 120 historiales públicos ([ADR-045](adr/ADR-045-medicion-de-la-senal-de-arreglo-revertido.md)). Conectarla al bucle de mejora sigue esperando desenlaces de SQLi de repositorios adoptantes y el motivo de cada reversión ([ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md)).
-- **Varias dependencias a la vez**: algunos arreglos exigen subir dos dependencias directas juntas ([limitaciones](limitaciones.md#arreglos)). Se decidirá tras probar el motor con los PRs de otro proyecto grande.
+- **v1.5, la dependencia directa que fija la versión vulnerable**: cuando una transitiva no se puede arreglar por sí sola, actualizar la dependencia directa que la trae. En una réplica privada con otro proyecto grande quedaron así 37 transitivas; según una simulación con npm, 20 se arreglan con una sola directa dentro de su rango.
+- **Varias dependencias a la vez**: se descarta por ahora. Solo hacía falta en 3 de esas 37 ([limitaciones](limitaciones.md#arreglos)).
 - **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida.
 - **B7**: que una corrección de una línea antigua no mueva `v1` solo se puede probar cuando exista v2.
 
