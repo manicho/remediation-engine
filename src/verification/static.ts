@@ -36,6 +36,29 @@ function tuples(findings: readonly Finding[]): Set<string> {
   return out;
 }
 
+/** How many versions of a package each `lockfile|name|advisory` affects. */
+function affectedVersions(found: ReadonlySet<string>): (tuple: string) => number {
+  const key = (tuple: string): string => tuple.replace(/@[^@|]*(\|[^|]*)$/, '$1');
+  const counts = new Map<string, number>();
+  for (const t of found) counts.set(key(t), (counts.get(key(t)) ?? 0) + 1);
+  return (tuple) => counts.get(key(tuple)) ?? 0;
+}
+
+/**
+ * Compares two scans by the versions each advisory affects, not by the exact version: an update may
+ * move a copy it is not about to another version with the same advisory (ADR-048).
+ */
+function compareScans(head: ReadonlySet<string>, after: ReadonlySet<string>) {
+  const before = affectedVersions(head);
+  const now = affectedVersions(after);
+  return {
+    /** Advisories that reach more versions of a package than before. */
+    added: [...after].filter((t) => !head.has(t) && now(t) > before(t)),
+    /** Whether the version is gone and was not replaced by another one with the same advisory. */
+    gone: (t: string): boolean => !after.has(t) && (now(t) === 0 || now(t) < before(t)),
+  };
+}
+
 export interface StaticRound {
   readonly remediations: DependencyRemediation[];
   readonly failed: boolean;
@@ -173,8 +196,8 @@ export async function verifyStaticRound(input: StaticVerificationInput): Promise
           const originals = input.findings.filter((f) => r.findingIds.includes(f.id));
           const wanted = tuples(originals);
           const after6 = tuples(scan.findings);
-          const still = [...wanted].filter((tup) => after6.has(tup));
-          // The advisory ids of the original findings are gone, or the package no longer carries them.
+          const { added, gone } = compareScans(headTuples, after6);
+          const still = [...wanted].filter((tup) => !gone(tup));
           checks.push(
             still.length === 0
               ? result(
@@ -197,14 +220,13 @@ export async function verifyStaticRound(input: StaticVerificationInput): Promise
           alsoFixed = others
             .filter((f) => {
               const own = [...tuples([f])];
-              return own.length > 0 && own.every((tup) => headTuples.has(tup) && !after6.has(tup));
+              return own.length > 0 && own.every((tup) => headTuples.has(tup) && gone(tup));
             })
             .map((f) => f.id)
             .filter((id) => !claimed.has(id));
           const t7 = Date.now();
-          const fresh = [...after6].filter((tup) => !headTuples.has(tup));
           checks.push(
-            fresh.length === 0
+            added.length === 0
               ? result(
                   'V7',
                   r.id,
@@ -218,7 +240,7 @@ export async function verifyStaticRound(input: StaticVerificationInput): Promise
                   r.id,
                   'Failed',
                   'NEW_FINDING',
-                  `New: ${fresh.slice(0, 3).join('; ')}`,
+                  `New: ${added.slice(0, 3).join('; ')}`,
                   t7,
                 ),
           );

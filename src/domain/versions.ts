@@ -1,3 +1,5 @@
+import type { CandidateVersion } from './remediation.ts';
+
 /** Pure semantic-version helpers used by the dependency policy (docs §8.1). */
 
 export interface ParsedVersion {
@@ -23,6 +25,11 @@ export function parseVersion(version: string): ParsedVersion | null {
 export function isPrerelease(version: string): boolean {
   const p = parseVersion(version);
   return p === null || p.prerelease.length > 0;
+}
+
+/** Whether a published version may be proposed: stable, not deprecated, no known vulnerability. */
+export function isCleanRelease(c: CandidateVersion): boolean {
+  return !isPrerelease(c.version) && !c.deprecated && !c.vulnerable;
 }
 
 function comparePrerelease(a: readonly string[], b: readonly string[]): number {

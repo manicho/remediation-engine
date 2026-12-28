@@ -138,7 +138,7 @@ export async function verifyDynamic(input: DynamicVerificationInput): Promise<Dy
   const installBroke = broken(first.install);
   const clearlyFaster = (step: Step): boolean =>
     second !== undefined && second.ms[step] < first.ms[step] * CLEARLY_FASTER;
-  return [
+  const checks = [
     judgeCheck(
       'V8',
       installBroke ? first.install : first.build,
@@ -155,6 +155,43 @@ export async function verifyDynamic(input: DynamicVerificationInput): Promise<Dy
     ),
     judgeCheck('V10', first.test, second?.test, first.ms.test, clearlyFaster('test')),
   ];
+
+  // Before a fix is blamed, what failed is repeated once from a clean checkout: a build or a test
+  // that depends on the network fails now and then on any code (ADR-048).
+  const outcomes = {
+    V8: installBroke ? first.install : first.build,
+    V9: first.typecheck,
+    V10: first.test,
+  };
+  const doubtful = (id: DynamicCheckId): boolean =>
+    outcomes[id].kind === 'failed' &&
+    checks.some((c) => c.checkId === id && c.reasonCode === 'REGRESSION');
+  if (!CHECKS.some(doubtful)) return checks;
+  const retry = await input.head.addWorktree(join(input.scratchDir, 'retry'), input.headSha);
+  await applyVerified(retry, input.remediations);
+  const again = await runPass(input, retry.dir, commands, start + budget, 'retry', {
+    typecheck: installBroke || doubtful('V9'),
+    test: installBroke || doubtful('V10'),
+  });
+  return checks.map((c) => {
+    const [outcome, ms] =
+      c.checkId === 'V8'
+        ? [again.build, again.ms.install + again.ms.build]
+        : c.checkId === 'V9'
+          ? [again.typecheck, again.ms.typecheck]
+          : [again.test, again.ms.test];
+    if (doubtful(c.checkId)) {
+      return outcome.kind === 'passed'
+        ? { ...c, status: 'Passed', reasonCode: 'PASSED_ON_RETRY', durationMs: ms }
+        : c;
+    }
+    // Not tried the first time because the install failed. A failure now has nothing to be
+    // compared with, so the check stays as not run.
+    const untried = installBroke && c.checkId !== 'V8';
+    return untried && (outcome.kind === 'passed' || outcome.kind === 'absent')
+      ? judgeCheck(c.checkId, outcome, undefined, ms, false)
+      : c;
+  });
 }
 
 /** Rule R (docs §7.3): a failure only counts as a regression when the baseline did not fail too. */
@@ -247,7 +284,7 @@ async function runPass(
   dir: string,
   commands: Commands,
   deadline: number,
-  label: 'patched' | 'baseline',
+  label: 'patched' | 'baseline' | 'retry',
   wanted: { typecheck: boolean; test: boolean },
 ): Promise<Pass> {
   const now = input.now ?? Date.now;

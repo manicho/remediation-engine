@@ -239,6 +239,57 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     ]).not.toContain('1.7.16');
   });
 
+  describe('the version a fix ends up with (ADR-048)', () => {
+    /** Runs both jobs; returns what became of the fix of `name` and the abstentions. */
+    const fixOf = async (name: string, options: Parameters<typeof buildRepo>[1]) => {
+      const repo = buildRepo('dep-vulnerable', options);
+      expect(await run(repo, 'analyze')).toBe(0);
+      const own = abstentions(read<AnalysisArtifact>(repo, 'analysis.json'));
+      expect(await run(repo, 'verify-static')).toBe(0);
+      const out = read<CandidatesArtifact>(repo, 'candidates.json');
+      expect(schemaErrors('candidates', out)).toEqual([]);
+      const fix = out.remediations.find((r) => (r.plan as DependencyPlan).packageName === name);
+      return { own, fix, plan: fix?.plan as DependencyPlan | undefined };
+    };
+
+    it('is a newer one when the minimal one brings another vulnerability', async () => {
+      // vitest 4.1.11 pins @vitest/mocker 4.1.11, which has an advisory that 4.1.10 had not.
+      const { fix, plan } = await fixOf('vitest', {
+        headFiles: npmProject({ vitest: '4.1.10' }, '2026-08-01'),
+      });
+      expect(fix).toMatchObject({ status: 'verified' });
+      expect(plan?.jump).toBe('patch');
+      expect(plan?.to).toMatch(/^4\.1\.(1[2-9]|[2-9]\d)$/);
+    });
+
+    it('is the minimal one when it only moves a copy that was already vulnerable', async () => {
+      // The copy of glob was there before the pull request. npm updates it too, to a version that
+      // still has one of its advisories.
+      const before = '2026-08-20';
+      const { fix, plan } = await fixOf('brace-expansion', {
+        baseFiles: npmProject({ glob: '~10.5.0' }, before),
+        headFiles: npmProject({ glob: '~10.5.0', minimatch: '~3.1.5' }, before),
+      });
+      expect(fix).toMatchObject({ status: 'verified' });
+      expect(plan?.from).toBe('1.1.18');
+      expect(fix?.patch.unifiedDiff).toMatch(/^\+.*brace-expansion-2\.1\.\d+\.tgz/m);
+    });
+
+    it('is the higher one npm chooses over a backport, if the policy allows it', async () => {
+      // The minimal fix of express-rate-limit 8.2.1 is 8.2.2, published after 8.3.0.
+      const project = (scripts: Record<string, string>) =>
+        npmProject({ '@modelcontextprotocol/sdk': '~1.26.0' }, '2026-02-09', { scripts });
+      const [tested, untested] = await Promise.all([
+        fixOf('express-rate-limit', { headFiles: project({ test: 'node --version' }) }),
+        fixOf('express-rate-limit', { headFiles: project({}) }),
+      ]);
+      expect(tested.fix).toMatchObject({ status: 'verified' });
+      expect(tested.plan).toMatchObject({ from: '8.2.1', to: '8.3.0', jump: 'minor' });
+      expect(untested.fix).toBeUndefined();
+      expect(untested.own['express-rate-limit']).toBe('ABSTAIN_MINOR_REQUIRES_TESTS');
+    });
+  });
+
   it('a patch that resolves from a foreign registry is discarded and the survivors are rebuilt', async () => {
     const repo = buildRepo('dep-vulnerable', {
       headFiles: npmProject({ json5: '^2.2.1', 'ansi-regex': '5.0.0' }, '2022-11-01'),

@@ -8,7 +8,12 @@ import {
   readArtifact,
   writeArtifact,
 } from '../../src/audit/index.ts';
-import { SUMMARY_MARKER, renderComment, renderJobSummary } from '../../src/reporting/index.ts';
+import {
+  SUMMARY_MARKER,
+  renderComment,
+  renderJobSummary,
+  renderPullRequestBody,
+} from '../../src/reporting/index.ts';
 import type { PublicationRecord } from '../../src/domain/index.ts';
 import { schemaErrors } from '../../src/shared/index.ts';
 import { analysis, secretFinding, xssFinding } from '../helpers/records.ts';
@@ -182,6 +187,27 @@ describe('report rendering', () => {
     );
     expect(c).not.toContain('✅');
     expect(c).toContain('### Limitations');
+  });
+
+  it('explains a check that only passed when repeated (ADR-048)', () => {
+    const run = {
+      ...record(),
+      combinedVerification: [
+        {
+          checkId: 'V10',
+          scope: 'combined',
+          status: 'Passed',
+          reasonCode: 'PASSED_ON_RETRY',
+          durationMs: 1,
+          evidence: { summary: 's' },
+        },
+      ],
+    } as unknown as ReturnType<typeof record>;
+    const line =
+      '- V10 Tests failed once with the fixes and passed when repeated (`PASSED_ON_RETRY`); it may be unstable.';
+    for (const text of [renderComment(run), renderJobSummary(run), renderPullRequestBody(run, 1)]) {
+      expect(text.split('\n')).toContain(line);
+    }
   });
 
   it('neutralizes attacker-controlled text (mentions, pipes, backticks, HTML)', () => {

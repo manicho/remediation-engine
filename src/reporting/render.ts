@@ -251,10 +251,16 @@ function limitations(run: RunRecord): string[] {
     );
   }
   for (const v of run.combinedVerification) {
-    if (v.reasonCode !== 'BASELINE_ALREADY_FAILING') continue;
-    items.push(
-      `- ${v.checkId} ${CHECK_NAME[v.checkId]} fails with and without the fixes (${code(v.reasonCode)}); a regression there cannot be ruled out.`,
-    );
+    const what = `- ${v.checkId} ${CHECK_NAME[v.checkId]}`;
+    if (v.reasonCode === 'BASELINE_ALREADY_FAILING') {
+      items.push(
+        `${what} fails with and without the fixes (${code(v.reasonCode)}); a regression there cannot be ruled out.`,
+      );
+    } else if (v.reasonCode === 'PASSED_ON_RETRY') {
+      items.push(
+        `${what} failed once with the fixes and passed when repeated (${code(v.reasonCode)}); it may be unstable.`,
+      );
+    }
   }
   if (run.remediations.some((r) => projectDirOf(r.plan) !== '')) {
     items.push('- Fixes outside the repository root are not built or tested.');

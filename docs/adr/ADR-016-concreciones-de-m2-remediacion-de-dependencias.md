@@ -40,8 +40,8 @@ Los parches se construyen como **cadena** en un worktree desechable del SHA de l
 - V1: el diff aplica con `git apply --check` y solo toca ficheros permitidos.
 - V2 (alcance): `package.json` solo cambia en la línea del especificador del paquete directo (y nunca en estilo `in-range`); el lockfile siempre; todo `resolved` debe ser `https` y estar en `allowedRegistryHosts`.
 - V5: el conjunto de problemas de `npm ls --package-lock-only --all --json` tras el parche debe ser un subconjunto del de la base.
-- V6: el hallazgo desaparece (OSV-Scanner sobre el estado parcheado).
-- V7: no aparecen vulnerabilidades nuevas, comparando tuplas `lockfile|paquete@versión|advisory` de la base y del parcheado. V7 se limita a esta re-exploración con OSV (no re-ejecuta Opengrep/gitleaks porque el parche solo toca manifiestos).
+- V6: el hallazgo desaparece (OSV-Scanner sobre el estado parcheado). Desde v1.4.2, tampoco vale que otra versión con el mismo aviso ocupe su lugar ([ADR-048](ADR-048-version-y-repeticion-de-los-arreglos.md)).
+- V7: no aparecen vulnerabilidades nuevas, comparando tuplas `lockfile|paquete@versión|advisory` de la base y del parcheado. Desde v1.4.2 se compara cuántas versiones del paquete afecta cada aviso (ADR-048). V7 se limita a esta re-exploración con OSV (no re-ejecuta Opengrep/gitleaks porque el parche solo toca manifiestos).
 - V8–V10: `Not Run` / `DYNAMIC_VERIFICATION_NOT_AVAILABLE`, `mandatory: false`, `remediationId: combined`, hasta M3.
 - El análisis transporta `effectiveConfig`; `verify-static` comprueba que su hash coincide con `config.effectiveHash`.
 - Manifiesto con SHA-256 del parche y de los ficheros resultantes (`patch.results`) en el artefacto `candidates`; `publish` lo valida y falla en cerrado.

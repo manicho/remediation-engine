@@ -18,6 +18,8 @@ on:
 # Nothing is granted by default; every job declares exactly what it needs (docs §10.3).
 permissions: {}
 
+# Artifacts carry the attempt that wrote them, taken from the output of that job. "Re-run failed
+# jobs" keeps the jobs that passed, so their artifacts belong to an earlier attempt (ADR-048).
 jobs:
   analyze:
     name: Analyze
@@ -36,6 +38,7 @@ jobs:
       retention-days: ${{ steps.engine.outputs.retention-days }}
       analysis-sha256: ${{ steps.engine.outputs.analysis-sha256 }}
       duration-ms: ${{ steps.engine.outputs.duration-ms }}
+      attempt: ${{ github.run_attempt }}
     # No tool cache in this workflow: an entry written by code of the pull request (verify-dynamic)
     # would be extracted by a later run of a trusted job.
     steps:
@@ -92,6 +95,7 @@ jobs:
     outputs:
       proposals-sha256: ${{ steps.engine.outputs.proposals-sha256 }}
       duration-ms: ${{ steps.engine.outputs.duration-ms }}
+      attempt: ${{ github.run_attempt }}
     steps:
       - name: Check out the engine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,7 +107,7 @@ jobs:
       - name: Download the analysis
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: remediation-engine-analysis-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-analysis-${{ github.run_id }}-${{ needs.analyze.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine
       - name: Propose fixes
         id: engine
@@ -140,6 +144,7 @@ jobs:
       verified-count: ${{ steps.engine.outputs.verified-count }}
       candidates-sha256: ${{ steps.engine.outputs.candidates-sha256 }}
       duration-ms: ${{ steps.engine.outputs.duration-ms }}
+      attempt: ${{ github.run_attempt }}
     steps:
       - name: Check out the engine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -163,13 +168,13 @@ jobs:
       - name: Download the analysis
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: remediation-engine-analysis-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-analysis-${{ github.run_id }}-${{ needs.analyze.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine
       - name: Download the proposals
         if: ${{ needs.propose.result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: remediation-engine-proposals-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-proposals-${{ github.run_id }}-${{ needs.propose.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine
       - name: Verify
         id: engine
@@ -238,12 +243,12 @@ jobs:
       - name: Download the analysis
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: remediation-engine-analysis-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-analysis-${{ github.run_id }}-${{ needs.analyze.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine
       - name: Download the verified candidates
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: remediation-engine-candidates-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-candidates-${{ github.run_id }}-${{ needs.verify-static.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine
       - name: Build and test the patched code
         id: engine
@@ -255,11 +260,14 @@ jobs:
         env:
           RE_ANALYSIS_SHA256: ${{ needs.analyze.outputs.analysis-sha256 }}
           RE_CANDIDATES_SHA256: ${{ needs.verify-static.outputs.candidates-sha256 }}
+      # Named after the candidates it is about: nothing this job outputs is trusted, not even its
+      # attempt. A repeated job replaces its own result.
       - name: Upload the dynamic results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: remediation-engine-dynamic-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-dynamic-${{ github.run_id }}-${{ needs.verify-static.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine/dynamic-results.json
+          overwrite: true
           retention-days: ${{ needs.analyze.outputs.retention-days || 90 }}
           if-no-files-found: ignore
 
@@ -289,26 +297,26 @@ jobs:
       - name: Download the analysis
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: remediation-engine-analysis-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-analysis-${{ github.run_id }}-${{ needs.analyze.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine
       - name: Download the proposals
         if: ${{ needs.propose.result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: remediation-engine-proposals-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-proposals-${{ github.run_id }}-${{ needs.propose.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine
       - name: Download the verified candidates
         if: ${{ needs.verify-static.result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: remediation-engine-candidates-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-candidates-${{ github.run_id }}-${{ needs.verify-static.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine
       # Written by the job that ran the pull request's code: kept apart from the trusted files.
       - name: Download the dynamic results
         if: ${{ needs.verify-dynamic.result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: remediation-engine-dynamic-${{ github.run_id }}-${{ github.run_attempt }}
+          name: remediation-engine-dynamic-${{ github.run_id }}-${{ needs.verify-static.outputs.attempt }}
           path: ${{ runner.temp }}/remediation-engine-dynamic
       - name: Create the token of the GitHub App
         id: app

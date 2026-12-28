@@ -24,7 +24,7 @@ import type {
 import { decideDependency } from './dependencies.ts';
 import { applyAgentCap, decideSqli } from './sqli.ts';
 
-export { decideDependency, minReleaseAgeDays } from './dependencies.ts';
+export { decideDependency, minReleaseAgeDays, minorStepProblem } from './dependencies.ts';
 export { applyAgentCap, decideSqli } from './sqli.ts';
 
 export const MODULE_NAME = 'policy' as const;

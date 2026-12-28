@@ -263,13 +263,13 @@ Receptores soportados: instancias de `pg` (`Client`, `Pool`, `PoolClient`) y `my
 | V4 | Equivalencia de parametrización (verificador propio, §13.7) | `verify-static` | N/A | Obligatoria |
 | V5 | Resolución del lockfile sin ejecutar scripts | `verify-static` | Obligatoria | N/A |
 | V6 | Revalidación: el hallazgo original ya no aparece | `verify-static` | Obligatoria | Obligatoria |
-| V7 | Regresión de seguridad: ningún hallazgo nuevo en categorías soportadas | `verify-static` | Obligatoria | Obligatoria |
+| V7 | Regresión de seguridad: ningún hallazgo nuevo en categorías soportadas. En dependencias, ningún aviso afecta a más versiones del paquete que antes (ADR-048) | `verify-static` | Obligatoria | Obligatoria |
 | V8 | Instalación (`npm ci`) y build (`npm run build` si existe) | `verify-dynamic` | Regla R | Regla R |
 | V9 | Typecheck (script `typecheck` del proyecto o, si no existe, `tsc --noEmit` si hay `tsconfig.json` y `typescript`; ADR-047) | `verify-dynamic` | Regla R | Regla R |
 | V10 | Tests (`npm test` si existe; comando configurable) | `verify-dynamic` | Regla R (minor: `Passed` obligatorio) | Regla R |
 | V11 | Trazabilidad: el informe se genera solo desde registros de verificación | `publish` | Estructural | Estructural |
 
-**Regla R (dinámicas):** `Not Run` es aceptable y se declara, salvo saltos minor. Una **regresión** (pasaba sin patch y falla con él) bloquea siempre. El baseline (head sin patch) se ejecuta solo si la versión parcheada falla. Los tests se ejecutan una vez sobre el conjunto de remediaciones; ante regresión conjunta se descartan todas con `DISCARD_COMBINED_REGRESSION`. El aislamiento por remediación queda como evolución.
+**Regla R (dinámicas):** `Not Run` es aceptable y se declara, salvo saltos minor. Una **regresión** (pasaba sin patch y falla con él, también al repetirla una vez; ADR-048) bloquea siempre. El baseline (head sin patch) se ejecuta solo si la versión parcheada falla. Los tests se ejecutan una vez sobre el conjunto de remediaciones; ante regresión conjunta se descartan todas con `DISCARD_COMBINED_REGRESSION`. El aislamiento por remediación queda como evolución.
 
 **Estados:** `Passed`, `Failed`, `Not Run`, `Not Applicable`, siempre con `reasonCode` (Anexo A).
 
@@ -1191,9 +1191,9 @@ Remediation-Engine-Version: <x.y.z>
 | Segundo PR | Uno abierto por rama (búsqueda por `head`) |
 | Comentario único | Marcador `<!-- remediation-engine:summary -->` |
 | Commits | Reconstruidos desde el head analizado; contenido determinista para el mismo SHA y la misma configuración |
-| Artefactos | Nombre con `run_id` y `run_attempt` |
+| Artefactos | Nombre con `run_id` y el `run_attempt` del job que los escribe, que los demás leen de su salida (ADR-048) |
 
-Re-ejecutar el mismo run (`re-run jobs`) sobre el mismo SHA produce el mismo estado publicado.
+Re-ejecutar el mismo run (`re-run jobs`) sobre el mismo SHA produce el mismo estado publicado. Vale también si solo se repiten los jobs que fallaron.
 
 ### 19.3 Concurrencia
 
@@ -1754,7 +1754,7 @@ Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 ·
 
 ### A.4 `reasonCode` de verificación (no exhaustivo)
 
-`OK` · `NO_TEST_SCRIPT` · `NO_BUILD_SCRIPT` · `NO_TSCONFIG` · `NON_ROOT_PROJECT` · `BASELINE_ALREADY_FAILING` · `REGRESSION` · `TIMEOUT` · `INSTALL_FAILED` · `PATCH_DOES_NOT_APPLY` · `OUT_OF_SCOPE_CHANGE` · `DISALLOWED_REGISTRY_HOST` · `SYNTAX_ERROR` · `UNSUPPORTED_QUERY_SHAPE` · `UNSUPPORTED_INTERPOLATION_CONTEXT` · `PLACEHOLDER_MISMATCH` · `PARAMETER_MISMATCH` · `FINDING_STILL_PRESENT` · `NEW_FINDING` · `LOCKFILE_UNRESOLVABLE` · `NOT_APPLICABLE_CATEGORY`
+`OK` · `NO_TEST_SCRIPT` · `NO_BUILD_SCRIPT` · `NO_TSCONFIG` · `NON_ROOT_PROJECT` · `BASELINE_ALREADY_FAILING` · `REGRESSION` · `PASSED_ON_RETRY` · `TIMEOUT` · `INSTALL_FAILED` · `PATCH_DOES_NOT_APPLY` · `OUT_OF_SCOPE_CHANGE` · `DISALLOWED_REGISTRY_HOST` · `SYNTAX_ERROR` · `UNSUPPORTED_QUERY_SHAPE` · `UNSUPPORTED_INTERPOLATION_CONTEXT` · `PLACEHOLDER_MISMATCH` · `PARAMETER_MISMATCH` · `FINDING_STILL_PRESENT` · `NEW_FINDING` · `LOCKFILE_UNRESOLVABLE` · `NOT_APPLICABLE_CATEGORY`
 
 ### A.5 Publicación y errores
 

@@ -79,7 +79,8 @@
             "BASELINE_ALREADY_FAILING",
             "REGRESSION",
             "TIMEOUT",
-            "INSTALL_FAILED"
+            "INSTALL_FAILED",
+            "PASSED_ON_RETRY"
           ]
         },
         "durationMs": {

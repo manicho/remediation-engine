@@ -113,6 +113,7 @@ export type VerificationReasonCode =
   | 'REGRESSION'
   | 'TIMEOUT'
   | 'INSTALL_FAILED'
+  | 'PASSED_ON_RETRY'
   | 'PATCH_DOES_NOT_APPLY'
   | 'OUT_OF_SCOPE_CHANGE'
   | 'DISALLOWED_REGISTRY_HOST'

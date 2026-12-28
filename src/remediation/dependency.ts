@@ -1,8 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { isDependencyLocation, isRealTestScript } from '../domain/index.ts';
+import {
+  classifyJump,
+  compareVersions,
+  isCleanRelease,
+  isDependencyLocation,
+  isRealTestScript,
+} from '../domain/index.ts';
 import type {
   AbstentionCode,
+  CandidateVersion,
   DependencyFacts,
   DependencyGroup,
   DependencyPlan,
@@ -69,6 +76,8 @@ export type ChainOutcome =
       readonly step: ChainStep;
       readonly code: AbstentionCode;
       readonly detail: string;
+      /** Where npm went instead of `step.plan.to`, when that release is clean too (ADR-048). */
+      readonly landed?: DependencyPlan;
     };
 
 const shortAdvisories = (ids: readonly string[]): string =>
@@ -88,6 +97,14 @@ export function commitMessage(plan: DependencyPlan): string {
     `Updates the ${kind} dependency ${plan.packageName} from ${plan.from} to ${plan.to} (${plan.jump} update)`,
     `to fix ${plan.advisories.join(', ') || 'known vulnerabilities'}. Only ${plan.direct && plan.style !== 'in-range' ? 'package.json and package-lock.json change' : 'package-lock.json changes'}.`,
   ].join('\n');
+}
+
+/** `plan` towards another version of the package; never a major step, which no plan can be. */
+function retargeted(plan: DependencyPlan, c: CandidateVersion): DependencyPlan | undefined {
+  if (c.publishedAt === undefined) return undefined;
+  const jump = classifyJump(plan.from, c.version);
+  if (jump === 'major' || jump === 'none') return undefined;
+  return { ...plan, to: c.version, jump, publishedAt: c.publishedAt };
 }
 
 function countChangedLines(diff: string): number {
@@ -195,8 +212,8 @@ export class DependencyRemediator {
       for (const step of steps) {
         const outcome = await this.applyStep(scratch, step);
         if (outcome.ok) {
-          totalBytes += Buffer.byteLength(outcome.remediation.patch.unifiedDiff);
-          if (totalBytes > MAX_PATCH_BYTES) {
+          const bytes = Buffer.byteLength(outcome.remediation.patch.unifiedDiff);
+          if (totalBytes + bytes > MAX_PATCH_BYTES) {
             await scratch.dropLastCommit();
             outcomes.push({
               ok: false,
@@ -206,6 +223,7 @@ export class DependencyRemediator {
             });
             continue;
           }
+          totalBytes += bytes;
         }
         outcomes.push(outcome);
       }
@@ -213,6 +231,45 @@ export class DependencyRemediator {
       await head.removeWorktree(scratchDir).catch(() => undefined);
     }
     return outcomes;
+  }
+
+  /**
+   * The newest release that makes the same kind of jump as `plan`, for when the minimal one brings
+   * another vulnerability along (ADR-048). `undefined` when there is none or it cannot be known.
+   */
+  async newerPlan(checkoutDir: string, plan: DependencyPlan): Promise<DependencyPlan | undefined> {
+    const newestMs = this.o.newestReleaseMs(
+      await projectMinReleaseAgeDays(join(checkoutDir, plan.projectDir)),
+    );
+    const known = await this.catalog.candidates(plan.packageName, plan.from).catch(() => []);
+    const [newest] = known
+      .filter(
+        (c) =>
+          isCleanRelease(c) &&
+          compareVersions(c.version, plan.to) > 0 &&
+          classifyJump(plan.from, c.version) === plan.jump &&
+          Date.parse(c.publishedAt ?? '') <= newestMs,
+      )
+      .sort((a, b) => compareVersions(b.version, a.version));
+    return newest && retargeted(plan, newest);
+  }
+
+  /**
+   * The clean release npm moved the package to instead of the target. It happens when the target is
+   * a backport: a higher version was already published, and `npm update` takes the highest.
+   */
+  private async landedPlan(
+    plan: DependencyPlan,
+    before: ReadonlySet<string>,
+    after: ReadonlySet<string>,
+  ): Promise<DependencyPlan | undefined> {
+    if (after.has(plan.from)) return undefined;
+    const moved = [...after].filter((v) => !before.has(v));
+    const known = await this.catalog.candidates(plan.packageName, plan.from).catch(() => []);
+    const [highest] = known
+      .filter((c) => moved.includes(c.version) && isCleanRelease(c))
+      .sort((a, b) => compareVersions(b.version, a.version));
+    return highest && retargeted(plan, highest);
   }
 
   private npmArgs(plan: DependencyPlan, cutoff: string): string[] {
@@ -246,6 +303,8 @@ export class DependencyRemediator {
         timeoutMs: NPM_TIMEOUT_MS,
         maxOutputBytes: 4 * 1024 * 1024,
       });
+    const lock = join(cwd, 'package-lock.json');
+    const before = lockVersions(await readFile(lock, 'utf8'), plan.packageName);
     let res = await update(plan.publishedAt);
     // The exact time comes first: it is what makes `npm update` land on the target.
     const publishedMs = Date.parse(plan.publishedAt);
@@ -278,14 +337,17 @@ export class DependencyRemediator {
         `npm could not carry out the update${line ? `: ${line}` : res.timedOut ? ': timed out' : ''}.`,
       );
     }
-    const lock = join(cwd, 'package-lock.json');
     const resolved = lockVersions(await readFile(lock, 'utf8'), plan.packageName);
     if (!resolved.has(plan.to)) {
       await scratch.reset();
-      return fail(
-        notResolvable,
-        `npm resolved ${plan.packageName} to ${[...resolved].join(', ') || 'nothing'}, not ${plan.to}; the target is outside the declared ranges.`,
-      );
+      const landed = await this.landedPlan(plan, before, resolved);
+      return {
+        ok: false,
+        step,
+        code: notResolvable,
+        detail: `npm resolved ${plan.packageName} to ${[...resolved].join(', ') || 'nothing'}, not ${plan.to}; the target is outside the declared ranges.`,
+        ...(landed ? { landed } : {}),
+      };
     }
     const unifiedDiff = await scratch.diff();
     if (unifiedDiff.trim() === '') {

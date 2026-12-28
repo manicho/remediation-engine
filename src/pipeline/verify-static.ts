@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OsvScannerAnalyzer } from '../analyzers/index.ts';
@@ -10,10 +11,11 @@ import {
 } from '../audit/index.ts';
 import type { AnalysisArtifact, CandidatesArtifact } from '../audit/index.ts';
 import { isDependencyRemediation } from '../domain/index.ts';
-import type { DependencyRemediation, Remediation } from '../domain/index.ts';
+import type { DependencyPlan, DependencyRemediation, Remediation } from '../domain/index.ts';
 import { Workspace } from '../execution/index.ts';
 import { setOutput } from '../github/index.ts';
 import { DependencyRemediator } from '../remediation/index.ts';
+import type { ChainStep } from '../remediation/index.ts';
 import { registerSecretsFromEnv } from '../shared/index.ts';
 import { pendingDynamicChecks, verifyStaticRound } from '../verification/index.ts';
 import { artifactDir, targetDir } from './analyze.ts';
@@ -25,11 +27,18 @@ import { installTools } from './tools.ts';
 import { configOf, expectedDigest } from './inputs.ts';
 
 /**
+ * How long a fix that brings another vulnerability along may still be retried with a newer version.
+ * Each retry verifies the chain again, and the job has 15 minutes in all.
+ */
+const RETRY_WINDOW_MS = 5 * 60_000;
+
+/**
  * `verify-static` job: checks the dependency patches built by `analyze` (V1, V2, V5, V6, V7) on a
  * clean checkout of the analyzed head, without executing any code of the pull request.
  *
  * A remediation that fails is discarded alone (P3). Later patches were built on top of it, so the
- * survivors are rebuilt and verified again until the chain is stable.
+ * survivors are rebuilt and verified again until the chain is stable. One discarded for bringing a
+ * new vulnerability gets a second chance with the newest version of the same jump (ADR-048).
  */
 export async function runVerifyStatic(ctx: PipelineContext): Promise<RunOutcome> {
   registerSecretsFromEnv(ctx.env);
@@ -79,7 +88,6 @@ async function verifyChain(
   analysis: AnalysisArtifact,
   initial: DependencyRemediation[],
 ): Promise<DependencyRemediation[]> {
-  const headSha = analysis.pullRequest.headSha;
   const installer = await installTools(ctx);
   const osvBin = await installer.install('osv-scanner');
   const osv = new OsvScannerAnalyzer({
@@ -90,6 +98,7 @@ async function verifyChain(
   const head = new Workspace(targetDir(ctx), ctx.runner);
   const tmp = ctx.env['RUNNER_TEMP'] ?? tmpdir();
   const neutralDir = join(tmp, `re-neutral-${process.pid}`);
+  await mkdir(neutralDir, { recursive: true });
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
     neutralDir,
@@ -97,9 +106,34 @@ async function verifyChain(
     ...(ctx.fetchImpl ? { fetchImpl: ctx.fetchImpl } : {}),
   });
 
+  return settleChain(ctx, analysis, initial, { head, osv, remediator, tmp });
+}
+
+/** Verifies the chain, rebuilding it without (or with a newer version of) each fix that fails. */
+export async function settleChain(
+  ctx: Pick<PipelineContext, 'log' | 'now' | 'runner'>,
+  analysis: AnalysisArtifact,
+  initial: readonly DependencyRemediation[],
+  tools: {
+    readonly head: Workspace;
+    readonly osv: OsvScannerAnalyzer;
+    readonly remediator: DependencyRemediator;
+    readonly tmp: string;
+  },
+): Promise<DependencyRemediation[]> {
+  const { head, osv, remediator, tmp } = tools;
+  const headSha = analysis.pullRequest.headSha;
   const discarded: DependencyRemediation[] = [];
-  let current = initial;
-  for (let round = 0; round <= initial.length; round++) {
+  const keyOf = (plan: DependencyPlan): string => `${plan.lockfilePath}|${plan.packageName}`;
+  /** Fixes being retried with a newer version → the original, which is the one to report. */
+  const retried = new Map<string, DependencyRemediation>();
+  const start = ctx.now().getTime();
+  let current = [...initial];
+  /** Every fix still to be published, also those the last chain could not include. */
+  let steps: ChainStep[] = initial.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
+  /** Why a chain could not include a fix. */
+  const leftOut = new Map<string, string>();
+  for (let round = 0; round <= 2 * initial.length; round++) {
     const res = await verifyStaticRound({
       head,
       headSha,
@@ -110,23 +144,54 @@ async function verifyChain(
       findings: analysis.findings.new,
       remediations: current,
     });
-    if (!res.failed) return [...res.remediations, ...discarded];
     // Patches form a chain: once one fails, the later ones cannot be told apart from collateral
     // damage. Only the first failure is final; everything else is rebuilt on a clean head.
-    const firstFailed = res.remediations.findIndex((r) => r.status === 'discarded');
-    const [culprit] = res.remediations.splice(firstFailed, 1);
-    if (culprit) discarded.push(culprit);
-    if (res.remediations.length === 0) return discarded;
-    const steps = res.remediations.map((r) => ({ plan: r.plan, findingIds: r.findingIds }));
+    const failed = res.remediations.find((r) => r.status === 'discarded');
+    if (!failed) {
+      const fixed = new Set(res.remediations.flatMap((r) => r.findingIds));
+      for (const { plan, findingIds } of steps) {
+        if (findingIds.every((id) => fixed.has(id))) continue;
+        ctx.log.warning(
+          `The fix of ${plan.packageName} was left out: ${leftOut.get(keyOf(plan)) ?? ''}`,
+        );
+      }
+      return [...res.remediations, ...discarded];
+    }
+    const key = keyOf(failed.plan);
+    const original = retried.get(key);
+    const newer =
+      !original &&
+      failed.discardCode === 'DISCARD_NEW_FINDING_INTRODUCED' &&
+      ctx.now().getTime() - start < RETRY_WINDOW_MS
+        ? await remediator.newerPlan(head.dir, failed.plan)
+        : undefined;
+    if (newer) {
+      retried.set(key, failed);
+      steps = steps.map((s) => (keyOf(s.plan) === key ? { ...s, plan: newer } : s));
+      ctx.log.info(
+        `${failed.plan.packageName}@${failed.plan.to} brings a new vulnerability; trying ${newer.to}.`,
+      );
+    } else {
+      discarded.push(original ?? failed);
+      steps = steps.filter((s) => keyOf(s.plan) !== key);
+    }
+    if (steps.length === 0) return discarded;
     const outcomes = await remediator.buildChain(
       head,
       join(tmp, `re-rebuild-${process.pid}-${round}`),
       headSha,
       steps,
     );
-    current = outcomes.flatMap((o) => (o.ok ? [o.remediation] : []));
-    if (current.length < outcomes.length) {
-      ctx.log.warning('A remediation could not be rebuilt after a discard and was dropped.');
+    current = [];
+    for (const o of outcomes) {
+      const wasRetried = retried.get(keyOf(o.step.plan));
+      if (o.ok) current.push(o.remediation);
+      else if (wasRetried) {
+        discarded.push(wasRetried);
+        steps = steps.filter((s) => s !== o.step);
+      }
+      // Any other fix stays in `steps`: a retried one may have done its work, and may yet fail.
+      else leftOut.set(keyOf(o.step.plan), o.detail);
     }
     if (current.length === 0) return discarded;
   }
