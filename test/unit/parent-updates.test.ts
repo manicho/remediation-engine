@@ -194,6 +194,34 @@ describe('the update of a direct dependency', () => {
     expect(w.updates).toEqual(['a@1.0.1', 'b@1.0.1']);
   });
 
+  it('fits, together with the other patches, in the limit of size', async () => {
+    const filler = (name: string) =>
+      Object.fromEntries(
+        Array.from({ length: 5000 }, (_, i) => [`${name}/node_modules/filler-${i}`, '1.0.0']),
+      );
+    const w = world({
+      lock: { a: '1.0.0', b: '1.0.0', other: '1.0.0', bad: '1.0.0', worse: '1.0.0' },
+      uses: { a: ['bad'], b: ['worse'] },
+      direct: { a: '1.0.0', b: '1.0.0', other: '1.0.0' },
+      releases: {
+        a: { '1.0.1': { day: 1 } },
+        b: { '1.0.1': { day: 1 }, '1.1.0': { day: 1 } },
+        bad: RELEASES.bad,
+        worse: RELEASES.bad,
+      },
+      update: (name, wanted) => ({
+        [name]: wanted,
+        ...(name === 'a' ? { bad: '1.1.0' } : name === 'b' ? { worse: '1.1.0' } : {}),
+        ...(wanted === '1.1.0' ? {} : filler(name)),
+      }),
+    });
+    const pins = [pin('bad'), pin('worse')];
+    // The patch step of `b` is too large next to the update of `a`; its minor step is not.
+    expect(targets(await w.parents(pins))).toEqual(['a@1.0.1', 'b@1.1.0']);
+    // And the update of `a` is too large next to a patch of the same size.
+    expect(targets(await w.parents(pins, { steps: [step('other')] }))).toEqual(['b@1.1.0']);
+  }, 20_000);
+
   it('is not tried on a specifier that is not a plain range, nor without the registry', async () => {
     const git = pinning({ '1.0.2': '1.1.0' }, { direct: { parent: 'github:a/b' } });
     expect(await git.parents([pin('bad')])).toEqual([]);

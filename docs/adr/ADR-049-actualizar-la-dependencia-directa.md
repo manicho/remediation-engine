@@ -38,7 +38,7 @@ Después de construir los demás arreglos, para cada paquete vulnerable que no e
 
 Se aplican los límites de cualquier dependencia directa: sin saltos major, sin minor si no hay build y tests que lo respalden, con la antigüedad mínima exigida, solo rangos simples y `devDependencies` según la configuración. No se toca una dependencia que la cadena ya actualiza.
 
-La búsqueda se limita a 4 dependencias directas por paquete, 5 actualizaciones de este tipo en total y 3 minutos: `analyze` tiene 15 para todo.
+La búsqueda se limita a 4 dependencias directas por paquete, 5 actualizaciones de este tipo en total y 3 minutos: `analyze` tiene 15 para todo. Los parches de todos los arreglos juntos siguen sin poder pasar de 600 KiB, y una actualización que no quepa cuenta como que no sirve.
 
 Se prueba la versión más reciente y no la mínima porque averiguar cuál es la primera que sirve exigiría una ejecución de npm por cada versión intermedia.
 

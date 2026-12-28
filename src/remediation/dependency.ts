@@ -279,6 +279,8 @@ export class DependencyRemediator {
       const keyOf = (p: { lockfilePath: string; packageName: string }): string =>
         `${p.lockfilePath}|${p.packageName}`;
       const taken = new Set(built.map((r) => keyOf(r.plan)));
+      const bytesOf = (r: DependencyRemediation): number => Buffer.byteLength(r.patch.unifiedDiff);
+      let totalBytes = built.reduce((sum, r) => sum + bytesOf(r), 0);
       for (const pin of pinned) {
         const lock = join(scratch.dir, pin.lockfilePath);
         const before = lockVersions(await readFile(lock, 'utf8'), pin.packageName);
@@ -287,9 +289,12 @@ export class DependencyRemediator {
           if (found.length >= MAX_PARENT_UPDATES || now() - start > PARENT_WINDOW_MS) return found;
           if (taken.has(keyOf(parent)) || !allows(parent, pin)) continue;
           const attempt = { plan: parent, findingIds: pin.findingIds };
-          if (!(await this.applyStep(scratch, attempt)).ok) continue;
+          const outcome = await this.applyStep(scratch, attempt);
+          if (!outcome.ok) continue;
+          const bytes = totalBytes + bytesOf(outcome.remediation);
           const after = lockVersions(await readFile(lock, 'utf8'), pin.packageName);
-          if (await this.isRid(pin, before, after)) {
+          if (bytes <= MAX_PATCH_BYTES && (await this.isRid(pin, before, after))) {
+            totalBytes = bytes;
             taken.add(keyOf(parent));
             found.push(attempt);
             break;
