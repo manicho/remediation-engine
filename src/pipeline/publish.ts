@@ -190,7 +190,10 @@ async function finalCandidates(
     }
   }
   return {
-    candidates: { ...candidates, ...applyDynamicRules(candidates.remediations, results?.checks) },
+    candidates: {
+      ...candidates,
+      ...applyDynamicRules(candidates.remediations, results?.checks, results?.withoutParentUpdates),
+    },
     ...(results ? { dynamicMs: results.checks.reduce((ms, c) => ms + c.durationMs, 0) } : {}),
     ...(results?.nodeVersion ? { nodeVersion: results.nodeVersion } : {}),
   };

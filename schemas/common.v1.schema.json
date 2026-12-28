@@ -572,6 +572,10 @@
             "type": "string"
           }
         },
+        "updatedFor": {
+          "description": "The vulnerable package this direct dependency brings along, as name@version.",
+          "type": "string"
+        },
         "publishedAt": {
           "type": "string"
         }

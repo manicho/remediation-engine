@@ -1,6 +1,7 @@
 import { compareVersions } from '../domain/index.ts';
 import type {
   AbstainDecision,
+  AbstentionCode,
   Decision,
   DependencyFacts,
   DependencyPlan,
@@ -8,7 +9,7 @@ import type {
   Remediation,
 } from '../domain/index.ts';
 import { minReleaseAgeDays, minorStepProblem } from '../policy/index.ts';
-import type { ChainOutcome, ChainStep } from '../remediation/index.ts';
+import type { ChainOutcome, ChainStep, PinnedPackage } from '../remediation/index.ts';
 
 /**
  * One remediation per package and lockfile: findings of the same package (for example two vulnerable
@@ -34,8 +35,11 @@ export function groupSteps(decisions: readonly Decision[]): ChainStep[] {
 }
 
 function inChainOrder(steps: readonly ChainStep[]): ChainStep[] {
+  // Updates made for another package go last: they change the most, and the rest must stand alone.
+  const rank = (plan: DependencyPlan): number =>
+    plan.updatedFor !== undefined ? 2 : plan.jump === 'minor' ? 1 : 0;
   const order = ({ plan }: ChainStep): string =>
-    `${plan.jump === 'minor' ? 1 : 0}|${plan.lockfilePath}|${plan.packageName}`;
+    `${rank(plan)}|${plan.lockfilePath}|${plan.packageName}`;
   return [...steps].sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0));
 }
 
@@ -66,23 +70,92 @@ export function judgeLanded(
   return { kept, rebuild: accepted.length > 0 ? inChainOrder([...built, ...accepted]) : [] };
 }
 
+/** Why a package that is not a direct dependency may need an update of the one that brings it. */
+const NOT_BY_ITSELF: ReadonlySet<string> = new Set<AbstentionCode>([
+  'ABSTAIN_TRANSITIVE_NOT_RESOLVABLE',
+  'ABSTAIN_MINOR_REQUIRES_TESTS',
+  'ABSTAIN_MINOR_DISABLED',
+]);
+
+/** The packages that only an update of the direct dependency that brings them could fix (ADR-049). */
+export function pinnedPackages(
+  decisions: readonly Decision[],
+  facts: ReadonlyMap<string, DependencyFacts>,
+): PinnedPackage[] {
+  const groups = new Map<string, DependencyFacts[]>();
+  const ids = new Map<string, string[]>();
+  for (const d of decisions) {
+    const f = facts.get(d.findingId);
+    if (d.action !== 'abstain' || !NOT_BY_ITSELF.has(d.code) || !f || f.direct) continue;
+    const key = `${f.lockfilePath}|${f.packageName}`;
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+    ids.set(key, [...(ids.get(key) ?? []), d.findingId]);
+  }
+  return [...groups].flatMap(([key, all]) => {
+    const first = all[0];
+    if (!first) return [];
+    const { packageName, lockfilePath, projectDir } = first;
+    return {
+      packageName,
+      lockfilePath,
+      projectDir,
+      versions: [...new Set(all.map((f) => f.from))].sort(compareVersions),
+      advisories: [...new Set(all.flatMap((f) => f.advisoryIds))].sort(),
+      findingIds: (ids.get(key) ?? []).sort(),
+    };
+  });
+}
+
+/**
+ * Adds the updates found for `pinnedPackages` to the outcomes of the chain once it has been built
+ * again with them. An update that could not be built leaves the abstention it was meant to replace.
+ */
+export function withParentUpdates(
+  outcomes: readonly ChainOutcome[],
+  rebuilt: readonly ChainOutcome[],
+): ChainOutcome[] {
+  const fixed = new Set(rebuilt.flatMap((o) => (o.ok ? o.step.findingIds : [])));
+  return [
+    ...rebuilt.filter((o) => o.ok || o.step.plan.updatedFor === undefined),
+    ...outcomes.filter((o) => !o.ok && !o.step.findingIds.some((id) => fixed.has(id))),
+  ];
+}
+
+export function chainWith(
+  outcomes: readonly ChainOutcome[],
+  updates: readonly ChainStep[],
+): ChainStep[] {
+  return inChainOrder([...outcomes.flatMap((o) => (o.ok ? [o.step] : [])), ...updates]);
+}
+
 /** Findings whose remediation could not be built fall back to an abstention with the reason. */
 export function applyChainOutcomes(
   decisions: readonly Decision[],
   outcomes: readonly ChainOutcome[],
 ): { decisions: Decision[]; candidates: Remediation[] } {
   const failed = new Map<string, AbstainDecision>();
+  /** The plan that was built may not be the one the policy proposed (ADR-048, ADR-049). */
+  const planned = new Map<string, DependencyPlan>();
   const candidates: Remediation[] = [];
   for (const o of outcomes) {
     if (o.ok) {
       candidates.push(o.remediation);
+      for (const id of o.step.findingIds) planned.set(id, o.remediation.plan);
       continue;
     }
     for (const id of o.step.findingIds) {
       failed.set(id, { findingId: id, action: 'abstain', code: o.code, detail: o.detail });
     }
   }
-  return { decisions: decisions.map((d) => failed.get(d.findingId) ?? d), candidates };
+  return {
+    decisions: decisions.map((d) => {
+      const plan = planned.get(d.findingId);
+      return plan
+        ? { findingId: d.findingId, action: 'remediate', remediatorId: 'npm-dependency', plan }
+        : (failed.get(d.findingId) ?? d);
+    }),
+    candidates,
+  };
 }
 
 /**

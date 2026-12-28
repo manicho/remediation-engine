@@ -1,4 +1,4 @@
-import { projectDirOf } from '../domain/index.ts';
+import { isParentUpdate, projectDirOf } from '../domain/index.ts';
 import type {
   DynamicCheck,
   DynamicCheckId,
@@ -65,19 +65,22 @@ export function pendingDynamicChecks(): VerificationResult[] {
 }
 
 /** A failure that was not already there without the fixes blocks them (Rule R). */
-const blocks = (c: DynamicCheck): boolean =>
+export const blocksFixes = (c: DynamicCheck): boolean =>
   c.status === 'Failed' && c.reasonCode !== 'BASELINE_ALREADY_FAILING';
 
 /**
  * Final verdict on the statically verified remediations given the dynamic results (Rule R):
  * a combined regression discards all of them; a minor step additionally needs V8 and V10 `Passed`.
+ * With `withoutParentUpdates` the checks only passed without the updates made for another package,
+ * which are the ones discarded (ADR-049).
  */
 export function applyDynamicRules(
   remediations: readonly Remediation[],
   checks: readonly DynamicCheck[] = unavailable,
+  withoutParentUpdates = false,
 ): { remediations: Remediation[]; combinedVerification: VerificationResult[] } {
   const results = checks.map(combined);
-  if (checks.some(blocks)) {
+  if (checks.some(blocksFixes)) {
     return {
       remediations: remediations.map((r) =>
         r.status === 'verified'
@@ -90,6 +93,9 @@ export function applyDynamicRules(
   let dropped = false;
   const out = remediations.map((r): Remediation => {
     if (r.status !== 'verified') return r;
+    if (withoutParentUpdates && isParentUpdate(r)) {
+      return { ...r, status: 'discarded', discardCode: 'DISCARD_COMBINED_REGRESSION' };
+    }
     const own: VerificationResult[] =
       r.plan.kind !== 'dependency' || r.plan.jump !== 'minor'
         ? []

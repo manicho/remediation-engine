@@ -18,7 +18,9 @@
 
 - XSS, inyección de comandos, path traversal y secretos: solo detección.
 - Los secretos del informe los detecta gitleaks, que descarta los valores con poca entropía o que contienen una palabra común: en una prueba con 3000 valores aleatorios no detectó 41 (1,4 %). Antes de enviar una función al modelo, el motor aplica además su propio detector, que marca esos valores ([ADR-031](adr/ADR-031-detector-propio-de-secretos.md)). Aun así, un secreto corto, poco aleatorio o fuera de un literal puede escapar a los dos.
-- Dependencias: nunca saltos major, ni minor en paquetes 0.x. Una dependencia transitiva solo se actualiza dentro de los rangos declarados. Si npm necesita resolver una dependencia git, el motor se abstiene.
+- Dependencias: nunca saltos major, ni minor en paquetes 0.x. Si npm necesita resolver una dependencia git, el motor se abstiene.
+- Una dependencia transitiva se actualiza dentro de los rangos declarados. Si no es posible, el motor busca una dependencia directa cuya actualización elimine la versión vulnerable, con los mismos límites ([ADR-049](adr/ADR-049-actualizar-la-dependencia-directa.md)). Prueba como mucho 4 por paquete, durante 3 minutos, y siempre con su versión más reciente, no con la mínima.
+- Si esa actualización rompe el build, los tipos o los tests, se descarta y los demás arreglos se comprueban sin ella. Cualquier otro arreglo que rompa algo los descarta todos.
 - El motor propone la versión mínima sin vulnerabilidades. Si trae otra vulnerabilidad, prueba una vez con la más reciente del mismo tipo de salto y, si tampoco sirve, descarta el arreglo ([ADR-048](adr/ADR-048-version-y-repeticion-de-los-arreglos.md)).
 - Si el build, los tipos o los tests fallan con los arreglos y pasan sin ellos, se repiten una vez. Un arreglo que rompe algo solo a veces puede pasar así; el informe dice que falló una vez.
 - `min-release-age` del `.npmrc` solo cuenta si es más estricto que la configuración, y `min-release-age-exclude` no se aplica: el arreglo de un paquete excluido espera los mismos días que los demás ([ADR-047](adr/ADR-047-ajustes-propios-del-proyecto.md)).

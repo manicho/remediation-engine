@@ -60,7 +60,7 @@ const checks = (
 ];
 
 /** The checkout a command runs in: with the fixes, without them, or with them again. */
-type Pass = 'patched' | 'baseline' | 'retry';
+type Pass = 'patched' | 'baseline' | 'retry' | 'patched alone' | 'baseline alone' | 'retry alone';
 
 const dynamicResults = (results: readonly DynamicCheck[]) => ({
   schemaVersion: '1.0.0',
@@ -135,7 +135,7 @@ describe('a command that runs out of time with the fixes', () => {
       } as unknown as Workspace;
     };
     let clock = 0;
-    const results = await verifyDynamic({
+    const { checks: results } = await verifyDynamic({
       head: checkout(join(root, 'head')),
       headSha: 'a'.repeat(40),
       scratchDir: root,
@@ -245,7 +245,7 @@ describe('the typecheck of the project (ADR-047)', () => {
       } as unknown as Workspace;
     };
     const commands: string[] = [];
-    const results = await verifyDynamic({
+    const { checks: results } = await verifyDynamic({
       head: checkout(join(root, 'head')),
       headSha: 'a'.repeat(40),
       scratchDir: root,
@@ -362,7 +362,12 @@ describe('a failure that does not repeat (ADR-048)', () => {
   /** Runs the job; `fails` says which steps fail in each checkout. */
   const run = async (
     fails: Partial<Record<Pass, Step[]>>,
-    over: { scripts?: Record<string, string>; hangs?: boolean; minutes?: number } = {},
+    over: {
+      scripts?: Record<string, string>;
+      hangs?: boolean;
+      minutes?: number;
+      fixes?: Remediation[];
+    } = {},
   ) => {
     const root = mkdtempSync(join(tmpdir(), 're-retry-'));
     const applied: string[] = [];
@@ -379,17 +384,18 @@ describe('a failure that does not repeat (ADR-048)', () => {
     };
     const commands: string[] = [];
     let clock = 0;
-    const results = await verifyDynamic({
+    const { checks: results, withoutParentUpdates } = await verifyDynamic({
       head: checkout(join(root, 'head')),
       headSha: 'a'.repeat(40),
       scratchDir: root,
       config: DEFAULT_CONFIG,
-      remediations: [remediation('a', 'patch')],
+      remediations: over.fixes ?? [remediation('a', 'patch')],
       log: () => undefined,
       now: () => clock,
       runner: {
         run: async (cmd: ToolCommand) => {
-          const pass = basename(cmd.cwd ?? '') as Pass;
+          const alone = cmd.cwd?.includes('without-parents') ? ' alone' : '';
+          const pass = `${basename(cmd.cwd ?? '')}${alone}` as Pass;
           const line = [cmd.command, ...cmd.args].join(' ');
           const step: Step = line.startsWith('npm ci')
             ? 'npm ci'
@@ -421,6 +427,8 @@ describe('a failure that does not repeat (ADR-048)', () => {
       retry: commands.filter((c) => c.startsWith('retry')).map((c) => c.slice(7)),
       applied,
       results,
+      withoutParentUpdates,
+      passes: [...new Set(commands.map((c) => c.split(':')[0]))],
     };
   };
 
@@ -504,6 +512,54 @@ describe('a failure that does not repeat (ADR-048)', () => {
       'V10 Failed BASELINE_ALREADY_FAILING',
     ]);
     expect(mixed.retry).toEqual(['npm ci', 'build']);
+  });
+
+  describe('of an update made for another package (ADR-049)', () => {
+    const base = remediation('parent', 'patch');
+    const parent = { ...base, plan: { ...base.plan, updatedFor: 'bad@1.0.0' } } as Remediation;
+    const fixes = [remediation('a', 'patch'), parent];
+    const twice: Step[] = ['npm test'];
+    const broken = { patched: twice, retry: twice };
+
+    it('does not take the other fixes with it', async () => {
+      const out = await run(broken, { fixes });
+      expect(out.checks).toEqual(['V8 Passed OK', 'V9 Passed OK', 'V10 Passed OK']);
+      expect(out.withoutParentUpdates).toBe(true);
+      expect(out.passes).toEqual(['patched', 'baseline', 'retry', 'patched alone']);
+      expect(out.applied).toEqual(['patched', 'patched', 'retry', 'retry', 'patched']);
+      const judged = applyDynamicRules(fixes, out.results, out.withoutParentUpdates);
+      expect(verdicts(judged.remediations)).toEqual(['verified', 'DISCARD_COMBINED_REGRESSION']);
+      expect(judged.combinedVerification.map((v) => v.status)).toEqual(Array(3).fill('Passed'));
+      const written = { ...dynamicResults(out.results), withoutParentUpdates: true };
+      expect(schemaErrors('dynamic-results', written)).toEqual([]);
+    });
+
+    it('discards them all when they fail without it too', async () => {
+      const out = await run(
+        { ...broken, 'patched alone': ['build'], 'retry alone': ['build'] },
+        { fixes },
+      );
+      expect(out.checks).toEqual(['V8 Passed OK', 'V9 Passed OK', 'V10 Failed REGRESSION']);
+      expect(out.withoutParentUpdates).toBeUndefined();
+    });
+
+    it('discards them all when no time is left to know', async () => {
+      const minutes = DEFAULT_CONFIG.verification.timeoutMinutes / 3 + 0.01;
+      const out = await run(broken, { fixes, minutes });
+      expect(out.checks[2]).toBe('V10 Failed REGRESSION');
+      expect(out.withoutParentUpdates).toBeUndefined();
+    });
+
+    it('is not checked apart when all is well, or when there is nothing else', async () => {
+      const well = await run({}, { fixes });
+      expect(well.passes).toEqual(['patched']);
+      expect(well.withoutParentUpdates).toBeUndefined();
+      for (const only of [[parent], [remediation('a', 'patch')]]) {
+        const out = await run(broken, { fixes: only });
+        expect(out.passes).toEqual(['patched', 'baseline', 'retry']);
+        expect(out.checks[2]).toBe('V10 Failed REGRESSION');
+      }
+    });
   });
 });
 

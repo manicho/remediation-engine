@@ -6,6 +6,7 @@ import {
   isCleanRelease,
   isDependencyLocation,
   isRealTestScript,
+  specStyle,
 } from '../domain/index.ts';
 import type {
   AbstentionCode,
@@ -20,6 +21,7 @@ import type {
 import type { ToolResult, ToolRunner } from '../execution/index.ts';
 import { Workspace, projectMinReleaseAgeDays, runNpm } from '../execution/index.ts';
 import { sha256Hex, toErrorMessage } from '../shared/index.ts';
+import { directDependents } from './dependents.ts';
 import { DEFAULT_REGISTRY, VersionCatalog, npmFlags } from './registry.ts';
 
 const NPM_TIMEOUT_MS = 180_000;
@@ -30,6 +32,11 @@ export const MAX_PATCH_BYTES = 600 * 1024;
  * repository often depend on the exact version of each other and reach the registry minutes apart.
  */
 export const SIBLING_MARGIN_MS = 60 * 60 * 1000;
+/** Direct dependencies tried for each vulnerable package, and updates of this kind in all. */
+const MAX_PARENTS_TRIED = 4;
+const MAX_PARENT_UPDATES = 5;
+/** No other update is tried after this long: `analyze` has 15 minutes for everything. */
+const PARENT_WINDOW_MS = 3 * 60_000;
 const GROUPS: readonly DependencyGroup[] = [
   'dependencies',
   'devDependencies',
@@ -69,6 +76,17 @@ export interface ChainStep {
   readonly findingIds: readonly string[];
 }
 
+/** A vulnerable package that is not a direct dependency and cannot be updated by itself. */
+export interface PinnedPackage {
+  readonly packageName: string;
+  readonly lockfilePath: string;
+  readonly projectDir: string;
+  /** Its vulnerable versions, ascending. */
+  readonly versions: readonly string[];
+  readonly advisories: readonly string[];
+  readonly findingIds: readonly string[];
+}
+
 export type ChainOutcome =
   | { readonly ok: true; readonly step: ChainStep; readonly remediation: DependencyRemediation }
   | {
@@ -95,6 +113,7 @@ export function commitMessage(plan: DependencyPlan): string {
     `fix(deps): bump ${plan.packageName} ${plan.from} -> ${plan.to}${where} (${shortAdvisories(plan.advisories) || 'known vulnerabilities'})`,
     '',
     `Updates the ${kind} dependency ${plan.packageName} from ${plan.from} to ${plan.to} (${plan.jump} update)`,
+    ...(plan.updatedFor ? [`because it brings the vulnerable ${plan.updatedFor} along,`] : []),
     `to fix ${plan.advisories.join(', ') || 'known vulnerabilities'}. Only ${plan.direct && plan.style !== 'in-range' ? 'package.json and package-lock.json change' : 'package-lock.json changes'}.`,
   ].join('\n');
 }
@@ -231,6 +250,114 @@ export class DependencyRemediator {
       await head.removeWorktree(scratchDir).catch(() => undefined);
     }
     return outcomes;
+  }
+
+  /**
+   * Updates of direct dependencies that get rid of vulnerable packages they bring along, for the
+   * packages that cannot be updated by themselves (ADR-049). Each one is tried on top of `built` and
+   * is always the newest release of its kind of step, patch before minor. Only what works is
+   * returned; `allows` is the policy.
+   */
+  async parentUpdates(
+    head: Workspace,
+    scratchDir: string,
+    headSha: string,
+    built: readonly DependencyRemediation[],
+    pinned: readonly PinnedPackage[],
+    allows: (plan: DependencyPlan, about: PinnedPackage) => boolean,
+    now: () => number = Date.now,
+  ): Promise<ChainStep[]> {
+    const start = now();
+    const scratch = await head.addWorktree(scratchDir, headSha);
+    const found: ChainStep[] = [];
+    try {
+      for (const r of built) {
+        const error = await scratch.applyPatch(r.patch.unifiedDiff);
+        if (error !== null) return [];
+        await scratch.commitAll(r.id);
+      }
+      const keyOf = (p: { lockfilePath: string; packageName: string }): string =>
+        `${p.lockfilePath}|${p.packageName}`;
+      const taken = new Set(built.map((r) => keyOf(r.plan)));
+      const bytesOf = (r: DependencyRemediation): number => Buffer.byteLength(r.patch.unifiedDiff);
+      let totalBytes = built.reduce((sum, r) => sum + bytesOf(r), 0);
+      for (const pin of pinned) {
+        const lock = join(scratch.dir, pin.lockfilePath);
+        const before = lockVersions(await readFile(lock, 'utf8'), pin.packageName);
+        // Finds no dependency when an update made for another package has done it already.
+        for await (const parent of this.parentPlans(scratch, pin)) {
+          if (found.length >= MAX_PARENT_UPDATES || now() - start > PARENT_WINDOW_MS) return found;
+          if (taken.has(keyOf(parent)) || !allows(parent, pin)) continue;
+          const attempt = { plan: parent, findingIds: pin.findingIds };
+          const outcome = await this.applyStep(scratch, attempt);
+          if (!outcome.ok) continue;
+          const bytes = totalBytes + bytesOf(outcome.remediation);
+          const after = lockVersions(await readFile(lock, 'utf8'), pin.packageName);
+          if (bytes <= MAX_PATCH_BYTES && (await this.isRid(pin, before, after))) {
+            totalBytes = bytes;
+            taken.add(keyOf(parent));
+            found.push(attempt);
+            break;
+          }
+          await scratch.dropLastCommit();
+        }
+      }
+      return found;
+    } finally {
+      await head.removeWorktree(scratchDir).catch(() => undefined);
+    }
+  }
+
+  /** The updates worth trying to get rid of the vulnerable versions of a package, in order. */
+  private async *parentPlans(
+    scratch: Workspace,
+    pin: PinnedPackage,
+  ): AsyncGenerator<DependencyPlan> {
+    const lockText = await readFile(join(scratch.dir, pin.lockfilePath), 'utf8');
+    const newestMs = this.o.newestReleaseMs(
+      await projectMinReleaseAgeDays(join(scratch.dir, pin.projectDir)),
+    );
+    const parents = directDependents(lockText, pin.packageName, new Set(pin.versions)).filter(
+      (d) => specStyle(d.spec) !== null,
+    );
+    for (const d of parents.slice(0, MAX_PARENTS_TRIED)) {
+      const known = await this.catalog.candidates(d.packageName, d.from).catch(() => []);
+      const newestFirst = known
+        .filter((c) => isCleanRelease(c) && Date.parse(c.publishedAt ?? '') <= newestMs)
+        .sort((a, b) => compareVersions(b.version, a.version));
+      for (const jump of ['patch', 'minor'] as const) {
+        const to = newestFirst.find((c) => classifyJump(d.from, c.version) === jump);
+        if (to?.publishedAt === undefined) continue;
+        yield {
+          kind: 'dependency',
+          packageName: d.packageName,
+          lockfilePath: pin.lockfilePath,
+          projectDir: pin.projectDir,
+          from: d.from,
+          to: to.version,
+          jump,
+          direct: true,
+          group: d.group,
+          style: specStyle(d.spec) ?? 'exact',
+          advisories: pin.advisories,
+          updatedFor: `${pin.packageName}@${pin.versions.join(', ')}`,
+          publishedAt: to.publishedAt,
+        };
+      }
+    }
+  }
+
+  /** Whether every vulnerable version is gone and none that came instead is known to be bad. */
+  private async isRid(
+    { packageName, versions }: PinnedPackage,
+    before: ReadonlySet<string>,
+    after: ReadonlySet<string>,
+  ): Promise<boolean> {
+    if (versions.some((v) => after.has(v))) return false;
+    const added = [...after].filter((v) => !before.has(v));
+    if (added.length === 0) return true;
+    const known = await this.catalog.candidates(packageName, versions[0] ?? '').catch(() => []);
+    return added.every((v) => known.some((c) => c.version === v && !c.vulnerable));
   }
 
   /**

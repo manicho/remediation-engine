@@ -1,6 +1,6 @@
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isRealTestScript, projectDirOf } from '../domain/index.ts';
+import { isParentUpdate, isRealTestScript, projectDirOf } from '../domain/index.ts';
 import type {
   DynamicCheck,
   DynamicCheckId,
@@ -12,6 +12,7 @@ import type {
 import type { ToolResult, ToolRunner, Workspace } from '../execution/index.ts';
 import { EngineError, namesNoFiles } from '../shared/index.ts';
 import { hashResults } from './checks.ts';
+import { blocksFixes } from './rules.ts';
 
 /**
  * Dynamic verification V8–V10 (docs §7.3, ADR-017). This is the only code of the engine that
@@ -106,30 +107,61 @@ export async function projectNodeVersion(
   return res.exitCode === 0 ? /^v(\d{1,4}\.\d{1,4}\.\d{1,4})\s*$/.exec(res.stdout)?.[1] : undefined;
 }
 
-export async function verifyDynamic(input: DynamicVerificationInput): Promise<DynamicCheck[]> {
+export interface DynamicVerification {
+  readonly checks: DynamicCheck[];
+  /** The checks are about the set without the updates made for another package (ADR-049). */
+  readonly withoutParentUpdates?: true;
+}
+
+/**
+ * Checks all the fixes together. When they break something, those that update a direct dependency
+ * for another package are the ones that change the most: the rest is checked without them, so that
+ * they do not take the others with them (ADR-049).
+ */
+export async function verifyDynamic(input: DynamicVerificationInput): Promise<DynamicVerification> {
+  const now = input.now ?? Date.now;
+  const deadline = now() + input.config.verification.timeoutMinutes * 60_000;
+  const checks = await checkTogether(input, deadline);
+  const broken = checks.filter(blocksFixes).map((c) => c.checkId);
+  const others = input.remediations.filter((r) => !isParentUpdate(r));
+  if (broken.length === 0 || others.length === 0 || others.length === input.remediations.length) {
+    return { checks };
+  }
+  input.log('Checking again without the updates made for another package.');
+  const scratchDir = join(input.scratchDir, 'without-parents');
+  const again = await checkTogether({ ...input, scratchDir, remediations: others }, deadline);
+  const cleared = again.every(
+    (c) => !blocksFixes(c) && (!broken.includes(c.checkId) || c.status === 'Passed'),
+  );
+  return cleared ? { checks: again, withoutParentUpdates: true } : { checks };
+}
+
+async function checkTogether(
+  input: DynamicVerificationInput,
+  deadline: number,
+): Promise<DynamicCheck[]> {
   const rooted = input.remediations.some((r) => projectDirOf(r.plan) === '');
   if (!rooted || !(await exists(join(input.head.dir, 'package-lock.json')))) {
     return notRun('NON_ROOT_PROJECT');
   }
   // What to run is decided before any code of the pull request has executed.
   const commands = await readCommands(input.head.dir, input.config);
-  const now = input.now ?? Date.now;
-  const budget = input.config.verification.timeoutMinutes * 60_000;
-  const start = now();
+  const start = (input.now ?? Date.now)();
+  const half = start + (deadline - start) / 2;
 
   const patched = await input.head.addWorktree(join(input.scratchDir, 'patched'), input.headSha);
   const baseline = await input.head.addWorktree(join(input.scratchDir, 'baseline'), input.headSha);
   await applyVerified(patched, input.remediations);
 
-  // Half of the budget for the patched code; the baseline, only needed on failure, gets the rest.
-  const first = await runPass(input, patched.dir, commands, start + budget / 2, 'patched', {
+  // Half of the time left for the patched code; the baseline, only needed on failure, gets the rest.
+  const first = await runPass(input, patched.dir, commands, half, 'patched', {
     typecheck: true,
     test: true,
   });
   const broken = (o: Outcome): boolean => o.kind === 'failed' || o.kind === 'timeout';
   const needed = [first.install, first.build, first.typecheck, first.test].some(broken);
   const second = needed
-    ? await runPass(input, baseline.dir, commands, start + budget, 'baseline', {
+    ? await runPass(input, baseline.dir, commands, deadline, 'baseline', {
         typecheck: broken(first.typecheck),
         test: broken(first.test),
       })
@@ -169,7 +201,7 @@ export async function verifyDynamic(input: DynamicVerificationInput): Promise<Dy
   if (!CHECKS.some(doubtful)) return checks;
   const retry = await input.head.addWorktree(join(input.scratchDir, 'retry'), input.headSha);
   await applyVerified(retry, input.remediations);
-  const again = await runPass(input, retry.dir, commands, start + budget, 'retry', {
+  const again = await runPass(input, retry.dir, commands, deadline, 'retry', {
     typecheck: installBroke || doubtful('V9'),
     test: installBroke || doubtful('V10'),
   });

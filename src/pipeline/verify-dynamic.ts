@@ -50,7 +50,7 @@ export async function runVerifyDynamic(ctx: PipelineContext): Promise<RunOutcome
   const scratchDir = await mkdtemp(join(ctx.env['RUNNER_TEMP'] ?? tmpdir(), 're-dynamic-'));
   const nodeVersion = await projectNodeVersion(ctx.runner, targetDir(ctx));
   ctx.log.info(`Node.js of the project: ${nodeVersion ?? 'unknown'}.`);
-  const checks = await ctx.log.group('Verify (dynamic)', () =>
+  const { checks, withoutParentUpdates } = await ctx.log.group('Verify (dynamic)', () =>
     verifyDynamic({
       head: new Workspace(targetDir(ctx), ctx.runner),
       headSha,
@@ -66,6 +66,7 @@ export async function runVerifyDynamic(ctx: PipelineContext): Promise<RunOutcome
     headSha,
     combinedPatchSha256: candidates.manifest.combinedPatchSha256,
     ...(nodeVersion ? { nodeVersion } : {}),
+    ...(withoutParentUpdates ? { withoutParentUpdates } : {}),
     checks,
   };
   await writeArtifact(dir, ARTIFACT_FILES['dynamic-results'], 'dynamic-results', results);

@@ -14,8 +14,9 @@ import {
   renderJobSummary,
   renderPullRequestBody,
 } from '../../src/reporting/index.ts';
-import type { PublicationRecord } from '../../src/domain/index.ts';
+import type { PublicationRecord, Remediation } from '../../src/domain/index.ts';
 import { schemaErrors } from '../../src/shared/index.ts';
+import { planOf } from '../helpers/npm-world.ts';
 import { analysis, secretFinding, xssFinding } from '../helpers/records.ts';
 
 const record = (
@@ -23,6 +24,52 @@ const record = (
   publication: PublicationRecord = { status: 'comment-created', commentId: 9 },
 ) =>
   buildRunRecord({ analysis: analysis(over), publication, finishedAt: '2026-12-18T00:02:00.000Z' });
+
+describe('an update made for another package (ADR-049)', () => {
+  const fix = (packageName: string, over: Partial<Remediation>, updatedFor?: string) =>
+    ({
+      id: packageName,
+      findingIds: [packageName],
+      remediatorId: 'npm-dependency',
+      plan: {
+        ...planOf(packageName),
+        ...(updatedFor ? { updatedFor } : {}),
+      },
+      patch: { unifiedDiff: '', sha256: 'a'.repeat(64), changedFiles: [], changedLines: 0 },
+      commitMessage: 'fix(deps): x',
+      verification: [
+        {
+          checkId: 'V1',
+          remediationId: packageName,
+          status: 'Passed',
+          reasonCode: 'OK',
+          mandatory: true,
+          evidence: { summary: '', durationMs: 0 },
+          executedIn: 'trusted-static',
+        },
+      ],
+      status: 'verified',
+      ...over,
+    }) as Remediation;
+  const lost = { status: 'discarded', discardCode: 'DISCARD_COMBINED_REGRESSION' } as const;
+  const withFixes = (...remediations: Remediation[]) => ({ ...record(), remediations });
+  const without = 'The checks passed only without the update of `parent`.';
+
+  it('is named with the package it is for', () => {
+    const run = withFixes(fix('parent', {}, 'bad@1.0.0'));
+    expect(schemaErrors('remediation-run', run)).toEqual([]);
+    expect(renderPullRequestBody(run, 1)).toContain(
+      '`parent` `1.0.0` → `1.0.1` (patch, direct, brings `bad@1.0.0` along)',
+    );
+  });
+
+  it('is mentioned when the others were only checked without it', () => {
+    const parent = fix('parent', lost, 'bad@1.0.0');
+    expect(renderComment(withFixes(fix('a', {}), parent))).toContain(without);
+    expect(renderComment(withFixes(fix('a', lost), parent))).not.toContain(without);
+    expect(renderComment(withFixes(fix('a', {}), fix('parent', lost)))).not.toContain(without);
+  });
+});
 
 describe('run record', () => {
   it('validates against the remediation-run schema', () => {

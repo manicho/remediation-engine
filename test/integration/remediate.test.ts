@@ -290,6 +290,53 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
     });
   });
 
+  describe('a vulnerable package that only a direct dependency can move (ADR-049)', () => {
+    const after = async (deps: Record<string, string>, before: string, test?: string) => {
+      const scripts = test ? { scripts: { test } } : {};
+      const repo = buildRepo('dep-vulnerable', { headFiles: npmProject(deps, before, scripts) });
+      expect(await run(repo, 'analyze')).toBe(0);
+      const analysis = read<AnalysisArtifact>(repo, 'analysis.json');
+      expect(schemaErrors('analysis', analysis)).toEqual([]);
+      expect(await run(repo, 'verify-static')).toBe(0);
+      const out = read<CandidatesArtifact>(repo, 'candidates.json');
+      expect(schemaErrors('candidates', out)).toEqual([]);
+      const [name] = Object.keys(deps);
+      return {
+        fix: out.remediations.find((r) => (r.plan as DependencyPlan).packageName === name),
+        own: abstentions(analysis),
+      };
+    };
+
+    it('is fixed by a patch of that dependency, even without tests', async () => {
+      // concurrently pins shell-quote exactly; its next patch brings the fixed one.
+      const { fix, own } = await after({ concurrently: '9.2.4' }, '2026-11-10');
+      expect(own['shell-quote']).toBeUndefined();
+      expect(fix).toMatchObject({
+        status: 'verified',
+        plan: { from: '9.2.4', jump: 'patch', direct: true, updatedFor: 'shell-quote@1.9.0' },
+      });
+      expect([...(fix?.patch.changedFiles ?? [])].sort()).toEqual([
+        'package-lock.json',
+        'package.json',
+      ]);
+      expect(fix?.verification.find((v) => v.checkId === 'V6')?.evidence.summary).toBe(
+        'shell-quote@1.9.0 no longer carries the original advisories.',
+      );
+    });
+
+    it('is fixed by a minor step of it when there are tests, together with others', async () => {
+      const deps = { wrangler: '4.119.0' };
+      const [tested, untested] = await Promise.all([
+        after(deps, '2026-08-20', 'node --version'),
+        after(deps, '2026-08-20'),
+      ]);
+      expect(tested.fix).toMatchObject({ status: 'verified', plan: { jump: 'minor' } });
+      expect(tested.fix?.findingIds.length).toBeGreaterThanOrEqual(3);
+      expect(untested.fix).toBeUndefined();
+      expect(untested.own['undici']).toBe('ABSTAIN_MINOR_REQUIRES_TESTS');
+    });
+  });
+
   it('a patch that resolves from a foreign registry is discarded and the survivors are rebuilt', async () => {
     const repo = buildRepo('dep-vulnerable', {
       headFiles: npmProject({ json5: '^2.2.1', 'ansi-regex': '5.0.0' }, '2022-11-01'),

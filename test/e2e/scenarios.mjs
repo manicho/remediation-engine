@@ -1156,6 +1156,77 @@ export function buildScenarios(login) {
           ];
         },
       },
+      S51: {
+        title: 'A direct dependency is updated because of one it pins, without tests',
+        // concurrently 9.2.4 pins shell-quote 1.9.0 exactly; its next patch brings the fixed one.
+        files: () => npmFiles({ concurrently: '9.2.4' }, '2026-11-10'),
+        check: (c) => {
+          const fix = c.record?.remediations.find((r) => r.plan.packageName === 'concurrently');
+          return [
+            ...must(
+              fix?.status === 'verified' && fix.plan.jump === 'patch',
+              `concurrently is updated with a patch step (got: ${fix?.discardCode ?? fix?.status} ${fix?.plan.to})`,
+            ),
+            ...must(
+              decisionFor(c.record, 'shell-quote')?.plan?.packageName === 'concurrently',
+              'shell-quote is fixed with it',
+            ),
+            ...must(
+              secondPr(c)?.body?.includes('brings `shell-quote@1.9.0` along'),
+              'the second pull request says why',
+            ),
+          ];
+        },
+      },
+      S52: {
+        title: 'A minor step of a direct dependency fixes several it pins',
+        files: () =>
+          npmFiles({ wrangler: '4.119.0' }, '2026-08-20', { scripts: { test: nodeScript('') } }),
+        check: (c) => {
+          const fix = c.record?.remediations.find((r) => r.plan.packageName === 'wrangler');
+          return [
+            ...must(
+              fix?.status === 'verified' && fix.plan.jump === 'minor',
+              `wrangler is updated with a minor step (got: ${fix?.discardCode ?? fix?.status} ${fix?.plan.to})`,
+            ),
+            ...must(
+              ['undici', 'ws', 'sharp'].every((name) =>
+                fix?.findingIds.includes(decisionFor(c.record, name)?.findingId),
+              ),
+              'undici, ws and sharp are credited to it',
+            ),
+            ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+          ];
+        },
+      },
+      S53: {
+        title: 'Such an update breaks the tests and the other fixes survive',
+        // Passes on the original head, fails once concurrently is updated.
+        files: () =>
+          npmFiles({ concurrently: '9.2.4', json5: '2.2.1' }, '2026-11-10', {
+            scripts: {
+              test: nodeScript(
+                "process.exit(require('./node_modules/concurrently/package.json').version==='9.2.4'?0:1)",
+              ),
+            },
+          }),
+        check: (c) => [
+          ...must(
+            outcomeOf(c.record, 'concurrently') === 'DISCARD_COMBINED_REGRESSION',
+            `concurrently is discarded (got: ${outcomeOf(c.record, 'concurrently')})`,
+          ),
+          ...must(outcomeOf(c.record, 'json5') === 'verified', 'json5 is remediated'),
+          ...must(
+            dynamic(c.record)?.endsWith('V10 Passed OK'),
+            `the tests passed without it (got: ${dynamic(c.record)})`,
+          ),
+          ...must(
+            c.comment?.includes('only without the update of `concurrently`'),
+            'the report says so',
+          ),
+          ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+        ],
+      },
       S9: {
         title: 'Combined fixes cause a test regression',
         // Passes on the original head, fails once ansi-regex is bumped.
