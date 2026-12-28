@@ -59,7 +59,8 @@ El resultado llega a `publish` en el campo `withoutParentUpdates`. Lo escribe el
 
 ## Consecuencias
 
-- Se arreglan vulnerabilidades que antes solo se informaban. A cambio, el PR puede cambiar `package.json` por una vulnerabilidad que no es de esa dependencia.
+- Se arreglan vulnerabilidades que antes solo se informaban. En los 14 PRs de la réplica con dependencias transitivas sin arreglar, los hallazgos con un arreglo que pasa las verificaciones estáticas suben de 34 a 45, y ninguno se pierde. En dos de ellos se ejecutaron además el build, los tipos y los tests del proyecto con las actualizaciones puestas, y pasaron. Son menos que los 21 de la simulación porque algunas actualizaciones traen vulnerabilidades nuevas, no caben en el límite de tamaño o dejan otra versión vulnerable.
+- El PR de arreglo puede cambiar `package.json` por una vulnerabilidad que no es de esa dependencia.
 - Un parche de una dependencia directa puede traer un salto minor o major de otra transitiva. Ya ocurría al actualizar una dependencia directa por una vulnerabilidad propia.
 - `analyze` puede tardar hasta unos 3 minutos más, solo cuando hay casos así. `verify-dynamic` puede repetir las comprobaciones una vez más, dentro del mismo `verification.timeoutMinutes`.
 - Si un salto minor se descarta porque el código original ya fallaba, las actualizaciones de este tipo que van detrás también se descartan, porque dependen de él.
