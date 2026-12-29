@@ -1298,8 +1298,8 @@ export function buildScenarios(login) {
           ...must(
             secondPr(c)?.state === 'open' &&
               secondPr(c).files.every((f) => !f.startsWith('services/')) &&
-              !secondPr(c).body?.includes('services/api'),
-            'the second pull request is about the root only',
+              /^\| Check \| `json5@[\d.]+` \| Combined \|$/m.test(secondPr(c).body ?? ''),
+            'the second pull request changes the root only and shows its checks only',
           ),
           ...must(
             ['Repository root', '`services/api`'].every((p) => c.comment?.includes(`- ${p}: V8`)),
