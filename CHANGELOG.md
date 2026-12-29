@@ -7,6 +7,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-28
+
 ### Added
 
 - Build, typecheck and tests now run in every npm project that has fixes, not only in the one at the
