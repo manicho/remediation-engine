@@ -74,7 +74,7 @@ agent:
 
 Se aplica la primera que encaja, en ese orden. Si el modelo barato no está disponible, rechaza la petición, no da una respuesta válida o propone un cambio que no pasa la comprobación previa (V2–V4 sobre la función), el motor pregunta una vez a `agent.model`. Si declina, el motor se abstiene. Los reintentos y los escalados cuentan para el límite de `2 × codeRemediation.sqli.maxPerPullRequest` peticiones por PR, y una clave rechazada detiene todas las peticiones.
 
-Por defecto solo se reparte `typescript`, la única clase en la que Sonnet 5.6 igualó los arreglos de Opus 5.6 por menos de la mitad de coste y sin arreglos erróneos. En las demás clases, menos `multi-query`, tampoco tuvo erróneos, pero costó algo más de la mitad. En `multi-query` publicó uno en 15 intentos ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)). Sonnet 5.5 y Haiku 5.5 publicaron arreglos erróneos en todas las clases. El registro y el informe indican la clase y el modelo de cada propuesta.
+Por defecto solo se reparte `typescript`, la única clase en la que Sonnet 5.6 igualó los arreglos de Opus 5.6 por menos de la mitad de coste y sin arreglos erróneos. En las demás clases, menos `multi-query`, tampoco tuvo erróneos, pero costó algo más de la mitad. En `multi-query` publicó uno en 15 intentos ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)). Sonnet 5.5 y Haiku 5.5 publicaron arreglos erróneos en todas las clases con el prompt de v1.1. Con el actual, Haiku 5.5 los sigue produciendo en cuatro de las seis ([sexta medición](comparativa-modelos-sqli.md#sexta-medición-haiku-55-con-la-regla-l1-c6)). El registro y el informe indican la clase y el modelo de cada propuesta.
 
 ### Falsos positivos
 
