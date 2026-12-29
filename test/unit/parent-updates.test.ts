@@ -363,9 +363,11 @@ describe('which packages need it', () => {
     });
     expect(allowsParentUpdate(facts(), DEFAULT_CONFIG, minor)).toBe(true);
     expect(allowsParentUpdate(facts(), with_({ allowMinor: false }), minor)).toBe(false);
-    for (const f of [facts({ hasTestScript: false }), facts({ projectDir: 'app' })]) {
-      expect(allowsParentUpdate(f, DEFAULT_CONFIG, minor)).toBe(false);
-      expect(allowsParentUpdate(f, DEFAULT_CONFIG, patch)).toBe(true);
+    for (const projectDir of ['', 'app']) {
+      const untested = facts({ projectDir, hasTestScript: false });
+      expect(allowsParentUpdate(facts({ projectDir }), DEFAULT_CONFIG, minor)).toBe(true);
+      expect(allowsParentUpdate(untested, DEFAULT_CONFIG, minor)).toBe(false);
+      expect(allowsParentUpdate(untested, DEFAULT_CONFIG, patch)).toBe(true);
     }
     const dev = { ...patch, group: 'devDependencies' } as const;
     expect(allowsParentUpdate(facts(), with_({ includeDevDependencies: true }), dev)).toBe(true);

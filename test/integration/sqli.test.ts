@@ -4,13 +4,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AnalysisArtifact, CandidatesArtifact } from '../../src/audit/index.ts';
 import type { ProposalsArtifact } from '../../src/audit/index.ts';
-import type { RunRecord } from '../../src/domain/index.ts';
+import type { RunRecord, SqliPlan } from '../../src/domain/index.ts';
 import { ProcessToolRunner } from '../../src/execution/index.ts';
 import type { ToolRunner } from '../../src/execution/index.ts';
 import { main } from '../../src/main.ts';
 import { createLogger, schemaErrors } from '../../src/shared/index.ts';
 import type { BuiltRepo } from '../helpers/repo-builder.ts';
-import { buildRepo } from '../helpers/repo-builder.ts';
+import { buildRepo, lockWith } from '../helpers/repo-builder.ts';
 import { FAKE_TOKEN } from '../helpers/records.ts';
 
 /**
@@ -209,6 +209,31 @@ describe('SQL injection remediation', () => {
     for (const file of ['analysis.json', 'proposals.json', 'remediation-run.json']) {
       expect(readFileSync(join(repo.artifactDir, file), 'utf8')).not.toContain(repo.token);
     }
+  });
+
+  it('checks a fix in the closest npm project above the file (ADR-050)', async () => {
+    const repo = buildRepo('sqli-pg-template', {
+      headFiles: {
+        ...Object.fromEntries(
+          Object.entries(lockWith({})).map(([path, text]) => [`api/${path}`, text]),
+        ),
+        'api/src/orders.js': FILES['src/orders.js'],
+      },
+    });
+    const model = fakeModel(correct);
+    expect(await run(repo, 'analyze')).toBe(0);
+    expect(await run(repo, 'propose', model.fetchImpl, FAKE_TOKEN)).toBe(0);
+    expect(await run(repo, 'verify-static')).toBe(0);
+    const candidates = read<CandidatesArtifact>(repo, 'candidates.json');
+    expect(schemaErrors('candidates', candidates)).toEqual([]);
+    const projects = candidates.remediations.map((r) => {
+      const plan = r.plan as SqliPlan;
+      return [plan.filePath, plan.projectDir, r.status];
+    });
+    expect(projects.sort()).toEqual([
+      ['api/src/orders.js', 'api', 'verified'],
+      ['src/users.js', undefined, 'verified'],
+    ]);
   });
 
   it('S4: without a key, reports the findings and calls nobody', async () => {

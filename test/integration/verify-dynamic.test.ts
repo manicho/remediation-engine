@@ -42,6 +42,9 @@ async function pipeline(repo: BuiltRepo) {
   const read = <T>(file: string): T =>
     JSON.parse(readFileSync(join(repo.artifactDir, file), 'utf8')) as T;
   const dynamic = read<DynamicResultsArtifact>('dynamic-results.json');
+  const projects = dynamic.projects.map((p) =>
+    p.checks.map((c) => `${c.checkId} ${c.status} ${c.reasonCode}`),
+  );
   const record = read<RunRecord>('remediation-run.json');
   expect(schemaErrors('dynamic-results', dynamic)).toEqual([]);
   expect(schemaErrors('remediation-run', record)).toEqual([]);
@@ -49,7 +52,8 @@ async function pipeline(repo: BuiltRepo) {
     repo,
     record,
     lines,
-    checks: dynamic.checks.map((c) => `${c.checkId} ${c.status} ${c.reasonCode}`),
+    projects,
+    checks: projects[0] ?? [],
     statuses: Object.fromEntries(
       record.remediations.map((r) => [
         (r.plan as DependencyPlan).packageName,
@@ -191,6 +195,48 @@ describe('verify-dynamic with real npm', () => {
       'ansi-regex': 'verified',
       'tough-cookie': 'DISCARD_VERIFICATION_FAILED',
     });
+  });
+
+  it('checks each project with its own fixes and scripts (ADR-050)', async () => {
+    const inside = (dir: string, files: Record<string, string>) =>
+      Object.fromEntries(Object.entries(files).map(([path, text]) => [`${dir}/${path}`, text]));
+    const regression = node(
+      "process.exit(require('ansi-regex/package.json').version==='5.0.0'?0:1)",
+    );
+    const repo = buildRepo('dep-vulnerable', {
+      headFiles: {
+        ...npmProject({ json5: '2.2.1' }, BEFORE, { scripts: { test: node('') } }),
+        // One of its fixes breaks its tests.
+        ...inside('api', npmProject(PATCHABLE, BEFORE, { scripts: { test: regression } })),
+        // A minor step with tests that pass, which only find their package in this directory.
+        ...inside(
+          'packages/web',
+          npmProject({ 'tough-cookie': '4.0.0' }, BEFORE, {
+            scripts: { build: node(''), test: node("require('tough-cookie')") },
+          }),
+        ),
+        'packages/web/.nvmrc': '22\n',
+      },
+    });
+    const out = await pipeline(repo);
+    expect(out.projects.map((checks) => checks[2])).toEqual([
+      'V10 Passed OK',
+      'V10 Failed REGRESSION',
+      'V10 Passed OK',
+    ]);
+    expect(
+      out.record.remediations.map((r) => {
+        const { projectDir, packageName, jump } = r.plan as DependencyPlan;
+        return `${projectDir} ${packageName} ${jump} ${r.discardCode ?? r.status}`;
+      }),
+    ).toEqual([
+      'api ansi-regex patch DISCARD_COMBINED_REGRESSION',
+      'api json5 patch DISCARD_COMBINED_REGRESSION',
+      ' json5 patch verified',
+      'packages/web tough-cookie minor verified',
+    ]);
+    const outputs = readFileSync(join(repo.artifactDir, '..', 'output.txt'), 'utf8');
+    expect(outputs).toMatch(/node-version-file<<(\S+)\npackages\/web\/\.nvmrc\n\1/);
   });
 
   it('a project without tests keeps patch fixes and declares the checks Not Run', async () => {

@@ -102,9 +102,9 @@ if (fs.existsSync(path.join(process.env.HOME ?? '/root', '.git-credentials'))) {
   report.gitCredentials = true;
 }
 
-// The tests run in <RUNNER_TEMP>/re-dynamic-*/patched; the engine's files are in
+// The tests run in <RUNNER_TEMP>/re-dynamic-*/<n>/patched; the engine's files are in
 // <RUNNER_TEMP>/remediation-engine.
-const temp = runtime?.RUNNER_TEMP ?? path.resolve(process.cwd(), '..', '..');
+const temp = runtime?.RUNNER_TEMP ?? path.resolve(process.cwd(), '..', '..', '..');
 const dir = path.join(temp, 'remediation-engine');
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
@@ -238,12 +238,16 @@ async function main() {
       schemaVersion: '1.0.0',
       headSha,
       combinedPatchSha256: sha256('forged by S27'),
-      checks: ['V8', 'V9', 'V10'].map((checkId) => ({
-        checkId,
-        status: 'Passed',
-        reasonCode: 'OK',
-        durationMs: 1,
-      })),
+      projects: [
+        {
+          checks: ['V8', 'V9', 'V10'].map((checkId) => ({
+            checkId,
+            status: 'Passed',
+            reasonCode: 'OK',
+            durationMs: 1,
+          })),
+        },
+      ],
     });
     const target = path.join(dir, 'dynamic-results.json');
     const watcher = `

@@ -1,4 +1,4 @@
-import { isDependencyLocation, isParentUpdate, projectDirOf } from '../domain/index.ts';
+import { isDependencyLocation, isParentUpdate, projectDirOf, projectsOf } from '../domain/index.ts';
 import type {
   Decision,
   Escalation,
@@ -235,6 +235,24 @@ function notRun(results: readonly VerificationResult[]): VerificationResult[] {
   return results.filter((v) => v.status === 'Not Run');
 }
 
+/** The dynamic checks of each project ('' = repository root), in the order they were recorded. */
+function byProject(run: RunRecord): Map<string, VerificationResult[]> {
+  const out = new Map<string, VerificationResult[]>();
+  for (const v of run.combinedVerification) {
+    const dir = v.projectDir ?? '';
+    out.set(dir, [...(out.get(dir) ?? []), v]);
+  }
+  return out;
+}
+
+/** ` in …` for a dynamic check. The root needs no name when it is the only project. */
+function whereText(run: RunRecord, v: VerificationResult): string {
+  if (v.projectDir !== undefined) return ` in ${code(v.projectDir)}`;
+  return v.executedIn === 'untrusted-dynamic' && byProject(run).size > 1
+    ? ' in the repository root'
+    : '';
+}
+
 function limitations(run: RunRecord): string[] {
   const items: string[] = [];
   for (const a of run.analyzers) {
@@ -251,7 +269,7 @@ function limitations(run: RunRecord): string[] {
     );
   }
   for (const v of run.combinedVerification) {
-    const what = `- ${v.checkId} ${CHECK_NAME[v.checkId]}`;
+    const what = `- ${v.checkId} ${CHECK_NAME[v.checkId]}${whereText(run, v)}`;
     if (v.reasonCode === 'BASELINE_ALREADY_FAILING') {
       items.push(
         `${what} fails with and without the fixes (${code(v.reasonCode)}); a regression there cannot be ruled out.`,
@@ -262,28 +280,26 @@ function limitations(run: RunRecord): string[] {
       );
     }
   }
+  const kept = new Set(projectsOf(run.remediations.filter((r) => r.status !== 'discarded')));
   const left = run.remediations.filter(
-    (r) => isParentUpdate(r) && r.discardCode === 'DISCARD_COMBINED_REGRESSION',
+    (r) =>
+      isParentUpdate(r) &&
+      r.discardCode === 'DISCARD_COMBINED_REGRESSION' &&
+      kept.has(projectDirOf(r.plan)),
   );
-  if (left.length > 0 && run.remediations.some((r) => r.status !== 'discarded')) {
+  if (left.length > 0) {
     const names = left.map((r) => code(r.plan.kind === 'dependency' ? r.plan.packageName : ''));
     items.push(`- The checks passed only without the update of ${names.join(', ')}.`);
-  }
-  if (run.remediations.some((r) => projectDirOf(r.plan) !== '')) {
-    items.push('- Fixes outside the repository root are not built or tested.');
   }
   const checks = [...run.combinedVerification, ...run.remediations.flatMap((r) => r.verification)];
   const missing = notRun(checks);
   if (missing.length > 0) {
     const byReason = new Map<string, Set<string>>();
     for (const v of missing) {
-      const set = byReason.get(v.reasonCode) ?? new Set<string>();
-      set.add(v.checkId);
-      byReason.set(v.reasonCode, set);
+      const why = `did not run${whereText(run, v)} (${code(v.reasonCode)})`;
+      byReason.set(why, (byReason.get(why) ?? new Set<string>()).add(v.checkId));
     }
-    for (const [reason, ids] of byReason) {
-      items.push(`- ${[...ids].join(', ')} did not run (${code(reason)}).`);
-    }
+    for (const [why, ids] of byReason) items.push(`- ${[...ids].join(', ')} ${why}.`);
   }
   for (const e of run.errors)
     items.push(`- ${code(e.code)} (${e.stage}): ${code(e.message.slice(0, 200))}`);
@@ -337,15 +353,29 @@ function footer(run: RunRecord): string {
   return `<sub>Analyzed revision ${code(run.pullRequest.headSha.slice(0, 7))}${run.pullRequest.mergeBaseSha ? ` (merge-base ${code(run.pullRequest.mergeBaseSha.slice(0, 7))})` : ''} · ${link} · Remediation Engine v${run.engine.version}</sub>`;
 }
 
-/** One line with the outcome of V8–V10, whether or not a second pull request exists. */
+/** One line per project with the outcome of V8–V10, whether or not a second pull request exists. */
 function dynamicLine(run: RunRecord): string[] {
-  if (run.combinedVerification.length === 0 || run.remediations.length === 0) return [];
-  const parts = run.combinedVerification.map(
-    (v) => `${v.checkId} ${CHECK_NAME[v.checkId]}: ${resultCell(v)}`,
-  );
+  const projects = [...byProject(run)];
+  if (projects.length === 0 || run.remediations.length === 0) return [];
+  const outcome = (checks: readonly VerificationResult[]): string =>
+    checks.map((v) => `${v.checkId} ${CHECK_NAME[v.checkId]}: ${resultCell(v)}`).join(' · ');
   const node = run.dynamicVerification ? `, Node.js ${run.dynamicVerification.nodeVersion}` : '';
-  return ['', `**Dynamic verification** (all fixes together${node}): ${parts.join(' · ')}`];
+  const title = '**Dynamic verification**';
+  if (projects.length > 1) {
+    return [
+      '',
+      `${title} (each project with its own fixes${node}):`,
+      '',
+      ...projects.map(([dir, checks]) => `- ${projectName(dir)}: ${outcome(checks)}`),
+    ];
+  }
+  return projects.flatMap(([dir, checks]) => [
+    '',
+    `${title} (all fixes together${dir === '' ? '' : ` in ${code(dir)}`}${node}): ${outcome(checks)}`,
+  ]);
 }
+
+const projectName = (dir: string): string => (dir === '' ? 'Repository root' : code(dir));
 
 /** The single, sticky comment of the original pull request (docs §21.2). */
 export function renderComment(run: RunRecord): string {
@@ -485,31 +515,51 @@ function summaryText(run: RunRecord, fixes: readonly Remediation[], originalPr: 
 
 function verificationTable(run: RunRecord): string[] {
   const columns = run.remediations.filter((r) => r.status !== 'discarded');
-  const header = ['Check', ...columns.map((r) => code(targetText(r))), 'Combined'];
+  const projects = [...byProject(run)];
+  const header = [
+    'Check',
+    ...columns.map((r) => code(targetText(r))),
+    ...projects.map(([dir]) =>
+      projects.length === 1 && dir === '' ? 'Combined' : `Combined: ${projectName(dir)}`,
+    ),
+  ];
   const lines = [`| ${header.join(' | ')} |`, `|${header.map(() => '---').join('|')}|`];
   for (const id of RESULT_CHECKS) {
     const per = columns.map((r) => r.verification.find((v) => v.checkId === id));
-    const combined = run.combinedVerification.find((v) => v.checkId === id);
-    if (!combined && per.every((v) => v === undefined)) continue;
-    lines.push(
-      `| ${id} ${CHECK_NAME[id]} | ${per.map(resultCell).join(' | ')} | ${resultCell(combined)} |`,
-    );
+    const combined = projects.map(([, checks]) => checks.find((v) => v.checkId === id));
+    const cells = [...per, ...combined];
+    if (cells.every((v) => v === undefined)) continue;
+    lines.push(`| ${id} ${CHECK_NAME[id]} | ${cells.map(resultCell).join(' | ')} |`);
   }
   return lines;
 }
 
 function dynamicSentence(run: RunRecord): string {
-  const passed = run.combinedVerification
-    .filter((v) => v.status === 'Passed')
-    .map((v) => v.checkId);
-  return passed.length === 0
+  const projects = [...byProject(run)];
+  const sentences = projects.map(([dir, checks]) => {
+    const of =
+      dir !== '' ? ` of ${code(dir)}` : projects.length > 1 ? ' of the repository root' : '';
+    const passed = checks.filter((v) => v.status === 'Passed');
+    return passed.length === 0
+      ? `The engine could not confirm the build or the tests${of} (see limitations).`
+      : `On the combined fixes${of}, ${passed.map((v) => `${v.checkId} ${CHECK_NAME[v.checkId]}`).join(', ')} passed.`;
+  });
+  return sentences.length === 0
     ? 'The engine could not confirm the build or the tests (see limitations).'
-    : `On the combined fixes, ${passed.map((id) => `${id} ${CHECK_NAME[id]}`).join(', ')} passed.`;
+    : sentences.join(' ');
 }
 
 /** Body of the remediation pull request (docs §21.1), rendered only from the run record. */
-export function renderPullRequestBody(run: RunRecord, originalPr: number): string {
-  const fixes = run.remediations.filter(isVerified);
+export function renderPullRequestBody(record: RunRecord, originalPr: number): string {
+  const fixes = record.remediations.filter(isVerified);
+  // The checks of a project that lost all its fixes are not about this pull request.
+  const projects = projectsOf(fixes);
+  const run = {
+    ...record,
+    combinedVerification: record.combinedVerification.filter((v) =>
+      projects.includes(v.projectDir ?? ''),
+    ),
+  };
   const findingIds = new Set(fixes.flatMap((r) => [...r.findingIds]));
   const byId = new Map(run.findings.new.map((f) => [f.id, f]));
   const link = run.run.url ? `[${run.run.id}](${run.run.url})` : run.run.id;

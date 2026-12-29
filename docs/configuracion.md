@@ -18,9 +18,9 @@
 | `codeRemediation.sqli.maxPerPullRequest` | `5` | 0–5 | Arreglos que se piden al modelo por PR. |
 | `detection.xss`, `detection.commandInjection`, `detection.pathTraversal`, `detection.secrets` | `true` | booleano | Activa cada categoría. |
 | `paths.exclude` | tests, `vendor`, `dist`, `*.min.js` y generados | lista de patrones | Rutas que no se analizan. Sustituye a la lista por defecto. |
-| `verification.buildCommand` | `npm run build`, si existe | texto | Comando de build. |
-| `verification.testCommand` | `npm test`, si existe | texto | Comando de tests. |
-| `verification.timeoutMinutes` | `15` | 1–30 | Tiempo máximo de instalación, build, comprobación de tipos y tests. |
+| `verification.buildCommand` | `npm run build`, si existe | texto | Comando de build de la raíz. Los subproyectos usan su propio script. |
+| `verification.testCommand` | `npm test`, si existe | texto | Comando de tests de la raíz. Los subproyectos usan su propio script. |
+| `verification.timeoutMinutes` | `15` | 1–30 | Tiempo máximo de instalación, build, comprobación de tipos y tests. Se reparte entre los proyectos con arreglos. |
 | `agent.model` | `claude-opus-5-6` | ID de modelo | Necesita [retención de datos de 30 días](#modelo-y-retención-de-datos). Otros modelos se equivocaron más ([comparativa](comparativa-modelos-sqli.md)). |
 | `agent.effort` | `low` | `low`, `medium`, `high` | Esfuerzo del modelo. |
 | `agent.routing.enabled` | `false` | booleano | Activa el [reparto por clase de caso](#reparto-por-clase-de-caso). |

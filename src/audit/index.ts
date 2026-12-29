@@ -6,8 +6,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
-  DynamicCheck,
   EffectiveConfig,
+  ProjectChecks,
   ProposalOutcome,
   ProviderUsage,
   PublicationRecord,
@@ -79,9 +79,8 @@ export interface DynamicResultsArtifact {
   readonly combinedPatchSha256: string;
   /** Version of Node.js the install, build and tests ran with (`x.y.z`). */
   readonly nodeVersion?: string;
-  /** The checks only passed without the updates made for another package (ADR-049). */
-  readonly withoutParentUpdates?: true;
-  readonly checks: readonly DynamicCheck[];
+  /** One entry per project with verified fixes, in the order of `projectsOf` (ADR-050). */
+  readonly projects: readonly ProjectChecks[];
 }
 
 /** Integrity manifest of a chain of remediations (docs §9.2, `verify-static` step 5). */

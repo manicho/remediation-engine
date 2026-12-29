@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ARTIFACT_FILES, writeArtifact } from '../../src/audit/index.ts';
 import { DEFAULT_CONFIG } from '../../src/config/index.ts';
-import type { DynamicCheck, Remediation } from '../../src/domain/index.ts';
+import type { DynamicCheck, ProjectChecks, Remediation } from '../../src/domain/index.ts';
 import { ProcessToolRunner } from '../../src/execution/index.ts';
 import type { ToolCommand, Workspace } from '../../src/execution/index.ts';
 import { main } from '../../src/main.ts';
@@ -66,7 +66,7 @@ const dynamicResults = (results: readonly DynamicCheck[]) => ({
   schemaVersion: '1.0.0',
   headSha: 'a'.repeat(40),
   combinedPatchSha256: 'b'.repeat(64),
-  checks: results,
+  projects: [{ checks: results }],
 });
 
 const verdicts = (rs: readonly Remediation[]) => rs.map((r) => r.discardCode ?? r.status);
@@ -74,13 +74,13 @@ const set = [remediation('a', 'patch'), remediation('b', 'minor')];
 
 describe('Rule R', () => {
   it('keeps everything when build and tests pass, recording V8 and V10 on the minor step', () => {
-    const out = applyDynamicRules(set, checks(['Passed', 'OK'], ['Passed', 'OK']));
+    const out = applyDynamicRules(set, [{ checks: checks(['Passed', 'OK'], ['Passed', 'OK']) }]);
     expect(verdicts(out.remediations)).toEqual(['verified', 'verified']);
     expect(out.remediations[1]?.verification.map((v) => v.checkId)).toEqual(['V1', 'V8', 'V10']);
   });
 
   it.each(['REGRESSION', 'TIMEOUT'] as const)('discards all on a blocking %s', (reason) => {
-    const out = applyDynamicRules(set, checks(['Passed', 'OK'], ['Failed', reason]));
+    const out = applyDynamicRules(set, [{ checks: checks(['Passed', 'OK'], ['Failed', reason]) }]);
     expect(verdicts(out.remediations)).toEqual([
       'DISCARD_COMBINED_REGRESSION',
       'DISCARD_COMBINED_REGRESSION',
@@ -88,10 +88,9 @@ describe('Rule R', () => {
   });
 
   it('a failing baseline drops only the minor step and withdraws what passed on the whole set', () => {
-    const out = applyDynamicRules(
-      set,
-      checks(['Passed', 'OK'], ['Failed', 'BASELINE_ALREADY_FAILING']),
-    );
+    const out = applyDynamicRules(set, [
+      { checks: checks(['Passed', 'OK'], ['Failed', 'BASELINE_ALREADY_FAILING']) },
+    ]);
     expect(verdicts(out.remediations)).toEqual(['verified', 'DISCARD_VERIFICATION_FAILED']);
     expect(out.combinedVerification.map((v) => `${v.checkId} ${v.reasonCode}`)).toEqual([
       'V8 VERIFIED_ON_DIFFERENT_SET',
@@ -135,7 +134,7 @@ describe('a command that runs out of time with the fixes', () => {
       } as unknown as Workspace;
     };
     let clock = 0;
-    const { checks: results } = await verifyDynamic({
+    const [project] = await verifyDynamic({
       head: checkout(join(root, 'head')),
       headSha: 'a'.repeat(40),
       scratchDir: root,
@@ -161,7 +160,7 @@ describe('a command that runs out of time with the fixes', () => {
         },
       },
     });
-    return results.map((c) => `${c.checkId} ${c.status} ${c.reasonCode}`);
+    return (project?.checks ?? []).map((c) => `${c.checkId} ${c.status} ${c.reasonCode}`);
   };
 
   type Needs = Record<'npm ci' | 'build' | 'npm test', number>;
@@ -245,7 +244,7 @@ describe('the typecheck of the project (ADR-047)', () => {
       } as unknown as Workspace;
     };
     const commands: string[] = [];
-    const { checks: results } = await verifyDynamic({
+    const [project] = await verifyDynamic({
       head: checkout(join(root, 'head')),
       headSha: 'a'.repeat(40),
       scratchDir: root,
@@ -273,7 +272,7 @@ describe('the typecheck of the project (ADR-047)', () => {
         },
       },
     });
-    const v9 = results.find((c) => c.checkId === 'V9');
+    const v9 = project?.checks.find((c) => c.checkId === 'V9');
     return { v9: `${v9?.status} ${v9?.reasonCode}`, commands };
   };
   const SCRIPT = { typecheck: 'tsc -p config' };
@@ -384,7 +383,7 @@ describe('a failure that does not repeat (ADR-048)', () => {
     };
     const commands: string[] = [];
     let clock = 0;
-    const { checks: results, withoutParentUpdates } = await verifyDynamic({
+    const [project] = await verifyDynamic({
       head: checkout(join(root, 'head')),
       headSha: 'a'.repeat(40),
       scratchDir: root,
@@ -421,13 +420,15 @@ describe('a failure that does not repeat (ADR-048)', () => {
         },
       },
     });
+    const results = project?.checks ?? [];
     return {
       checks: results.map((c) => `${c.checkId} ${c.status} ${c.reasonCode}`),
       ms: results.map((c) => c.durationMs),
       retry: commands.filter((c) => c.startsWith('retry')).map((c) => c.slice(7)),
       applied,
       results,
-      withoutParentUpdates,
+      project: project as ProjectChecks,
+      withoutParentUpdates: project?.withoutParentUpdates,
       passes: [...new Set(commands.map((c) => c.split(':')[0]))],
     };
   };
@@ -449,7 +450,7 @@ describe('a failure that does not repeat (ADR-048)', () => {
     expect(test.retry).toEqual(['npm ci', 'build', 'npm test']);
     expect(test.ms).toEqual([2, 1, 5]);
 
-    const kept = applyDynamicRules(set, build.results);
+    const kept = applyDynamicRules(set, [build.project]);
     expect(verdicts(kept.remediations)).toEqual(['verified', 'verified']);
     expect(kept.combinedVerification[0]?.evidence.summary).toBe(
       'Install and build failed once on the patched code and passed when repeated.',
@@ -527,10 +528,10 @@ describe('a failure that does not repeat (ADR-048)', () => {
       expect(out.withoutParentUpdates).toBe(true);
       expect(out.passes).toEqual(['patched', 'baseline', 'retry', 'patched alone']);
       expect(out.applied).toEqual(['patched', 'patched', 'retry', 'retry', 'patched']);
-      const judged = applyDynamicRules(fixes, out.results, out.withoutParentUpdates);
+      const judged = applyDynamicRules(fixes, [out.project]);
       expect(verdicts(judged.remediations)).toEqual(['verified', 'DISCARD_COMBINED_REGRESSION']);
       expect(judged.combinedVerification.map((v) => v.status)).toEqual(Array(3).fill('Passed'));
-      const written = { ...dynamicResults(out.results), withoutParentUpdates: true };
+      const written = { ...dynamicResults([]), projects: [out.project] };
       expect(schemaErrors('dynamic-results', written)).toEqual([]);
     });
 

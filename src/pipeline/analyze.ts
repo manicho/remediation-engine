@@ -25,7 +25,7 @@ import type {
   SqliContext,
   SqliFacts,
 } from '../domain/index.ts';
-import { isDependencyLocation, pullRequestOrigin } from '../domain/index.ts';
+import { enclosingProject, isDependencyLocation, pullRequestOrigin } from '../domain/index.ts';
 import { Workspace } from '../execution/index.ts';
 import {
   appendStepSummary,
@@ -528,6 +528,7 @@ async function assessSqliFindings(
   const facts = new Map<string, SqliFacts>();
   const contexts = new Map<string, SqliContext>();
   if (sqli.length === 0) return { facts, contexts };
+  const lockfiles = await ws.listFiles('package-lock.json', '*/package-lock.json');
   const gitleaksBin = await (await installTools(ctx)).install('gitleaks');
   const gitleaks = new GitleaksAnalyzer({
     binaryPath: gitleaksBin.path,
@@ -572,7 +573,11 @@ async function assessSqliFindings(
       );
       continue;
     }
-    facts.set(f.id, assessed.facts);
+    const projectDir = enclosingProject(filePath, lockfiles);
+    facts.set(f.id, {
+      ok: true,
+      plan: { ...assessed.facts.plan, ...(projectDir === '' ? {} : { projectDir }) },
+    });
     contexts.set(f.id, assessed.context);
   }
   return { facts, contexts };

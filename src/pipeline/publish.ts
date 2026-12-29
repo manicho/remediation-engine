@@ -13,6 +13,7 @@ import type {
   CandidatesArtifact,
   DynamicResultsArtifact,
 } from '../audit/index.ts';
+import { projectsOf } from '../domain/index.ts';
 import type {
   ProviderUsage,
   PublicationRecord,
@@ -168,9 +169,8 @@ async function finalCandidates(
   dynamicMs?: number;
   nodeVersion?: string;
 }> {
-  if (analysis.mode !== 'FULL' || !candidates?.remediations.some((r) => r.status === 'verified')) {
-    return { candidates };
-  }
+  const verified = candidates?.remediations.filter((r) => r.status === 'verified') ?? [];
+  if (analysis.mode !== 'FULL' || !candidates || verified.length === 0) return { candidates };
   const dir = getInput(ctx.env, 'dynamic-dir');
   let results: DynamicResultsArtifact | undefined;
   if (dir && (await exists(join(dir, ARTIFACT_FILES['dynamic-results'])))) {
@@ -181,7 +181,8 @@ async function finalCandidates(
     );
     if (
       results.headSha !== candidates.headSha ||
-      results.combinedPatchSha256 !== candidates.manifest.combinedPatchSha256
+      results.combinedPatchSha256 !== candidates.manifest.combinedPatchSha256 ||
+      results.projects.length !== projectsOf(verified).length
     ) {
       throw new EngineError(
         'ARTIFACT_SCHEMA_INVALID',
@@ -192,9 +193,15 @@ async function finalCandidates(
   return {
     candidates: {
       ...candidates,
-      ...applyDynamicRules(candidates.remediations, results?.checks, results?.withoutParentUpdates),
+      ...applyDynamicRules(candidates.remediations, results?.projects),
     },
-    ...(results ? { dynamicMs: results.checks.reduce((ms, c) => ms + c.durationMs, 0) } : {}),
+    ...(results
+      ? {
+          dynamicMs: results.projects
+            .flatMap((p) => p.checks)
+            .reduce((ms, c) => ms + c.durationMs, 0),
+        }
+      : {}),
     ...(results?.nodeVersion ? { nodeVersion: results.nodeVersion } : {}),
   };
 }

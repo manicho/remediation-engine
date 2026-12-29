@@ -187,10 +187,16 @@ const decisionFor = (record, pkg) =>
     return f?.location?.packageName === pkg;
   });
 
-/** `V8 Passed OK, V9 …`: the outcome of the dynamic checks of a run. */
-const dynamic = (record) =>
-  record?.combinedVerification.map((v) => `${v.checkId} ${v.status} ${v.reasonCode}`).join(', ') ??
-  '';
+/** The same files inside `dir`: a project of its own, next to the one at the root. */
+const inProject = (dir, files) =>
+  Object.fromEntries(Object.entries(files).map(([path, text]) => [`${dir}/${path}`, text]));
+
+/** `V8 Passed OK, V9 …`: the outcome of the dynamic checks of a project of the run. */
+const dynamic = (record, projectDir) =>
+  record?.combinedVerification
+    .filter((v) => v.projectDir === projectDir)
+    .map((v) => `${v.checkId} ${v.status} ${v.reasonCode}`)
+    .join(', ') ?? '';
 
 const outcomeOf = (record, pkg) => {
   const r = record?.remediations.find((x) => x.plan.packageName === pkg);
@@ -1223,6 +1229,121 @@ export function buildScenarios(login) {
           ...must(
             c.comment?.includes('only without the update of `concurrently`'),
             'the report says so',
+          ),
+          ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+        ],
+      },
+      S54: {
+        title: 'A minor step in a subproject whose build and tests pass',
+        // The tests only find the package in the directory of the subproject.
+        files: () =>
+          inProject(
+            'services/api',
+            npmFiles(MINOR, '2022-11-01', {
+              scripts: { build: nodeScript(''), test: nodeScript("require('tough-cookie')") },
+            }),
+          ),
+        check: (c) => [
+          ...must(
+            dynamic(c.record, 'services/api') ===
+              'V8 Passed OK, V9 Not Applicable NO_TSCONFIG, V10 Passed OK',
+            `the subproject is built and tested (got: ${dynamic(c.record, 'services/api')})`,
+          ),
+          ...must(!dynamic(c.record), 'the root, which has no fixes, is not checked'),
+          ...must(
+            ['ansi-regex', 'tough-cookie'].every((p) => outcomeOf(c.record, p) === 'verified'),
+            'the patch and the minor steps are verified',
+          ),
+          ...must(
+            secondPr(c)?.state === 'open' &&
+              secondPr(c).files.every((f) => f.startsWith('services/api/')) &&
+              secondPr(c).body?.includes('Combined: `services/api`'),
+            'the second pull request changes the subproject only and says where it was tested',
+          ),
+          ...must(
+            c.comment?.includes('all fixes together in `services/api`'),
+            'the comment names the subproject',
+          ),
+        ],
+      },
+      S55: {
+        title: 'A regression in a subproject leaves the fixes of the root alone',
+        files: () => ({
+          ...npmFiles({ json5: '2.2.1' }, '2022-11-01', { scripts: { test: nodeScript('') } }),
+          ...inProject(
+            'services/api',
+            npmFiles({ 'ansi-regex': '5.0.0' }, '2022-11-01', {
+              scripts: {
+                test: nodeScript(
+                  "process.exit(require('ansi-regex/package.json').version==='5.0.0'?0:1)",
+                ),
+              },
+            }),
+          ),
+        }),
+        check: (c) => [
+          ...must(
+            dynamic(c.record, 'services/api').endsWith('V10 Failed REGRESSION'),
+            `the subproject has a regression (got: ${dynamic(c.record, 'services/api')})`,
+          ),
+          ...must(
+            dynamic(c.record).endsWith('V10 Passed OK'),
+            `the tests of the root pass (got: ${dynamic(c.record)})`,
+          ),
+          ...must(
+            outcomeOf(c.record, 'ansi-regex') === 'DISCARD_COMBINED_REGRESSION',
+            'the fix of the subproject is discarded',
+          ),
+          ...must(outcomeOf(c.record, 'json5') === 'verified', 'the fix of the root is verified'),
+          ...must(
+            secondPr(c)?.state === 'open' &&
+              secondPr(c).files.every((f) => !f.startsWith('services/')) &&
+              /^\| Check \| `json5@[\d.]+` \| Combined \|$/m.test(secondPr(c).body ?? ''),
+            'the second pull request changes the root only and shows its checks only',
+          ),
+          ...must(
+            ['Repository root', '`services/api`'].every((p) => c.comment?.includes(`- ${p}: V8`)),
+            'the comment has the results of both projects',
+          ),
+        ],
+      },
+      S56: {
+        title: 'A subproject without tests keeps its patch steps only',
+        files: () => inProject('services/api', npmFiles(MINOR, '2022-11-01')),
+        check: (c) => [
+          ...must(
+            dynamic(c.record, 'services/api').endsWith('V10 Not Run NO_TEST_SCRIPT'),
+            `it has no tests (got: ${dynamic(c.record, 'services/api')})`,
+          ),
+          ...must(
+            outcomeOf(c.record, 'ansi-regex') === 'verified' && secondPr(c)?.state === 'open',
+            'the patch step is published',
+          ),
+          ...must(
+            decisionFor(c.record, 'tough-cookie')?.code === 'ABSTAIN_MINOR_REQUIRES_TESTS',
+            `the minor step is not tried (got: ${decisionFor(c.record, 'tough-cookie')?.code})`,
+          ),
+          ...must(
+            c.comment?.includes('V10 did not run in `services/api`'),
+            'the comment says the fixes are not tested',
+          ),
+        ],
+      },
+      S57: {
+        title: 'A subproject is tested with the Node.js version it declares',
+        files: () =>
+          inProject('services/api', {
+            ...npmFiles(PATCHABLE, '2022-11-01', { scripts: { test: ONLY_NODE_22 } }),
+            '.nvmrc': '22\n',
+          }),
+        check: (c) => [
+          ...must(
+            /^22\./.test(c.record?.dynamicVerification?.nodeVersion ?? ''),
+            `the record names Node.js 22 (got: ${c.record?.dynamicVerification?.nodeVersion})`,
+          ),
+          ...must(
+            dynamic(c.record, 'services/api').endsWith('V10 Passed OK'),
+            `the tests pass (got: ${dynamic(c.record, 'services/api')})`,
           ),
           ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
         ],

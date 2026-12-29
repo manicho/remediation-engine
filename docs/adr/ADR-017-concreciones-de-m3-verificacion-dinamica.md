@@ -34,7 +34,7 @@ Riesgo residual (T4, sin cambios): el código del PR puede falsificar un `Passed
 - Comandos en grupo de procesos propio, que se mata entero al agotar el tiempo o terminar.
 - Antes de ejecutar, los ficheros parcheados se comparan byte a byte (SHA-256) con los verificados.
 - V8 = `npm ci` (con scripts) + `verification.buildCommand` o `npm run build`. V9 = `node_modules/.bin/tsc --noEmit` si hay `tsconfig.json` y TypeScript (si no, `Not Applicable`/`NO_TSCONFIG`); desde v1.4.0, `npm run typecheck` si el proyecto tiene ese script ([ADR-047](ADR-047-ajustes-propios-del-proyecto.md)). V10 = `verification.testCommand` o `npm test` (el *placeholder* de `npm init` cuenta como `NO_TEST_SCRIPT`).
-- Solo se verifica un proyecto npm en la raíz (`NON_ROOT_PROJECT`).
+- Solo se verifica un proyecto npm en la raíz (`NON_ROOT_PROJECT`). Desde v1.6.0 se verifica cada proyecto con arreglos, y una regresión solo descarta los del suyo ([ADR-050](ADR-050-build-y-tests-en-subproyectos.md)).
 
 ### Regla R
 

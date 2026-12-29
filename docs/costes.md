@@ -20,7 +20,7 @@ El modelo devuelve la función entera, así que el coste crece con su longitud. 
 
 ## Cómo estimar los tuyos
 
-- **Actions.** GitHub factura cada job redondeado al minuto. Los repositorios públicos no pagan los runners estándar. El coste que más varía es `verify-dynamic`, que instala, compila y prueba el código arreglado. Si falla, repite lo que falló sin los arreglos, dentro de `verification.timeoutMinutes`.
+- **Actions.** GitHub factura cada job redondeado al minuto. Los repositorios públicos no pagan los runners estándar. El coste que más varía es `verify-dynamic`, que instala, compila y prueba el código arreglado. Lo hace una vez por cada proyecto con arreglos. Si falla, repite lo que falló sin los arreglos. Todo cabe dentro de `verification.timeoutMinutes`.
 - **Modelo.** Solo hay llamadas si el PR introduce una inyección que se pueda arreglar, y como máximo `codeRemediation.sqli.maxPerPullRequest` (5). Las dependencias no usan el modelo.
 - **Peor caso por PR.** Unos 1,8 USD: diez peticiones de 8000 tokens de salida, el límite de `2 × codeRemediation.sqli.maxPerPullRequest` que cuenta reintentos y escalados del reparto.
 

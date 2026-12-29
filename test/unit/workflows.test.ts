@@ -266,6 +266,20 @@ describe('remediation.yml (the product)', () => {
       expect(setup?.with?.['cache']).toBeUndefined();
     });
 
+    it('takes the Node.js version from the job that chose it, and runs no script of its own', () => {
+      const file = 'needs.verify-static.outputs.node-version-file';
+      expect(wf.jobs['verify-static']?.outputs?.['node-version-file']).toBe(
+        '${{ steps.engine.outputs.node-version-file }}',
+      );
+      const setup = steps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+      expect(setup?.with).toEqual({
+        'node-version-file': `\${{ ${file} && format('target/{0}', ${file}) || '' }}`,
+        'node-version': `\${{ ${file} == '' && 'lts/*' || '' }}`,
+        'package-manager-cache': false,
+      });
+      expect(steps.every((s) => s.run === undefined)).toBe(true);
+    });
+
     it('uploads only the dynamic results and runs only with something verified', () => {
       const uploads = steps.filter((s) => s.uses?.startsWith('actions/upload-artifact@'));
       expect(uploads).toHaveLength(1);

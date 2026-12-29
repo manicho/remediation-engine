@@ -375,11 +375,12 @@ describe('npm going to another version than the target', () => {
         return o?.ok === false ? o.code : undefined;
       };
       expect(code(facts({ hasTestScript: false }))).toBe('ABSTAIN_MINOR_REQUIRES_TESTS');
-      expect(code(facts({ projectDir: 'app' }))).toBe('ABSTAIN_MINOR_REQUIRES_TESTS');
+      const untested = facts({ projectDir: 'app', hasTestScript: false });
+      expect(code(untested)).toBe('ABSTAIN_MINOR_REQUIRES_TESTS');
       const dependencies = { ...DEFAULT_CONFIG.dependencies, allowMinor: false };
       expect(code(facts(), { ...DEFAULT_CONFIG, dependencies })).toBe('ABSTAIN_MINOR_DISABLED');
       // A patch step needs no tests.
-      const out = judgeLanded([failed(patch)], facts({ projectDir: 'app' }), DEFAULT_CONFIG);
+      const out = judgeLanded([failed(patch)], untested, DEFAULT_CONFIG);
       expect(names(out.rebuild)).toEqual(['main@1.0.3']);
     });
 

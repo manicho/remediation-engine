@@ -600,6 +600,11 @@
         "remediationId": {
           "type": "string"
         },
+        "projectDir": {
+          "description": "Project of a dynamic check, when it is not the repository root.",
+          "type": "string",
+          "minLength": 1
+        },
         "status": {
           "enum": ["Passed", "Failed", "Not Run", "Not Applicable"]
         },
@@ -808,6 +813,11 @@
           "enum": ["pg", "mysql2"]
         },
         "filePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "projectDir": {
+          "description": "Closest npm project above the file, when it is not the repository root.",
           "type": "string",
           "minLength": 1
         },

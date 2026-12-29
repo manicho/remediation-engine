@@ -90,6 +90,8 @@ export interface SqliPlan {
   readonly patternId: SqliPatternId;
   readonly driver: SqlDriver;
   readonly filePath: string;
+  /** Closest npm project above the file, when it is not the repository root (ADR-050). */
+  readonly projectDir?: string;
   /** The interpolated call, the only code that may change (ADR-018). */
   readonly callRange: { readonly start: number; readonly end: number; readonly line: number };
   readonly callSha256: string;
@@ -101,7 +103,21 @@ export type RemediationPlan = DependencyPlan | SqliPlan;
 
 /** Directory whose project a remediation belongs to ('' = repository root). */
 export function projectDirOf(plan: RemediationPlan): string {
-  return plan.kind === 'dependency' ? plan.projectDir : '';
+  return plan.projectDir ?? '';
+}
+
+/** The projects some remediations belong to, each one once: the repository root goes first. */
+export const projectsOf = (remediations: readonly Pick<Remediation, 'plan'>[]): string[] =>
+  [...new Set(remediations.map((r) => projectDirOf(r.plan)))].sort();
+
+const parentDir = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+
+/** Directory of the closest `package-lock.json` above a file ('' = root, or none at all). */
+export function enclosingProject(filePath: string, lockfiles: readonly string[]): string {
+  const projects = new Set(lockfiles.map(parentDir));
+  let dir = parentDir(filePath);
+  while (dir !== '' && !projects.has(dir)) dir = parentDir(dir);
+  return dir;
 }
 
 export type VerificationId = 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7' | 'V8' | 'V9' | 'V10';
@@ -113,7 +129,7 @@ export type VerificationReasonCode =
   | 'NO_TEST_SCRIPT'
   | 'NO_BUILD_SCRIPT'
   | 'NO_TSCONFIG'
-  | 'NON_ROOT_PROJECT'
+  | 'NO_NPM_PROJECT'
   | 'BASELINE_ALREADY_FAILING'
   | 'REGRESSION'
   | 'TIMEOUT'
@@ -148,10 +164,19 @@ export interface DynamicCheck {
   readonly durationMs: number;
 }
 
+/** The dynamic checks of one project, made with its own fixes and no others (ADR-050). */
+export interface ProjectChecks {
+  readonly checks: readonly DynamicCheck[];
+  /** The checks only passed without the updates made for another package (ADR-049). */
+  readonly withoutParentUpdates?: true;
+}
+
 export interface VerificationResult {
   readonly checkId: VerificationId;
-  /** Remediation id, or `combined` for checks over the whole set. */
+  /** Remediation id, or `combined` for checks over all the fixes of a project. */
   readonly remediationId: string;
+  /** Project of a dynamic check, when it is not the repository root (ADR-050). */
+  readonly projectDir?: string;
   readonly status: VerificationStatus;
   readonly reasonCode: VerificationReasonCode;
   readonly mandatory: boolean;

@@ -4,7 +4,7 @@
   "title": "Artifact produced by the verify-dynamic job (results only, never patches)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "headSha", "combinedPatchSha256", "checks"],
+  "required": ["schemaVersion", "headSha", "combinedPatchSha256", "projects"],
   "properties": {
     "schemaVersion": {
       "const": "1.0.0"
@@ -18,50 +18,65 @@
       "pattern": "^[0-9a-f]{64}$"
     },
     "nodeVersion": {
-      "description": "Version of Node.js the project's install, build and tests ran with.",
+      "description": "Version of Node.js the install, build and tests ran with.",
       "type": "string",
       "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"
     },
-    "withoutParentUpdates": {
-      "description": "The checks passed only without the direct dependencies updated for others.",
-      "const": true
-    },
-    "checks": {
+    "projects": {
+      "description": "One entry per project with verified fixes, sorted by directory. The names are left out: whoever reads this knows them from the candidates.",
       "type": "array",
-      "minItems": 3,
-      "prefixItems": [
-        {
-          "type": "object",
-          "$ref": "#/$defs/check",
-          "properties": {
-            "checkId": {
-              "const": "V8"
-            }
-          }
-        },
-        {
-          "type": "object",
-          "$ref": "#/$defs/check",
-          "properties": {
-            "checkId": {
-              "const": "V9"
-            }
-          }
-        },
-        {
-          "type": "object",
-          "$ref": "#/$defs/check",
-          "properties": {
-            "checkId": {
-              "const": "V10"
-            }
-          }
-        }
-      ],
-      "items": false
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/project"
+      }
     }
   },
   "$defs": {
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checks"],
+      "properties": {
+        "withoutParentUpdates": {
+          "description": "The checks passed only without the direct dependencies updated for others.",
+          "const": true
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "object",
+              "$ref": "#/$defs/check",
+              "properties": {
+                "checkId": {
+                  "const": "V8"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "$ref": "#/$defs/check",
+              "properties": {
+                "checkId": {
+                  "const": "V9"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "$ref": "#/$defs/check",
+              "properties": {
+                "checkId": {
+                  "const": "V10"
+                }
+              }
+            }
+          ],
+          "items": false
+        }
+      }
+    },
     "check": {
       "type": "object",
       "additionalProperties": false,
@@ -79,7 +94,7 @@
             "NO_TEST_SCRIPT",
             "NO_BUILD_SCRIPT",
             "NO_TSCONFIG",
-            "NON_ROOT_PROJECT",
+            "NO_NPM_PROJECT",
             "BASELINE_ALREADY_FAILING",
             "REGRESSION",
             "TIMEOUT",

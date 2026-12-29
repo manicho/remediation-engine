@@ -15,7 +15,7 @@ export {
 export { judge, verifyStaticRound } from './static.ts';
 export { checkParameterization, precheckSqliProposal, verifySqli } from './sqli.ts';
 export type { ParameterizationVerdict, SqliVerificationInput } from './sqli.ts';
-export { projectNodeVersion, quoteUntrusted, verifyDynamic } from './dynamic.ts';
+export { projectLabel, projectNodeVersion, quoteUntrusted, verifyDynamic } from './dynamic.ts';
 export type { DynamicVerificationInput } from './dynamic.ts';
 export { applyDynamicRules, pendingDynamicChecks } from './rules.ts';
 export type { StaticVerificationInput } from './static.ts';
