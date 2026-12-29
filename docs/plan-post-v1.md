@@ -12,7 +12,7 @@ Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0, v1.4.1, v1.4.2, 
 
 - **C4**: la señal de arreglo revertido acierta con las dependencias de 120 historiales públicos ([ADR-045](adr/ADR-045-medicion-de-la-senal-de-arreglo-revertido.md)). Conectarla al bucle de mejora sigue esperando desenlaces de SQLi de repositorios adoptantes y el motivo de cada reversión ([ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md)).
 - **Varias dependencias a la vez**: se descarta por ahora. Solo hacía falta en 3 de las 37 dependencias transitivas sin arreglar de una réplica ([limitaciones](limitaciones.md#arreglos)).
-- **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida.
+- **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida. En la primera medición con el prompt actual lo cumple en dos de las seis clases ([estado](#c6-haiku-por-defecto-donde-lo-supere-según-los-datos)).
 - **B7**: que una corrección de una línea antigua no mueva `v1` solo se puede probar cuando exista v2.
 
 ## Resumen
@@ -204,7 +204,14 @@ Este bloque implementa las fases `v1.1` y `v1.2` de ADR-022 y sus límites. ADR-
 
 Solo para las clases de caso que cumplan el criterio de v1.1 de forma sostenida, en varias rondas sobre versiones distintas, y con un ADR que registre la decisión. Hasta entonces, el valor por defecto sigue siendo un modelo Opus: `claude-opus-5-6` desde v1.2 ([ADR-038](adr/ADR-038-modelos-claude-5-6.md)).
 
-**Estado (v1.2).** Sin empezar. En v1.1, Haiku 5.5 no cumplió D1 en ninguna clase: publicó arreglos erróneos en 8 de los 14 casos que debía declinar ([ADR-034](adr/ADR-034-conjunto-de-calidad-ampliado.md)). No se ha medido con el prompt de v1.2.
+**Estado (v1.6.0).** Abierto, con una versión medida. Con el prompt `sqli-parameterize@3.1`, Haiku 5.5 cumple D1 en `helper-call` (0 erróneos en 60 intentos) e `intermediate` (0 en 50), y no en `comments`, `multi-query`, `typescript` ni `literal`, donde publicaría 20 arreglos erróneos en 60 intentos ([sexta medición](comparativa-modelos-sqli.md#sexta-medición-haiku-55-con-la-regla-l1-c6)). En v1.1 no cumplía en ninguna ([ADR-034](adr/ADR-034-conjunto-de-calidad-ampliado.md)). Los valores por defecto no cambian.
+
+Para darlo por sostenido en esas dos clases falta:
+
+- repetir la medición en otras versiones, sobre todo cuando cambien el prompt o las verificaciones de SQLi;
+- más casos distintos que deban declinarse, porque ahora son 6 y 5;
+- más repeticiones de los casos con arreglo de `intermediate`, que cumple sin margen;
+- un ADR.
 
 ## Pruebas y cierre de cada versión
 
