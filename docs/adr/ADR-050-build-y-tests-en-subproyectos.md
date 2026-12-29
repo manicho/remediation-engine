@@ -70,7 +70,7 @@ La instalación de un subproyecto usa `npm ci --workspaces=false`. Sin esa opci�
 
 ## Consecuencias
 
-- Se pueden publicar saltos minor en subproyectos con tests, y sus parches llegan probados.
+- Se pueden publicar saltos minor en subproyectos con tests, y sus parches llegan probados. Al repetir en local los 14 PRs de la réplica, los hallazgos arreglados suben de 45 a 50: son los 5 rechazos de subproyectos con tests. Pasaron el build, los tipos y los tests de su proyecto, y no se perdió ningún arreglo.
 - `verify-dynamic` tarda más cuando el PR tiene arreglos en varios proyectos, siempre dentro de `verification.timeoutMinutes`.
 - Un arreglo de un subproyecto que antes se publicaba sin probar se descarta ahora si rompe su build, sus tipos o sus tests.
 - No se prueba cómo se afectan entre sí los arreglos de dos proyectos, por ejemplo si uno depende del otro con `file:../otro`.
