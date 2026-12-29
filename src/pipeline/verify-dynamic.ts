@@ -7,15 +7,17 @@ import type {
   CandidatesArtifact,
   DynamicResultsArtifact,
 } from '../audit/index.ts';
+import { projectsOf } from '../domain/index.ts';
 import { Workspace } from '../execution/index.ts';
 import { EngineError, registerSecretsFromEnv } from '../shared/index.ts';
-import { projectNodeVersion, verifyDynamic } from '../verification/index.ts';
+import { projectLabel, projectNodeVersion, verifyDynamic } from '../verification/index.ts';
 import { artifactDir, targetDir } from './analyze.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { configOf, expectedDigest } from './inputs.ts';
 
 /**
- * `verify-dynamic` job: installs, builds, typechecks and tests the verified patches (V8–V10). The
+ * `verify-dynamic` job: installs, builds, typechecks and tests the verified patches of every
+ * project that has any (V8–V10). The
  * only job that executes code of the pull request: it holds no secret and no write permission, and
  * its sole output is `dynamic-results` (statuses, never patches).
  */
@@ -49,8 +51,8 @@ export async function runVerifyDynamic(ctx: PipelineContext): Promise<RunOutcome
   const config = configOf(analysis);
   const scratchDir = await mkdtemp(join(ctx.env['RUNNER_TEMP'] ?? tmpdir(), 're-dynamic-'));
   const nodeVersion = await projectNodeVersion(ctx.runner, targetDir(ctx));
-  ctx.log.info(`Node.js of the project: ${nodeVersion ?? 'unknown'}.`);
-  const { checks, withoutParentUpdates } = await ctx.log.group('Verify (dynamic)', () =>
+  ctx.log.info(`Node.js: ${nodeVersion ?? 'unknown'}.`);
+  const projects = await ctx.log.group('Verify (dynamic)', () =>
     verifyDynamic({
       head: new Workspace(targetDir(ctx), ctx.runner),
       headSha,
@@ -66,12 +68,14 @@ export async function runVerifyDynamic(ctx: PipelineContext): Promise<RunOutcome
     headSha,
     combinedPatchSha256: candidates.manifest.combinedPatchSha256,
     ...(nodeVersion ? { nodeVersion } : {}),
-    ...(withoutParentUpdates ? { withoutParentUpdates } : {}),
-    checks,
+    projects,
   };
   await writeArtifact(dir, ARTIFACT_FILES['dynamic-results'], 'dynamic-results', results);
-  ctx.log.info(
-    `Dynamic verification: ${checks.map((c) => `${c.checkId} ${c.status} (${c.reasonCode})`).join(', ')}.`,
-  );
+  for (const [i, dir] of projectsOf(verified).entries()) {
+    const checks = projects[i]?.checks ?? [];
+    ctx.log.info(
+      `Dynamic verification (${projectLabel(dir)}): ${checks.map((c) => `${c.checkId} ${c.status} (${c.reasonCode})`).join(', ')}.`,
+    );
+  }
   return { mode: 'verify-dynamic', status: 'completed' };
 }

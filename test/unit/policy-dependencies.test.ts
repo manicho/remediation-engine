@@ -122,17 +122,22 @@ describe('P1 dependency policy', () => {
     expect(code(decide(facts({ from: '0.2.1', candidates: [cand('0.2.4')] })))).toBe('remediate');
   });
 
-  it('minor steps need a root project with tests, and can be disabled', () => {
+  it('minor steps need a project with tests, and can be disabled', () => {
     const f = facts({ candidates: [cand('4.18.0')] });
     expect(code(decide(f))).toBe('ABSTAIN_MINOR_REQUIRES_TESTS');
     const tested = facts({ candidates: [cand('4.18.0')], hasTestScript: true });
     expect(code(decide(tested))).toBe('remediate');
     expect(code(decide(tested, config({ allowMinor: false })))).toBe('ABSTAIN_MINOR_DISABLED');
-    expect(code(decide(facts({ ...tested, projectDir: 'app' })))).toBe(
-      'ABSTAIN_MINOR_REQUIRES_TESTS',
-    );
     const custom = { ...config(), verification: { testCommand: 'make check', timeoutMinutes: 15 } };
     expect(code(decide(f, custom))).toBe('remediate');
+    // A project below the root needs a script of its own: the configured command is not for it.
+    expect(code(decide(facts({ ...tested, projectDir: 'app' })))).toBe('remediate');
+    for (const c of [config(), custom]) {
+      expect(decide(facts({ ...f, projectDir: 'app' }), c)).toMatchObject({
+        code: 'ABSTAIN_MINOR_REQUIRES_TESTS',
+        detail: expect.stringContaining('the project in app has no test script'),
+      });
+    }
   });
 
   it('a release younger than the minimum age is refused', () => {

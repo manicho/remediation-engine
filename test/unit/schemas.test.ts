@@ -114,7 +114,7 @@ describe('JSON schemas v1', () => {
       schemaVersion: '1.0.0',
       headSha: 'a'.repeat(40),
       combinedPatchSha256: 'b'.repeat(64),
-      checks: ids.map(check),
+      projects: [{ checks: ids.map(check) }],
       ...extra,
     });
     expect(validate('dynamic-results', dynamic(['V8', 'V9', 'V10']))).toBe(true);
@@ -129,12 +129,20 @@ describe('JSON schemas v1', () => {
     expect(validate('dynamic-results', dynamic(['V8', 'V8', 'V8']))).toBe(false);
     expect(validate('dynamic-results', dynamic(['V8', 'V9']))).toBe(false);
     expect(validate('dynamic-results', dynamic(['V8', 'V9', 'V10'], { patch: 'x' }))).toBe(false);
-    expect(
-      validate('dynamic-results', {
-        ...dynamic([]),
-        checks: ['V8', 'V9', 'V10'].map((id) => ({ ...check(id), summary: '@everyone' })),
-      }),
-    ).toBe(false);
+    const all = ['V8', 'V9', 'V10'];
+    const projects = (...p: object[]) => validate('dynamic-results', dynamic([], { projects: p }));
+    expect(projects({ checks: all.map((id) => ({ ...check(id), summary: '@everyone' })) })).toBe(
+      false,
+    );
+    // Several projects, in a known order: not even their names come from the job.
+    const checks = all.map(check);
+    expect(projects({ checks }, { checks, withoutParentUpdates: true })).toBe(true);
+    expect(projects({ checks, projectDir: 'app' })).toBe(false);
+    expect(projects({ checks, withoutParentUpdates: false })).toBe(false);
+    expect(projects()).toBe(false);
+    expect(validate('dynamic-results', { ...dynamic([]), projects: undefined, checks })).toBe(
+      false,
+    );
     expect(validate('remediation-run', { schemaVersion: '1.0.0' })).toBe(false);
   });
 });

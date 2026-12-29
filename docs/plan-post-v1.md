@@ -28,6 +28,8 @@ Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0, v1.4.1, v1.4.2 y
 | v1.4.0 | Ajustes propios del proyecto: script `typecheck` y `min-release-age` ([ADR-047](adr/ADR-047-ajustes-propios-del-proyecto.md)) | — | v1.3.2 |
 | v1.4.1 | Tipos no aplicables cuando el `tsconfig.json` raíz no tiene archivos ([ADR-047](adr/ADR-047-ajustes-propios-del-proyecto.md)) | — | v1.4.0 |
 | v1.4.2 | Versión que se propone, repetición de lo que falla una vez y de jobs sueltos ([ADR-048](adr/ADR-048-version-y-repeticion-de-los-arreglos.md)) | — | v1.4.1 |
+| v1.5.0 | Actualizar la dependencia directa que trae una vulnerable ([ADR-049](adr/ADR-049-actualizar-la-dependencia-directa.md)) | — | v1.4.2 |
+| v1.6.0 | Build, tipos y tests en los subproyectos ([ADR-050](adr/ADR-050-build-y-tests-en-subproyectos.md)) | — | v1.5.0 |
 | Según los datos | Haiku por defecto donde lo supere | C6 | v1.1 sostenido y un ADR |
 
 Cada versión sigue el proceso de v1.0.0: ramas y PRs con Conventional Commits y DCO, CI verde, la ejecución completa de los escenarios E2E sobre el commit final y una aprobación expresa antes de crear el tag.

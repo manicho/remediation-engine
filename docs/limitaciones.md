@@ -5,8 +5,9 @@
 - Solo GitHub.com, con runners Linux x64 alojados por GitHub.
 - Solo npm, con `package-lock.json` versión 2 o 3. No hay soporte para yarn ni pnpm.
 - Los proyectos con npm workspaces o registros privados se analizan, pero no se arreglan.
-- Build y tests solo se ejecutan si el proyecto está en la raíz del repositorio. Los que necesitan servicios externos, como una base de datos, fallan igual con y sin el arreglo, y así se informa.
-- Los tipos se comprueban con el script `typecheck` o, si no existe, con `tsc --noEmit`. Un script con otro nombre no se usa. Sin ese script, si el `tsconfig.json` de la raíz tiene `"files": []` y ningún `include` ni `extends`, no se comprueban los tipos, aunque remita a otros con `references`.
+- Build y tests se ejecutan en cada proyecto con arreglos, esté o no en la raíz ([ADR-050](adr/ADR-050-build-y-tests-en-subproyectos.md)). Los que necesitan servicios externos, como una base de datos, fallan igual con y sin el arreglo, y así se informa. Lo mismo pasa con un subproyecto que necesita que antes se instale o compile la raíz.
+- Todos los proyectos de una ejecución usan la misma versión de Node.js, y no se prueba cómo se afectan entre sí los arreglos de dos proyectos.
+- Los tipos se comprueban con el script `typecheck` o, si no existe, con `tsc --noEmit`. Un script con otro nombre no se usa. Sin ese script, si el `tsconfig.json` del proyecto tiene `"files": []` y ningún `include` ni `extends`, no se comprueban los tipos, aunque remita a otros con `references`.
 
 ## Detección
 
@@ -20,7 +21,7 @@
 - Los secretos del informe los detecta gitleaks, que descarta los valores con poca entropía o que contienen una palabra común: en una prueba con 3000 valores aleatorios no detectó 41 (1,4 %). Antes de enviar una función al modelo, el motor aplica además su propio detector, que marca esos valores ([ADR-031](adr/ADR-031-detector-propio-de-secretos.md)). Aun así, un secreto corto, poco aleatorio o fuera de un literal puede escapar a los dos.
 - Dependencias: nunca saltos major, ni minor en paquetes 0.x. Si npm necesita resolver una dependencia git, el motor se abstiene.
 - Una dependencia transitiva se actualiza dentro de los rangos declarados. Si no es posible, el motor busca una dependencia directa cuya actualización elimine la versión vulnerable, con los mismos límites ([ADR-049](adr/ADR-049-actualizar-la-dependencia-directa.md)). Prueba como mucho 4 por paquete, durante 3 minutos, y siempre con su versión más reciente, no con la mínima.
-- Si esa actualización rompe el build, los tipos o los tests, se descarta y los demás arreglos se comprueban sin ella. Cualquier otro arreglo que rompa algo los descarta todos.
+- Si esa actualización rompe el build, los tipos o los tests, se descarta y los demás arreglos se comprueban sin ella. Cualquier otro arreglo que rompa algo descarta todos los de su proyecto.
 - El motor propone la versión mínima sin vulnerabilidades. Si trae otra vulnerabilidad, prueba una vez con la más reciente del mismo tipo de salto y, si tampoco sirve, descarta el arreglo ([ADR-048](adr/ADR-048-version-y-repeticion-de-los-arreglos.md)).
 - Si el build, los tipos o los tests fallan con los arreglos y pasan sin ellos, se repiten una vez. Un arreglo que rompe algo solo a veces puede pasar así; el informe dice que falló una vez.
 - `min-release-age` del `.npmrc` solo cuenta si es más estricto que la configuración, y `min-release-age-exclude` no se aplica: el arreglo de un paquete excluido espera los mismos días que los demás ([ADR-047](adr/ADR-047-ajustes-propios-del-proyecto.md)).

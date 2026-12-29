@@ -36,8 +36,8 @@ Pull requests from forks and from dependency-update bots get detection and a rep
 
 ## Quickstart
 
-You need a GitHub.com repository with an npm project (`package-lock.json` version 2 or 3) at its
-root and, for SQL injection fixes, an [Anthropic API key](https://platform.claude.com/).
+You need a GitHub.com repository with one or more npm projects (`package-lock.json` version 2 or 3),
+in any folder, and, for SQL injection fixes, an [Anthropic API key](https://platform.claude.com/).
 
 1. In **Settings → Actions → General → Workflow permissions**, turn on _Allow GitHub Actions to
    create and approve pull requests_.

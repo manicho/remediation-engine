@@ -10,7 +10,7 @@ import {
   writeArtifact,
 } from '../audit/index.ts';
 import type { AnalysisArtifact, CandidatesArtifact } from '../audit/index.ts';
-import { isDependencyRemediation } from '../domain/index.ts';
+import { isDependencyRemediation, projectsOf } from '../domain/index.ts';
 import type { DependencyPlan, DependencyRemediation, Remediation } from '../domain/index.ts';
 import { Workspace } from '../execution/index.ts';
 import { setOutput } from '../github/index.ts';
@@ -21,6 +21,7 @@ import { pendingDynamicChecks, verifyStaticRound } from '../verification/index.t
 import { artifactDir, targetDir } from './analyze.ts';
 import type { PipelineContext, RunOutcome } from './context.ts';
 import { newestReleaseMs } from './dependencies.ts';
+import { nodeVersionFile } from './node-version.ts';
 import { loadProposals } from './proposals.ts';
 import { verifySqliProposals } from './sqli.ts';
 import { installTools } from './tools.ts';
@@ -77,6 +78,13 @@ export async function runVerifyStatic(ctx: PipelineContext): Promise<RunOutcome>
   setOutput('candidates-sha256', await fileSha256(path), ctx.env);
   const survivors = final.filter((r) => r.status === 'verified');
   setOutput('verified-count', String(survivors.length), ctx.env);
+  // Chosen here because nothing of the pull request has run yet, and `verify-dynamic` needs its
+  // Node.js before the engine starts.
+  setOutput(
+    'node-version-file',
+    await nodeVersionFile(targetDir(ctx), projectsOf(survivors)),
+    ctx.env,
+  );
   ctx.log.info(
     `Static verification: ${survivors.length} of ${final.length} remediation(s) verified.`,
   );

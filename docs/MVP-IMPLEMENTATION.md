@@ -1040,7 +1040,7 @@ La salida se restringe por esquema a `{ status, replacement?, rationale?, reason
 5. Avisos nuevos sobre paquetes no tocados por el PR → preexistentes (D4).
 6. Para transitivas: determinar si existe una versión corregida que satisfaga los rangos de todos los dependientes en el árbol.
 7. npm workspaces: ⏳ en el MVP, detección sí; remediación → `ABSTAIN_NPM_WORKSPACES_UNSUPPORTED` 🟡.
-8. Proyectos en subdirectorios: remediación permitida; verificación dinámica solo en la raíz del repo → en subdirectorios V8–V10 `Not Run (NON_ROOT_PROJECT)` y, por tanto, no se permiten saltos minor 🟡.
+8. Proyectos en subdirectorios: remediación permitida; verificación dinámica solo en la raíz del repo y, por tanto, sin saltos minor en subdirectorios 🟡. Desde v1.6.0 se verifica cada proyecto con arreglos ([ADR-050](adr/ADR-050-build-y-tests-en-subproyectos.md)).
 
 ### 16.5 gitleaks
 
@@ -1641,7 +1641,7 @@ El MVP está terminado cuando **todas** estas condiciones se cumplen:
 
 ### 29.2 Limitaciones del MVP
 
-Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 · npm workspaces y registros privados sin remediación · verificación dinámica solo en la raíz del repo · taint intra-archivo · XSS, Command Injection, Path Traversal y secretos solo detección · SQLi solo `pg`/`mysql2` y patrones R1–R3 · sin remediación de forks ni de bots · evidencia detallada con retención limitada · sin consultas históricas · aprobación manual del CI del segundo PR en modo por defecto · un único proveedor de modelos.
+Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 · npm workspaces y registros privados sin remediación · verificación dinámica solo en la raíz del repo (hasta v1.6.0) · taint intra-archivo · XSS, Command Injection, Path Traversal y secretos solo detección · SQLi solo `pg`/`mysql2` y patrones R1–R3 · sin remediación de forks ni de bots · evidencia detallada con retención limitada · sin consultas históricas · aprobación manual del CI del segundo PR en modo por defecto · un único proveedor de modelos.
 
 ---
 
@@ -1754,7 +1754,7 @@ Solo GitHub.com y runners Linux x64 · solo npm con `package-lock.json` v2/v3 ·
 
 ### A.4 `reasonCode` de verificación (no exhaustivo)
 
-`OK` · `NO_TEST_SCRIPT` · `NO_BUILD_SCRIPT` · `NO_TSCONFIG` · `NON_ROOT_PROJECT` · `BASELINE_ALREADY_FAILING` · `REGRESSION` · `PASSED_ON_RETRY` · `TIMEOUT` · `INSTALL_FAILED` · `PATCH_DOES_NOT_APPLY` · `OUT_OF_SCOPE_CHANGE` · `DISALLOWED_REGISTRY_HOST` · `SYNTAX_ERROR` · `UNSUPPORTED_QUERY_SHAPE` · `UNSUPPORTED_INTERPOLATION_CONTEXT` · `PLACEHOLDER_MISMATCH` · `PARAMETER_MISMATCH` · `FINDING_STILL_PRESENT` · `NEW_FINDING` · `LOCKFILE_UNRESOLVABLE` · `NOT_APPLICABLE_CATEGORY`
+`OK` · `NO_TEST_SCRIPT` · `NO_BUILD_SCRIPT` · `NO_TSCONFIG` · `NO_NPM_PROJECT` · `BASELINE_ALREADY_FAILING` · `REGRESSION` · `PASSED_ON_RETRY` · `TIMEOUT` · `INSTALL_FAILED` · `PATCH_DOES_NOT_APPLY` · `OUT_OF_SCOPE_CHANGE` · `DISALLOWED_REGISTRY_HOST` · `SYNTAX_ERROR` · `UNSUPPORTED_QUERY_SHAPE` · `UNSUPPORTED_INTERPOLATION_CONTEXT` · `PLACEHOLDER_MISMATCH` · `PARAMETER_MISMATCH` · `FINDING_STILL_PRESENT` · `NEW_FINDING` · `LOCKFILE_UNRESOLVABLE` · `NOT_APPLICABLE_CATEGORY`
 
 ### A.5 Publicación y errores
 

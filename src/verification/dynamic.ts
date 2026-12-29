@@ -1,10 +1,11 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isParentUpdate, isRealTestScript, projectDirOf } from '../domain/index.ts';
+import { isParentUpdate, isRealTestScript, projectDirOf, projectsOf } from '../domain/index.ts';
 import type {
   DynamicCheck,
   DynamicCheckId,
   EffectiveConfig,
+  ProjectChecks,
   Remediation,
   VerificationReasonCode,
   VerificationStatus,
@@ -15,7 +16,7 @@ import { hashResults } from './checks.ts';
 import { blocksFixes } from './rules.ts';
 
 /**
- * Dynamic verification V8–V10 (docs §7.3, ADR-017). This is the only code of the engine that
+ * Dynamic verification V8–V10 (docs §7.3, ADR-017, ADR-050). This is the only code of the engine that
  * executes code of the pull request; it runs in a job without secrets or write permissions, and
  * reports nothing but statuses, reason codes and durations.
  */
@@ -34,7 +35,7 @@ interface Commands {
   readonly build?: string;
   /** The project's own script. Without it, a plain `tsc --noEmit` is tried (ADR-047). */
   readonly typecheck?: string;
-  /** The root `tsconfig.json` names no files, so `tsc --noEmit` would check nothing. */
+  /** The `tsconfig.json` of the project names no files, so `tsc --noEmit` would check nothing. */
   readonly nothingToTypecheck: boolean;
   readonly test?: string;
 }
@@ -51,7 +52,7 @@ export interface DynamicVerificationInput {
   /** Clean checkout of the analyzed head. */
   readonly head: Workspace;
   readonly headSha: string;
-  /** Directory the two scratch worktrees are created under. */
+  /** Directory the scratch worktrees are created under. */
   readonly scratchDir: string;
   readonly config: EffectiveConfig;
   readonly runner: ToolRunner;
@@ -60,6 +61,14 @@ export interface DynamicVerificationInput {
   /** Receives the output tail of commands that did not succeed. */
   readonly log: (line: string) => void;
   readonly now?: () => number;
+}
+
+/** What `checkTogether` needs about the project whose fixes it checks. */
+interface ProjectInput extends DynamicVerificationInput {
+  /** Relative to the root of the repository ('' = root). */
+  readonly projectDir: string;
+  /** `undefined` when the directory holds no `package-lock.json`. */
+  readonly commands: Commands | undefined;
 }
 
 const CHECKS: readonly DynamicCheckId[] = ['V8', 'V9', 'V10'];
@@ -107,20 +116,59 @@ export async function projectNodeVersion(
   return res.exitCode === 0 ? /^v(\d{1,4}\.\d{1,4}\.\d{1,4})\s*$/.exec(res.stdout)?.[1] : undefined;
 }
 
-export interface DynamicVerification {
-  readonly checks: DynamicCheck[];
-  /** The checks are about the set without the updates made for another package (ADR-049). */
-  readonly withoutParentUpdates?: true;
+/** Name of a project for the log. A directory of the pull request must not act as a command. */
+export const projectLabel = (dir: string): string =>
+  dir === '' ? 'repository root' : quoteUntrusted(dir).join(' ').slice(2);
+
+/**
+ * Checks every project that has fixes, each one with its own fixes and no others, so that a failure
+ * is only about them (ADR-050). The results come in the order of `projectsOf`.
+ *
+ * Each project may use an equal share of the time that is left, so what one does not need goes to
+ * the ones after it. The repository root, usually the largest, goes last.
+ */
+export async function verifyDynamic(input: DynamicVerificationInput): Promise<ProjectChecks[]> {
+  const now = input.now ?? Date.now;
+  const deadline = now() + input.config.verification.timeoutMinutes * 60_000;
+  const projects = projectsOf(input.remediations);
+  // What to run is decided before any code of the pull request has executed, in any project.
+  const commands = new Map<string, Commands | undefined>();
+  for (const dir of projects) {
+    commands.set(dir, await readCommands(join(input.head.dir, dir), dir, input.config));
+  }
+  const results = new Map<string, ProjectChecks>();
+  const order = [...projects.filter((dir) => dir !== ''), ...projects.filter((dir) => dir === '')];
+  for (const [i, projectDir] of order.entries()) {
+    const share = now() + (deadline - now()) / (order.length - i);
+    const scratchDir = join(input.scratchDir, String(i));
+    input.log(`Project: ${projectLabel(projectDir)}`);
+    results.set(
+      projectDir,
+      await verifyProject(
+        {
+          ...input,
+          scratchDir,
+          projectDir,
+          commands: commands.get(projectDir),
+          remediations: input.remediations.filter((r) => projectDirOf(r.plan) === projectDir),
+        },
+        share,
+      ),
+    );
+    // Several copies of `node_modules` per project could fill the disk of the runner.
+    if (i < order.length - 1) {
+      await rm(scratchDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+  return projects.flatMap((dir) => results.get(dir) ?? []);
 }
 
 /**
- * Checks all the fixes together. When they break something, those that update a direct dependency
- * for another package are the ones that change the most: the rest is checked without them, so that
- * they do not take the others with them (ADR-049).
+ * Checks all the fixes of a project together. When they break something, those that update a direct
+ * dependency for another package are the ones that change the most: the rest is checked without
+ * them, so that they do not take the others with them (ADR-049).
  */
-export async function verifyDynamic(input: DynamicVerificationInput): Promise<DynamicVerification> {
-  const now = input.now ?? Date.now;
-  const deadline = now() + input.config.verification.timeoutMinutes * 60_000;
+async function verifyProject(input: ProjectInput, deadline: number): Promise<ProjectChecks> {
   const checks = await checkTogether(input, deadline);
   const broken = checks.filter(blocksFixes).map((c) => c.checkId);
   const others = input.remediations.filter((r) => !isParentUpdate(r));
@@ -136,16 +184,9 @@ export async function verifyDynamic(input: DynamicVerificationInput): Promise<Dy
   return cleared ? { checks: again, withoutParentUpdates: true } : { checks };
 }
 
-async function checkTogether(
-  input: DynamicVerificationInput,
-  deadline: number,
-): Promise<DynamicCheck[]> {
-  const rooted = input.remediations.some((r) => projectDirOf(r.plan) === '');
-  if (!rooted || !(await exists(join(input.head.dir, 'package-lock.json')))) {
-    return notRun('NON_ROOT_PROJECT');
-  }
-  // What to run is decided before any code of the pull request has executed.
-  const commands = await readCommands(input.head.dir, input.config);
+async function checkTogether(input: ProjectInput, deadline: number): Promise<DynamicCheck[]> {
+  const { commands } = input;
+  if (!commands) return notRun('NO_NPM_PROJECT');
   const start = (input.now ?? Date.now)();
   const half = start + (deadline - start) / 2;
 
@@ -154,14 +195,14 @@ async function checkTogether(
   await applyVerified(patched, input.remediations);
 
   // Half of the time left for the patched code; the baseline, only needed on failure, gets the rest.
-  const first = await runPass(input, patched.dir, commands, half, 'patched', {
+  const first = await runPass(input, patched, commands, half, 'patched', {
     typecheck: true,
     test: true,
   });
   const broken = (o: Outcome): boolean => o.kind === 'failed' || o.kind === 'timeout';
   const needed = [first.install, first.build, first.typecheck, first.test].some(broken);
   const second = needed
-    ? await runPass(input, baseline.dir, commands, deadline, 'baseline', {
+    ? await runPass(input, baseline, commands, deadline, 'baseline', {
         typecheck: broken(first.typecheck),
         test: broken(first.test),
       })
@@ -201,7 +242,7 @@ async function checkTogether(
   if (!CHECKS.some(doubtful)) return checks;
   const retry = await input.head.addWorktree(join(input.scratchDir, 'retry'), input.headSha);
   await applyVerified(retry, input.remediations);
-  const again = await runPass(input, retry.dir, commands, deadline, 'retry', {
+  const again = await runPass(input, retry, commands, deadline, 'retry', {
     typecheck: installBroke || doubtful('V9'),
     test: installBroke || doubtful('V10'),
   });
@@ -264,7 +305,18 @@ function judgeCheck(
   }
 }
 
-async function readCommands(dir: string, config: EffectiveConfig): Promise<Commands> {
+/**
+ * The configured commands are written for the repository root and only apply there. Any other
+ * project runs its own scripts (ADR-050).
+ */
+async function readCommands(
+  dir: string,
+  projectDir: string,
+  config: EffectiveConfig,
+): Promise<Commands | undefined> {
+  if (!(await exists(join(dir, 'package-lock.json')))) return undefined;
+  const configured: Partial<EffectiveConfig['verification']> =
+    projectDir === '' ? config.verification : {};
   let scripts: { build?: unknown; typecheck?: unknown; test?: unknown } = {};
   try {
     const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as {
@@ -275,14 +327,12 @@ async function readCommands(dir: string, config: EffectiveConfig): Promise<Comma
     // Without a readable manifest there is nothing to run beyond the install.
   }
   const build =
-    config.verification.buildCommand ??
-    (typeof scripts.build === 'string' ? 'npm run build' : undefined);
+    configured.buildCommand ?? (typeof scripts.build === 'string' ? 'npm run build' : undefined);
   const typecheck =
     typeof scripts.typecheck === 'string' && scripts.typecheck.trim() !== ''
       ? 'npm run typecheck'
       : undefined;
-  const test =
-    config.verification.testCommand ?? (isRealTestScript(scripts.test) ? 'npm test' : undefined);
+  const test = configured.testCommand ?? (isRealTestScript(scripts.test) ? 'npm test' : undefined);
   const tsconfig = await readFile(join(dir, 'tsconfig.json'), 'utf8').catch(() => '');
   return {
     nothingToTypecheck: namesNoFiles(tsconfig),
@@ -312,14 +362,15 @@ async function applyVerified(ws: Workspace, remediations: readonly Remediation[]
 }
 
 async function runPass(
-  input: DynamicVerificationInput,
-  dir: string,
+  input: ProjectInput,
+  checkout: Workspace,
   commands: Commands,
   deadline: number,
   label: 'patched' | 'baseline' | 'retry',
   wanted: { typecheck: boolean; test: boolean },
 ): Promise<Pass> {
   const now = input.now ?? Date.now;
+  const dir = join(checkout.dir, input.projectDir);
   const ms: Record<Step, number> = { install: 0, build: 0, typecheck: 0, test: 0 };
 
   const exec = async (step: Step, command: string, args: string[]): Promise<Outcome> => {
@@ -345,7 +396,13 @@ async function runPass(
     return res.timedOut ? { kind: 'timeout' } : { kind: 'failed' };
   };
 
-  const install = await exec('install', 'npm', ['ci', '--no-audit', '--no-fund']);
+  const install = await exec('install', 'npm', [
+    'ci',
+    '--no-audit',
+    '--no-fund',
+    // The project has its own lockfile, even if the root also lists it as one of its workspaces.
+    ...(input.projectDir === '' ? [] : ['--workspaces=false']),
+  ]);
   if (install.kind !== 'passed') {
     const blocked: Outcome = {
       kind: 'blocked',

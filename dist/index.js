@@ -15643,20 +15643,20 @@ ${lanes.join("\n")}
             watcher.targetWatcher = void 0;
           }
         }
-        function updateChildWatches(parentDir, parentDirPath, options) {
+        function updateChildWatches(parentDir2, parentDirPath, options) {
           const parentWatcher = cache2.get(parentDirPath);
           if (!parentWatcher) return false;
-          const target = normalizePath(realpath(parentDir));
+          const target = normalizePath(realpath(parentDir2));
           let hasChanges;
           let newChildWatches;
-          if (filePathComparer(target, parentDir) === 0) {
+          if (filePathComparer(target, parentDir2) === 0) {
             hasChanges = enumerateInsertsAndDeletes(
               fileSystemEntryExists(
-                parentDir,
+                parentDir2,
                 1
                 /* Directory */
-              ) ? mapDefined(getAccessibleSortedChildDirectories(parentDir), (child) => {
-                const childFullName = getNormalizedAbsolutePath(child, parentDir);
+              ) ? mapDefined(getAccessibleSortedChildDirectories(parentDir2), (child) => {
+                const childFullName = getNormalizedAbsolutePath(child, parentDir2);
                 return !isIgnoredPath(childFullName, options) && filePathComparer(childFullName, normalizePath(realpath(childFullName))) === 0 ? childFullName : void 0;
               }) : emptyArray,
               parentWatcher.childWatches,
@@ -15675,7 +15675,7 @@ ${lanes.join("\n")}
               options,
               /*callback*/
               void 0,
-              parentDir
+              parentDir2
             );
             parentWatcher.childWatches.forEach(closeFileWatcher);
             hasChanges = true;
@@ -16141,7 +16141,7 @@ ${lanes.join("\n")}
             writeOutputIsTTY() {
               return process.stdout.isTTY;
             },
-            readFile: readFile14,
+            readFile: readFile15,
             writeFile: writeFile22,
             watchFile: watchFile2,
             watchDirectory,
@@ -16182,9 +16182,9 @@ ${lanes.join("\n")}
               return process.memoryUsage().heapUsed;
             },
             getFileSize(path3) {
-              const stat = statSync(path3);
-              if (stat == null ? void 0 : stat.isFile()) {
-                return stat.size;
+              const stat2 = statSync(path3);
+              if (stat2 == null ? void 0 : stat2.isFile()) {
+                return stat2.size;
               }
               return 0;
             },
@@ -16347,7 +16347,7 @@ ${lanes.join("\n")}
               callback
             );
           }
-          function readFile14(fileName, _encoding) {
+          function readFile15(fileName, _encoding) {
             let buffer2;
             try {
               buffer2 = _fs.readFileSync(fileName);
@@ -16402,19 +16402,19 @@ ${lanes.join("\n")}
                 if (entry === "." || entry === "..") {
                   continue;
                 }
-                let stat;
+                let stat2;
                 if (typeof dirent === "string" || dirent.isSymbolicLink()) {
                   const name = combinePaths(path3, entry);
-                  stat = statSync(name);
-                  if (!stat) {
+                  stat2 = statSync(name);
+                  if (!stat2) {
                     continue;
                   }
                 } else {
-                  stat = dirent;
+                  stat2 = dirent;
                 }
-                if (stat.isFile()) {
+                if (stat2.isFile()) {
                   files.push(entry);
-                } else if (stat.isDirectory()) {
+                } else if (stat2.isDirectory()) {
                   directories.push(entry);
                 }
               }
@@ -16429,15 +16429,15 @@ ${lanes.join("\n")}
             return matchFiles(path3, extensions, excludes, includes, useCaseSensitiveFileNames2, process.cwd(), depth, getAccessibleFileSystemEntries, realpath);
           }
           function fileSystemEntryExists(path3, entryKind) {
-            const stat = statSync(path3);
-            if (!stat) {
+            const stat2 = statSync(path3);
+            if (!stat2) {
               return false;
             }
             switch (entryKind) {
               case 0:
-                return stat.isFile();
+                return stat2.isFile();
               case 1:
-                return stat.isDirectory();
+                return stat2.isDirectory();
               default:
                 return false;
             }
@@ -53030,7 +53030,7 @@ ${lanes.join("\n")}
         const possibleOption = getSpellingSuggestion(unknownOption, diagnostics.optionDeclarations, getOptionName);
         return possibleOption ? createDiagnosticForNodeInSourceFileOrCompilerDiagnostic(sourceFile, node, diagnostics.unknownDidYouMeanDiagnostic, unknownOptionErrorText || unknownOption, possibleOption.name) : createDiagnosticForNodeInSourceFileOrCompilerDiagnostic(sourceFile, node, diagnostics.unknownOptionDiagnostic, unknownOptionErrorText || unknownOption);
       }
-      function parseCommandLineWorker(diagnostics, commandLine, readFile14) {
+      function parseCommandLineWorker(diagnostics, commandLine, readFile15) {
         const options = {};
         let watchOptions;
         const fileNames = [];
@@ -53078,7 +53078,7 @@ ${lanes.join("\n")}
           }
         }
         function parseResponseFile(fileName) {
-          const text2 = tryReadFile(fileName, readFile14 || ((fileName2) => sys.readFile(fileName2)));
+          const text2 = tryReadFile(fileName, readFile15 || ((fileName2) => sys.readFile(fileName2)));
           if (!isString(text2)) {
             errors.push(text2);
             return;
@@ -53181,8 +53181,8 @@ ${lanes.join("\n")}
         unknownDidYouMeanDiagnostic: Diagnostics.Unknown_compiler_option_0_Did_you_mean_1,
         optionTypeMismatchDiagnostic: Diagnostics.Compiler_option_0_expects_an_argument
       };
-      function parseCommandLine(commandLine, readFile14) {
-        return parseCommandLineWorker(compilerOptionsDidYouMeanDiagnostics, commandLine, readFile14);
+      function parseCommandLine(commandLine, readFile15) {
+        return parseCommandLineWorker(compilerOptionsDidYouMeanDiagnostics, commandLine, readFile15);
       }
       function getOptionFromName(optionName, allowShort) {
         return getOptionDeclarationFromName(getOptionsNameMap, optionName, allowShort);
@@ -53264,8 +53264,8 @@ ${lanes.join("\n")}
           watchOptionsToExtend
         );
       }
-      function readConfigFile2(fileName, readFile14) {
-        const textOrDiagnostic = tryReadFile(fileName, readFile14);
+      function readConfigFile2(fileName, readFile15) {
+        const textOrDiagnostic = tryReadFile(fileName, readFile15);
         return isString(textOrDiagnostic) ? parseConfigFileTextToJson(fileName, textOrDiagnostic) : { config: {}, error: textOrDiagnostic };
       }
       function parseConfigFileTextToJson(fileName, jsonText) {
@@ -53280,14 +53280,14 @@ ${lanes.join("\n")}
           error: jsonSourceFile.parseDiagnostics.length ? jsonSourceFile.parseDiagnostics[0] : void 0
         };
       }
-      function readJsonConfigFile(fileName, readFile14) {
-        const textOrDiagnostic = tryReadFile(fileName, readFile14);
+      function readJsonConfigFile(fileName, readFile15) {
+        const textOrDiagnostic = tryReadFile(fileName, readFile15);
         return isString(textOrDiagnostic) ? parseJsonText(fileName, textOrDiagnostic) : { fileName, parseDiagnostics: [textOrDiagnostic] };
       }
-      function tryReadFile(fileName, readFile14) {
+      function tryReadFile(fileName, readFile15) {
         let text2;
         try {
-          text2 = readFile14(fileName);
+          text2 = readFile15(fileName);
         } catch (e) {
           return createCompilerDiagnostic(Diagnostics.Cannot_read_file_0_Colon_1, fileName, e.message);
         }
@@ -57516,10 +57516,10 @@ ${lanes.join("\n")}
       function shouldAllowImportingTsExtension(compilerOptions, fromFileName) {
         return getAllowImportingTsExtensions(compilerOptions) || !!fromFileName && isDeclarationFileName(fromFileName);
       }
-      function loadModuleFromGlobalCache(moduleName, projectName, compilerOptions, host, globalCache, packageJsonInfoCache) {
+      function loadModuleFromGlobalCache(moduleName, projectName2, compilerOptions, host, globalCache, packageJsonInfoCache) {
         const traceEnabled = isTraceEnabled(compilerOptions, host);
         if (traceEnabled) {
-          trace2(host, Diagnostics.Auto_discovery_for_typings_is_enabled_in_project_0_Running_extra_resolution_pass_for_module_1_using_cache_location_2, projectName, moduleName, globalCache);
+          trace2(host, Diagnostics.Auto_discovery_for_typings_is_enabled_in_project_0_Running_extra_resolution_pass_for_module_1_using_cache_location_2, projectName2, moduleName, globalCache);
         }
         const failedLookupLocations = [];
         const affectingLocations = [];
@@ -143391,12 +143391,12 @@ ${lanes.join("\n")}
       function createCompilerHost(options, setParentNodes) {
         return createCompilerHostWorker(options, setParentNodes);
       }
-      function createGetSourceFile(readFile14, setParentNodes) {
+      function createGetSourceFile(readFile15, setParentNodes) {
         return (fileName, languageVersionOrOptions, onError) => {
           let text2;
           try {
             mark("beforeIORead");
-            text2 = readFile14(fileName);
+            text2 = readFile15(fileName);
             mark("afterIORead");
             measure("I/O Read", "beforeIORead", "afterIORead");
           } catch (e) {
@@ -144300,7 +144300,7 @@ ${lanes.join("\n")}
           getRedirectFromOutput,
           forEachResolvedProjectReference: forEachResolvedProjectReference2
         });
-        const readFile14 = host.readFile.bind(host);
+        const readFile15 = host.readFile.bind(host);
         (_e = tracing) == null ? void 0 : _e.push(tracing.Phase.Program, "shouldProgramCreateNewSourceFiles", { hasOldProgram: !!oldProgram });
         const shouldCreateNewSourceFile = shouldProgramCreateNewSourceFiles(oldProgram, options);
         (_f = tracing) == null ? void 0 : _f.pop();
@@ -144521,7 +144521,7 @@ ${lanes.join("\n")}
           shouldTransformImportCall,
           emitBuildInfo,
           fileExists,
-          readFile: readFile14,
+          readFile: readFile15,
           directoryExists,
           getSymlinkCache,
           realpath: (_o = host.realpath) == null ? void 0 : _o.bind(host),
@@ -147191,9 +147191,9 @@ ${lanes.join("\n")}
             realPath: realPath22
           });
         }
-        function fileOrDirectoryExistsUsingSource(fileOrDirectory, isFile) {
+        function fileOrDirectoryExistsUsingSource(fileOrDirectory, isFile2) {
           var _a2;
-          const fileOrDirectoryExistsUsingSource2 = isFile ? fileExistsIfProjectReferenceDts : directoryExistsIfProjectReferenceDeclDir;
+          const fileOrDirectoryExistsUsingSource2 = isFile2 ? fileExistsIfProjectReferenceDts : directoryExistsIfProjectReferenceDeclDir;
           const result3 = fileOrDirectoryExistsUsingSource2(fileOrDirectory);
           if (result3 !== void 0) return result3;
           const symlinkCache = host.getSymlinkCache();
@@ -147201,13 +147201,13 @@ ${lanes.join("\n")}
           if (!symlinkedDirectories) return false;
           const fileOrDirectoryPath = host.toPath(fileOrDirectory);
           if (!fileOrDirectoryPath.includes(nodeModulesPathPart)) return false;
-          if (isFile && ((_a2 = symlinkCache.getSymlinkedFiles()) == null ? void 0 : _a2.has(fileOrDirectoryPath))) return true;
+          if (isFile2 && ((_a2 = symlinkCache.getSymlinkedFiles()) == null ? void 0 : _a2.has(fileOrDirectoryPath))) return true;
           return firstDefinedIterator(
             symlinkedDirectories.entries(),
             ([directoryPath, symlinkedDirectory]) => {
               if (!symlinkedDirectory || !startsWith3(fileOrDirectoryPath, directoryPath)) return void 0;
               const result22 = fileOrDirectoryExistsUsingSource2(fileOrDirectoryPath.replace(directoryPath, symlinkedDirectory.realPath));
-              if (isFile && result22) {
+              if (isFile2 && result22) {
                 const absolutePath = getNormalizedAbsolutePath(fileOrDirectory, host.compilerHost.getCurrentDirectory());
                 symlinkCache.setSymlinkedFile(
                   fileOrDirectoryPath,
@@ -206362,21 +206362,21 @@ ${options.prefix}` : "\n" : options.prefix
         closeProject(req) {
           this.closeWatchers(req.projectName);
         }
-        closeWatchers(projectName) {
+        closeWatchers(projectName2) {
           if (this.log.isEnabled()) {
-            this.log.writeLine(`Closing file watchers for project '${projectName}'`);
+            this.log.writeLine(`Closing file watchers for project '${projectName2}'`);
           }
-          const watchers = this.projectWatchers.get(projectName);
+          const watchers = this.projectWatchers.get(projectName2);
           if (!watchers) {
             if (this.log.isEnabled()) {
-              this.log.writeLine(`No watchers are registered for project '${projectName}'`);
+              this.log.writeLine(`No watchers are registered for project '${projectName2}'`);
             }
             return;
           }
-          this.projectWatchers.delete(projectName);
-          this.sendResponse({ kind: ActionWatchTypingLocations, projectName, files: [] });
+          this.projectWatchers.delete(projectName2);
+          this.sendResponse({ kind: ActionWatchTypingLocations, projectName: projectName2, files: [] });
           if (this.log.isEnabled()) {
-            this.log.writeLine(`Closing file watchers for project '${projectName}' - done.`);
+            this.log.writeLine(`Closing file watchers for project '${projectName2}' - done.`);
           }
         }
         install(req) {
@@ -206416,7 +206416,7 @@ ${options.prefix}` : "\n" : options.prefix
         }
         /** @internal */
         installPackage(req) {
-          const { fileName, packageName, projectName, projectRootPath, id } = req;
+          const { fileName, packageName, projectName: projectName2, projectRootPath, id } = req;
           const validationResult = ts_JsTyping_exports.validatePackageName(packageName);
           if (validationResult !== ts_JsTyping_exports.NameValidationResult.Ok) {
             const message = ts_JsTyping_exports.renderPackageNameValidationFailure(validationResult, packageName);
@@ -206425,7 +206425,7 @@ ${options.prefix}` : "\n" : options.prefix
             }
             const response = {
               kind: ActionPackageInstalled,
-              projectName,
+              projectName: projectName2,
               id,
               success: false,
               message
@@ -206443,7 +206443,7 @@ ${options.prefix}` : "\n" : options.prefix
               const message = success ? `Package ${packageName} installed.` : `There was an error installing ${packageName}.`;
               const response = {
                 kind: ActionPackageInstalled,
-                projectName,
+                projectName: projectName2,
                 id,
                 success,
                 message
@@ -206453,7 +206453,7 @@ ${options.prefix}` : "\n" : options.prefix
           } else {
             const response = {
               kind: ActionPackageInstalled,
-              projectName,
+              projectName: projectName2,
               id,
               success: false,
               message: "Could not determine a project root path."
@@ -206648,18 +206648,18 @@ ${options.prefix}` : "\n" : options.prefix
             host.createDirectory(directory);
           }
         }
-        watchFiles(projectName, files) {
+        watchFiles(projectName2, files) {
           if (!files.length) {
-            this.closeWatchers(projectName);
+            this.closeWatchers(projectName2);
             return;
           }
-          const existing = this.projectWatchers.get(projectName);
+          const existing = this.projectWatchers.get(projectName2);
           const newSet = new Set(files);
           if (!existing || forEachKey(newSet, (s) => !existing.has(s)) || forEachKey(existing, (s) => !newSet.has(s))) {
-            this.projectWatchers.set(projectName, newSet);
-            this.sendResponse({ kind: ActionWatchTypingLocations, projectName, files });
+            this.projectWatchers.set(projectName2, newSet);
+            this.sendResponse({ kind: ActionWatchTypingLocations, projectName: projectName2, files });
           } else {
-            this.sendResponse({ kind: ActionWatchTypingLocations, projectName, files: void 0 });
+            this.sendResponse({ kind: ActionWatchTypingLocations, projectName: projectName2, files: void 0 });
           }
         }
         createSetTypings(request, typings) {
@@ -207675,7 +207675,7 @@ ${options.prefix}` : "\n" : options.prefix
       }
       var Project2 = class _Project {
         /** @internal */
-        constructor(projectName, projectKind, projectService, hasExplicitListOfFiles, lastFileExceededProgramSize, compilerOptions, compileOnSaveEnabled, watchOptions, directoryStructureHost, currentDirectory) {
+        constructor(projectName2, projectKind, projectService, hasExplicitListOfFiles, lastFileExceededProgramSize, compilerOptions, compileOnSaveEnabled, watchOptions, directoryStructureHost, currentDirectory) {
           this.projectKind = projectKind;
           this.projectService = projectService;
           this.compilerOptions = compilerOptions;
@@ -207696,8 +207696,8 @@ ${options.prefix}` : "\n" : options.prefix
           this.createHash = maybeBind(this.projectService.host, this.projectService.host.createHash);
           this.globalCacheResolutionModuleName = ts_JsTyping_exports.nonRelativeModuleNameForTypingCache;
           this.updateFromProjectInProgress = false;
-          projectService.logger.info(`Creating ${ProjectKind[projectKind]}Project: ${projectName}, currentDirectory: ${currentDirectory}`);
-          this.projectName = projectName;
+          projectService.logger.info(`Creating ${ProjectKind[projectKind]}Project: ${projectName2}, currentDirectory: ${currentDirectory}`);
+          this.projectName = projectName2;
           this.directoryStructureHost = directoryStructureHost;
           this.currentDirectory = this.projectService.getNormalizedAbsolutePath(currentDirectory);
           this.getCanonicalFileName = this.projectService.toCanonicalFileName;
@@ -210144,9 +210144,9 @@ ${options.prefix}` : "\n" : options.prefix
         // TODO: GH#18217
         hasMixedContent: (x) => !!x.hasMixedContent
       };
-      function findProjectByName(projectName, projects) {
+      function findProjectByName(projectName2, projects) {
         for (const proj of projects) {
-          if (proj.getProjectName() === projectName) {
+          if (proj.getProjectName() === projectName2) {
             return proj;
           }
         }
@@ -210747,14 +210747,14 @@ ${options.prefix}` : "\n" : options.prefix
           if (isProjectDeferredClose(project)) return;
           project.markAsDirty();
           if (isBackgroundProject(project)) return;
-          const projectName = project.getProjectName();
-          this.pendingProjectUpdates.set(projectName, project);
+          const projectName2 = project.getProjectName();
+          this.pendingProjectUpdates.set(projectName2, project);
           this.throttledOperations.schedule(
-            projectName,
+            projectName2,
             /*delay*/
             250,
             () => {
-              if (this.pendingProjectUpdates.delete(projectName)) {
+              if (this.pendingProjectUpdates.delete(projectName2)) {
                 updateProjectIfDirty(project);
               }
             }
@@ -210861,14 +210861,14 @@ ${options.prefix}` : "\n" : options.prefix
           }
           this.delayEnsureProjectForOpenFiles();
         }
-        findProject(projectName) {
-          if (projectName === void 0) {
+        findProject(projectName2) {
+          if (projectName2 === void 0) {
             return void 0;
           }
-          if (isInferredProjectName(projectName)) {
-            return findProjectByName(projectName, this.inferredProjects);
+          if (isInferredProjectName(projectName2)) {
+            return findProjectByName(projectName2, this.inferredProjects);
           }
-          return this.findExternalProjectByProjectName(projectName) || this.findConfiguredProjectByProjectName(toNormalizedPath(projectName));
+          return this.findExternalProjectByProjectName(projectName2) || this.findConfiguredProjectByProjectName(toNormalizedPath(projectName2));
         }
         /** @internal */
         forEachProject(cb) {
@@ -212517,9 +212517,9 @@ Dynamic files must always be opened with service's current directory or service 
             if (mapInfo.documentPositionMapper !== void 0) return mapInfo.documentPositionMapper;
             return getSnapshotText(snap);
           };
-          const projectName = project.projectName;
+          const projectName2 = project.projectName;
           const documentPositionMapper = getDocumentPositionMapper(
-            { getCanonicalFileName: this.toCanonicalFileName, log: (s) => this.logger.info(s), getSourceFileLike: (f) => this.getSourceFileLike(f, projectName, declarationInfo) },
+            { getCanonicalFileName: this.toCanonicalFileName, log: (s) => this.logger.info(s), getSourceFileLike: (f) => this.getSourceFileLike(f, projectName2, declarationInfo) },
             declarationInfo.fileName,
             declarationInfo.textStorage.getLineInfo(),
             readMapFile
@@ -212717,9 +212717,9 @@ Dynamic files must always be opened with service's current directory or service 
             /*inPath*/
             void 0
           );
-          this.pendingProjectUpdates.forEach((_project, projectName) => {
-            this.throttledOperations.cancel(projectName);
-            this.pendingProjectUpdates.delete(projectName);
+          this.pendingProjectUpdates.forEach((_project, projectName2) => {
+            this.throttledOperations.cancel(projectName2);
+            this.pendingProjectUpdates.delete(projectName2);
           });
           this.throttledOperations.cancel(ensureProjectForOpenFileSchedule);
           this.pendingOpenFileProjectUpdates = void 0;
@@ -229547,8 +229547,8 @@ var init_uploads = __esm({
       } else if (isAsyncIterable(value)) {
         form.append(key, makeFile([await new Response(ReadableStreamFrom(value)).blob()], getName(value, stripFilenames)));
       } else if (value instanceof Blob) {
-        const isFile = typeof File !== "undefined" && value instanceof File;
-        const name = isFile ? value.name : getName(value, stripFilenames);
+        const isFile2 = typeof File !== "undefined" && value instanceof File;
+        const name = isFile2 ? value.name : getName(value, stripFilenames);
         form.append(key, makeFile([value], name, { type: value.type }));
       } else if (Array.isArray(value)) {
         await Promise.all(value.map((entry) => addFormValue(form, key + "[]", entry, stripFilenames)));
@@ -236358,8 +236358,8 @@ function sweep(children, list) {
 }
 function readProc(pid) {
   try {
-    const stat = fs.readFileSync("/proc/" + pid + "/stat", "latin1");
-    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    const stat2 = fs.readFileSync("/proc/" + pid + "/stat", "latin1");
+    const fields = stat2.slice(stat2.lastIndexOf(")") + 2).split(" ");
     return {
       pid: Number(pid),
       ppid: Number(fields[1]),
@@ -265195,7 +265195,15 @@ var NO_USAGE = { inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 };
 
 // src/domain/remediation.ts
 function projectDirOf(plan) {
-  return plan.kind === "dependency" ? plan.projectDir : "";
+  return plan.projectDir ?? "";
+}
+var projectsOf = (remediations) => [...new Set(remediations.map((r) => projectDirOf(r.plan)))].sort();
+var parentDir = (path3) => path3.slice(0, Math.max(0, path3.lastIndexOf("/")));
+function enclosingProject(filePath, lockfiles) {
+  const projects = new Set(lockfiles.map(parentDir));
+  let dir = parentDir(filePath);
+  while (dir !== "" && !projects.has(dir)) dir = parentDir(dir);
+  return dir;
 }
 var isParentUpdate = (r) => r.plan.kind === "dependency" && r.plan.updatedFor !== void 0;
 var isDependencyRemediation = (r) => r.plan.kind === "dependency";
@@ -266059,6 +266067,11 @@ var common_v1_schema_default = {
         remediationId: {
           type: "string"
         },
+        projectDir: {
+          description: "Project of a dynamic check, when it is not the repository root.",
+          type: "string",
+          minLength: 1
+        },
         status: {
           enum: ["Passed", "Failed", "Not Run", "Not Applicable"]
         },
@@ -266267,6 +266280,11 @@ var common_v1_schema_default = {
           enum: ["pg", "mysql2"]
         },
         filePath: {
+          type: "string",
+          minLength: 1
+        },
+        projectDir: {
+          description: "Closest npm project above the file, when it is not the repository root.",
           type: "string",
           minLength: 1
         },
@@ -266804,7 +266822,7 @@ var dynamic_results_v1_schema_default = {
   title: "Artifact produced by the verify-dynamic job (results only, never patches)",
   type: "object",
   additionalProperties: false,
-  required: ["schemaVersion", "headSha", "combinedPatchSha256", "checks"],
+  required: ["schemaVersion", "headSha", "combinedPatchSha256", "projects"],
   properties: {
     schemaVersion: {
       const: "1.0.0"
@@ -266818,50 +266836,65 @@ var dynamic_results_v1_schema_default = {
       pattern: "^[0-9a-f]{64}$"
     },
     nodeVersion: {
-      description: "Version of Node.js the project's install, build and tests ran with.",
+      description: "Version of Node.js the install, build and tests ran with.",
       type: "string",
       pattern: "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"
     },
-    withoutParentUpdates: {
-      description: "The checks passed only without the direct dependencies updated for others.",
-      const: true
-    },
-    checks: {
+    projects: {
+      description: "One entry per project with verified fixes, sorted by directory. The names are left out: whoever reads this knows them from the candidates.",
       type: "array",
-      minItems: 3,
-      prefixItems: [
-        {
-          type: "object",
-          $ref: "#/$defs/check",
-          properties: {
-            checkId: {
-              const: "V8"
-            }
-          }
-        },
-        {
-          type: "object",
-          $ref: "#/$defs/check",
-          properties: {
-            checkId: {
-              const: "V9"
-            }
-          }
-        },
-        {
-          type: "object",
-          $ref: "#/$defs/check",
-          properties: {
-            checkId: {
-              const: "V10"
-            }
-          }
-        }
-      ],
-      items: false
+      minItems: 1,
+      items: {
+        $ref: "#/$defs/project"
+      }
     }
   },
   $defs: {
+    project: {
+      type: "object",
+      additionalProperties: false,
+      required: ["checks"],
+      properties: {
+        withoutParentUpdates: {
+          description: "The checks passed only without the direct dependencies updated for others.",
+          const: true
+        },
+        checks: {
+          type: "array",
+          minItems: 3,
+          prefixItems: [
+            {
+              type: "object",
+              $ref: "#/$defs/check",
+              properties: {
+                checkId: {
+                  const: "V8"
+                }
+              }
+            },
+            {
+              type: "object",
+              $ref: "#/$defs/check",
+              properties: {
+                checkId: {
+                  const: "V9"
+                }
+              }
+            },
+            {
+              type: "object",
+              $ref: "#/$defs/check",
+              properties: {
+                checkId: {
+                  const: "V10"
+                }
+              }
+            }
+          ],
+          items: false
+        }
+      }
+    },
     check: {
       type: "object",
       additionalProperties: false,
@@ -266879,7 +266912,7 @@ var dynamic_results_v1_schema_default = {
             "NO_TEST_SCRIPT",
             "NO_BUILD_SCRIPT",
             "NO_TSCONFIG",
-            "NON_ROOT_PROJECT",
+            "NO_NPM_PROJECT",
             "BASELINE_ALREADY_FAILING",
             "REGRESSION",
             "TIMEOUT",
@@ -270378,9 +270411,11 @@ function minorStepProblem(facts, config, version) {
   if (!config.dependencies.allowMinor) {
     return { code: "ABSTAIN_MINOR_DISABLED", detail: `${step} is disabled in the configuration.` };
   }
-  const hasTests = config.verification.testCommand !== void 0 || facts.hasTestScript === true;
-  if (facts.projectDir === "" && hasTests) return void 0;
-  const why = facts.projectDir !== "" ? "only the repository root is built and tested" : "the project defines no test command";
+  const root = facts.projectDir === "";
+  if (facts.hasTestScript === true || root && config.verification.testCommand !== void 0) {
+    return void 0;
+  }
+  const why = root ? "the project defines no test command" : `the project in ${facts.projectDir} has no test script`;
   return {
     code: "ABSTAIN_MINOR_REQUIRES_TESTS",
     detail: `${step} requires passing build and tests; ${why}.`
@@ -271462,6 +271497,18 @@ function configSection(run2) {
 function notRun(results) {
   return results.filter((v) => v.status === "Not Run");
 }
+function byProject(run2) {
+  const out = /* @__PURE__ */ new Map();
+  for (const v of run2.combinedVerification) {
+    const dir = v.projectDir ?? "";
+    out.set(dir, [...out.get(dir) ?? [], v]);
+  }
+  return out;
+}
+function whereText(run2, v) {
+  if (v.projectDir !== void 0) return ` in ${code(v.projectDir)}`;
+  return v.executedIn === "untrusted-dynamic" && byProject(run2).size > 1 ? " in the repository root" : "";
+}
 function limitations(run2) {
   const items = [];
   for (const a of run2.analyzers) {
@@ -271478,7 +271525,7 @@ function limitations(run2) {
     );
   }
   for (const v of run2.combinedVerification) {
-    const what = `- ${v.checkId} ${CHECK_NAME[v.checkId]}`;
+    const what = `- ${v.checkId} ${CHECK_NAME[v.checkId]}${whereText(run2, v)}`;
     if (v.reasonCode === "BASELINE_ALREADY_FAILING") {
       items.push(
         `${what} fails with and without the fixes (${code(v.reasonCode)}); a regression there cannot be ruled out.`
@@ -271489,28 +271536,23 @@ function limitations(run2) {
       );
     }
   }
+  const kept = new Set(projectsOf(run2.remediations.filter((r) => r.status !== "discarded")));
   const left = run2.remediations.filter(
-    (r) => isParentUpdate(r) && r.discardCode === "DISCARD_COMBINED_REGRESSION"
+    (r) => isParentUpdate(r) && r.discardCode === "DISCARD_COMBINED_REGRESSION" && kept.has(projectDirOf(r.plan))
   );
-  if (left.length > 0 && run2.remediations.some((r) => r.status !== "discarded")) {
+  if (left.length > 0) {
     const names = left.map((r) => code(r.plan.kind === "dependency" ? r.plan.packageName : ""));
     items.push(`- The checks passed only without the update of ${names.join(", ")}.`);
-  }
-  if (run2.remediations.some((r) => projectDirOf(r.plan) !== "")) {
-    items.push("- Fixes outside the repository root are not built or tested.");
   }
   const checks = [...run2.combinedVerification, ...run2.remediations.flatMap((r) => r.verification)];
   const missing = notRun(checks);
   if (missing.length > 0) {
     const byReason = /* @__PURE__ */ new Map();
     for (const v of missing) {
-      const set = byReason.get(v.reasonCode) ?? /* @__PURE__ */ new Set();
-      set.add(v.checkId);
-      byReason.set(v.reasonCode, set);
+      const why = `did not run${whereText(run2, v)} (${code(v.reasonCode)})`;
+      byReason.set(why, (byReason.get(why) ?? /* @__PURE__ */ new Set()).add(v.checkId));
     }
-    for (const [reason, ids] of byReason) {
-      items.push(`- ${[...ids].join(", ")} did not run (${code(reason)}).`);
-    }
+    for (const [why, ids] of byReason) items.push(`- ${[...ids].join(", ")} ${why}.`);
   }
   for (const e of run2.errors)
     items.push(`- ${code(e.code)} (${e.stage}): ${code(e.message.slice(0, 200))}`);
@@ -271562,13 +271604,25 @@ function footer(run2) {
   return `<sub>Analyzed revision ${code(run2.pullRequest.headSha.slice(0, 7))}${run2.pullRequest.mergeBaseSha ? ` (merge-base ${code(run2.pullRequest.mergeBaseSha.slice(0, 7))})` : ""} \xB7 ${link} \xB7 Remediation Engine v${run2.engine.version}</sub>`;
 }
 function dynamicLine(run2) {
-  if (run2.combinedVerification.length === 0 || run2.remediations.length === 0) return [];
-  const parts = run2.combinedVerification.map(
-    (v) => `${v.checkId} ${CHECK_NAME[v.checkId]}: ${resultCell(v)}`
-  );
+  const projects = [...byProject(run2)];
+  if (projects.length === 0 || run2.remediations.length === 0) return [];
+  const outcome = (checks) => checks.map((v) => `${v.checkId} ${CHECK_NAME[v.checkId]}: ${resultCell(v)}`).join(" \xB7 ");
   const node = run2.dynamicVerification ? `, Node.js ${run2.dynamicVerification.nodeVersion}` : "";
-  return ["", `**Dynamic verification** (all fixes together${node}): ${parts.join(" \xB7 ")}`];
+  const title = "**Dynamic verification**";
+  if (projects.length > 1) {
+    return [
+      "",
+      `${title} (each project with its own fixes${node}):`,
+      "",
+      ...projects.map(([dir, checks]) => `- ${projectName(dir)}: ${outcome(checks)}`)
+    ];
+  }
+  return projects.flatMap(([dir, checks]) => [
+    "",
+    `${title} (all fixes together${dir === "" ? "" : ` in ${code(dir)}`}${node}): ${outcome(checks)}`
+  ]);
 }
+var projectName = (dir) => dir === "" ? "Repository root" : code(dir);
 function renderComment(run2) {
   const lines = [SUMMARY_MARKER, "## \u{1F512} Remediation Engine", "", statusLine(run2)];
   if (run2.findings.new.length > 0) lines.push("", ...findingsTable(run2), ...secretAdvice(run2));
@@ -271679,24 +271733,42 @@ function summaryText(run2, fixes, originalPr) {
 }
 function verificationTable(run2) {
   const columns = run2.remediations.filter((r) => r.status !== "discarded");
-  const header = ["Check", ...columns.map((r) => code(targetText(r))), "Combined"];
+  const projects = [...byProject(run2)];
+  const header = [
+    "Check",
+    ...columns.map((r) => code(targetText(r))),
+    ...projects.map(
+      ([dir]) => projects.length === 1 && dir === "" ? "Combined" : `Combined: ${projectName(dir)}`
+    )
+  ];
   const lines = [`| ${header.join(" | ")} |`, `|${header.map(() => "---").join("|")}|`];
   for (const id of RESULT_CHECKS) {
     const per = columns.map((r) => r.verification.find((v) => v.checkId === id));
-    const combined2 = run2.combinedVerification.find((v) => v.checkId === id);
-    if (!combined2 && per.every((v) => v === void 0)) continue;
-    lines.push(
-      `| ${id} ${CHECK_NAME[id]} | ${per.map(resultCell).join(" | ")} | ${resultCell(combined2)} |`
-    );
+    const combined2 = projects.map(([, checks]) => checks.find((v) => v.checkId === id));
+    const cells = [...per, ...combined2];
+    if (cells.every((v) => v === void 0)) continue;
+    lines.push(`| ${id} ${CHECK_NAME[id]} | ${cells.map(resultCell).join(" | ")} |`);
   }
   return lines;
 }
 function dynamicSentence(run2) {
-  const passed = run2.combinedVerification.filter((v) => v.status === "Passed").map((v) => v.checkId);
-  return passed.length === 0 ? "The engine could not confirm the build or the tests (see limitations)." : `On the combined fixes, ${passed.map((id) => `${id} ${CHECK_NAME[id]}`).join(", ")} passed.`;
+  const projects = [...byProject(run2)];
+  const sentences = projects.map(([dir, checks]) => {
+    const of = dir !== "" ? ` of ${code(dir)}` : projects.length > 1 ? " of the repository root" : "";
+    const passed = checks.filter((v) => v.status === "Passed");
+    return passed.length === 0 ? `The engine could not confirm the build or the tests${of} (see limitations).` : `On the combined fixes${of}, ${passed.map((v) => `${v.checkId} ${CHECK_NAME[v.checkId]}`).join(", ")} passed.`;
+  });
+  return sentences.length === 0 ? "The engine could not confirm the build or the tests (see limitations)." : sentences.join(" ");
 }
-function renderPullRequestBody(run2, originalPr) {
-  const fixes = run2.remediations.filter(isVerified);
+function renderPullRequestBody(record, originalPr) {
+  const fixes = record.remediations.filter(isVerified);
+  const projects = projectsOf(fixes);
+  const run2 = {
+    ...record,
+    combinedVerification: record.combinedVerification.filter(
+      (v) => projects.includes(v.projectDir ?? "")
+    )
+  };
   const findingIds = new Set(fixes.flatMap((r) => [...r.findingIds]));
   const byId = new Map(run2.findings.new.map((f) => [f.id, f]));
   const link = run2.run.url ? `[${run2.run.id}](${run2.run.url})` : run2.run.id;
@@ -272333,6 +272405,7 @@ async function assessSqliFindings(ctx, ws, config, headSha, sqli, all) {
   const facts = /* @__PURE__ */ new Map();
   const contexts = /* @__PURE__ */ new Map();
   if (sqli.length === 0) return { facts, contexts };
+  const lockfiles = await ws.listFiles("package-lock.json", "*/package-lock.json");
   const gitleaksBin = await (await installTools(ctx)).install("gitleaks");
   const gitleaks = new GitleaksAnalyzer({
     binaryPath: gitleaksBin.path,
@@ -272366,7 +272439,11 @@ async function assessSqliFindings(ctx, ws, config, headSha, sqli, all) {
       );
       continue;
     }
-    facts.set(f.id, assessed.facts);
+    const projectDir = enclosingProject(filePath, lockfiles);
+    facts.set(f.id, {
+      ok: true,
+      plan: { ...assessed.facts.plan, ...projectDir === "" ? {} : { projectDir } }
+    });
     contexts.set(f.id, assessed.context);
   }
   return { facts, contexts };
@@ -273782,7 +273859,7 @@ function stillPresent(filePath, after, callStart, before, scanned) {
 }
 
 // src/verification/dynamic.ts
-import { access, readFile as readFile12 } from "node:fs/promises";
+import { access, readFile as readFile12, rm as rm7 } from "node:fs/promises";
 import { join as join16 } from "node:path";
 
 // src/verification/rules.ts
@@ -273801,11 +273878,11 @@ function summary2(c) {
     case "NO_BUILD_SCRIPT":
       return "Dependencies installed; the project has no build script.";
     case "NO_TSCONFIG":
-      return "No typecheck script, and no root tsconfig.json with files to check and TypeScript.";
+      return "No typecheck script, and no tsconfig.json with files to check and TypeScript.";
     case "NO_TEST_SCRIPT":
       return "The project defines no test command.";
-    case "NON_ROOT_PROJECT":
-      return "Only an npm project at the repository root is built and tested.";
+    case "NO_NPM_PROJECT":
+      return "There is no package-lock.json in the directory of the change or above it.";
     case "BASELINE_ALREADY_FAILING":
       return `${stage} fails both with and without the fixes.`;
     case "REGRESSION":
@@ -273818,9 +273895,10 @@ function summary2(c) {
       return "Dynamic verification did not produce a result.";
   }
 }
-var combined = (c) => ({
+var combined = (c, projectDir = "") => ({
   checkId: c.checkId,
   remediationId: "combined",
+  ...projectDir === "" ? {} : { projectDir },
   status: c.status,
   reasonCode: c.reasonCode,
   mandatory: false,
@@ -273834,31 +273912,42 @@ var unavailable = ["V8", "V9", "V10"].map((checkId) => ({
   durationMs: 0
 }));
 function pendingDynamicChecks() {
-  return unavailable.map(combined);
+  return unavailable.map((c) => combined(c));
 }
 var blocksFixes = (c) => c.status === "Failed" && c.reasonCode !== "BASELINE_ALREADY_FAILING";
-function applyDynamicRules(remediations, checks = unavailable, withoutParentUpdates = false) {
-  const results = checks.map(combined);
+function applyDynamicRules(remediations, projects = []) {
+  const verified = remediations.filter((r) => r.status === "verified");
+  const judged = projectsOf(verified).map(
+    (dir, i) => judgeProject(
+      verified.filter((r) => projectDirOf(r.plan) === dir),
+      dir,
+      projects[i] ?? { checks: unavailable }
+    )
+  );
+  const byId = new Map(judged.flatMap((j) => j.remediations.map((r) => [r.id, r])));
+  return {
+    remediations: remediations.map((r) => byId.get(r.id) ?? r),
+    combinedVerification: judged.flatMap((j) => j.combinedVerification)
+  };
+}
+function judgeProject(remediations, projectDir, { checks, withoutParentUpdates }) {
+  const results = checks.map((c) => combined(c, projectDir));
   if (checks.some(blocksFixes)) {
     return {
-      remediations: remediations.map(
-        (r) => r.status === "verified" ? { ...r, status: "discarded", discardCode: "DISCARD_COMBINED_REGRESSION" } : r
-      ),
+      remediations: remediations.map((r) => ({
+        ...r,
+        status: "discarded",
+        discardCode: "DISCARD_COMBINED_REGRESSION"
+      })),
       combinedVerification: results
     };
   }
   let dropped = false;
   const out = remediations.map((r) => {
-    if (r.status !== "verified") return r;
     if (withoutParentUpdates && isParentUpdate(r)) {
       return { ...r, status: "discarded", discardCode: "DISCARD_COMBINED_REGRESSION" };
     }
-    const own = r.plan.kind !== "dependency" || r.plan.jump !== "minor" ? [] : results.filter((v) => v.checkId === "V8" || v.checkId === "V10").map((v) => ({
-      ...v,
-      remediationId: r.id,
-      mandatory: true,
-      ...projectDirOf(r.plan) === "" ? {} : { status: "Not Run", reasonCode: "NON_ROOT_PROJECT" }
-    }));
+    const own = r.plan.kind !== "dependency" || r.plan.jump !== "minor" ? [] : results.filter((v) => v.checkId === "V8" || v.checkId === "V10").map((v) => ({ ...v, remediationId: r.id, mandatory: true }));
     const verification = [...r.verification, ...own];
     const verdict = judge(verification);
     const code2 = verdict.discard ?? (dropped ? "DISCARD_VERIFICATION_NOT_RUN" : void 0);
@@ -273905,9 +273994,41 @@ async function projectNodeVersion(runner, dir) {
   });
   return res.exitCode === 0 ? /^v(\d{1,4}\.\d{1,4}\.\d{1,4})\s*$/.exec(res.stdout)?.[1] : void 0;
 }
+var projectLabel = (dir) => dir === "" ? "repository root" : quoteUntrusted(dir).join(" ").slice(2);
 async function verifyDynamic(input) {
   const now = input.now ?? Date.now;
   const deadline = now() + input.config.verification.timeoutMinutes * 6e4;
+  const projects = projectsOf(input.remediations);
+  const commands = /* @__PURE__ */ new Map();
+  for (const dir of projects) {
+    commands.set(dir, await readCommands(join16(input.head.dir, dir), dir, input.config));
+  }
+  const results = /* @__PURE__ */ new Map();
+  const order = [...projects.filter((dir) => dir !== ""), ...projects.filter((dir) => dir === "")];
+  for (const [i, projectDir] of order.entries()) {
+    const share = now() + (deadline - now()) / (order.length - i);
+    const scratchDir = join16(input.scratchDir, String(i));
+    input.log(`Project: ${projectLabel(projectDir)}`);
+    results.set(
+      projectDir,
+      await verifyProject(
+        {
+          ...input,
+          scratchDir,
+          projectDir,
+          commands: commands.get(projectDir),
+          remediations: input.remediations.filter((r) => projectDirOf(r.plan) === projectDir)
+        },
+        share
+      )
+    );
+    if (i < order.length - 1) {
+      await rm7(scratchDir, { recursive: true, force: true }).catch(() => void 0);
+    }
+  }
+  return projects.flatMap((dir) => results.get(dir) ?? []);
+}
+async function verifyProject(input, deadline) {
   const checks = await checkTogether(input, deadline);
   const broken = checks.filter(blocksFixes).map((c) => c.checkId);
   const others = input.remediations.filter((r) => !isParentUpdate(r));
@@ -273923,23 +274044,20 @@ async function verifyDynamic(input) {
   return cleared ? { checks: again, withoutParentUpdates: true } : { checks };
 }
 async function checkTogether(input, deadline) {
-  const rooted = input.remediations.some((r) => projectDirOf(r.plan) === "");
-  if (!rooted || !await exists(join16(input.head.dir, "package-lock.json"))) {
-    return notRun2("NON_ROOT_PROJECT");
-  }
-  const commands = await readCommands(input.head.dir, input.config);
+  const { commands } = input;
+  if (!commands) return notRun2("NO_NPM_PROJECT");
   const start = (input.now ?? Date.now)();
   const half = start + (deadline - start) / 2;
   const patched = await input.head.addWorktree(join16(input.scratchDir, "patched"), input.headSha);
   const baseline = await input.head.addWorktree(join16(input.scratchDir, "baseline"), input.headSha);
   await applyVerified(patched, input.remediations);
-  const first = await runPass(input, patched.dir, commands, half, "patched", {
+  const first = await runPass(input, patched, commands, half, "patched", {
     typecheck: true,
     test: true
   });
   const broken = (o) => o.kind === "failed" || o.kind === "timeout";
   const needed = [first.install, first.build, first.typecheck, first.test].some(broken);
-  const second = needed ? await runPass(input, baseline.dir, commands, deadline, "baseline", {
+  const second = needed ? await runPass(input, baseline, commands, deadline, "baseline", {
     typecheck: broken(first.typecheck),
     test: broken(first.test)
   }) : void 0;
@@ -273971,7 +274089,7 @@ async function checkTogether(input, deadline) {
   if (!CHECKS.some(doubtful)) return checks;
   const retry = await input.head.addWorktree(join16(input.scratchDir, "retry"), input.headSha);
   await applyVerified(retry, input.remediations);
-  const again = await runPass(input, retry.dir, commands, deadline, "retry", {
+  const again = await runPass(input, retry, commands, deadline, "retry", {
     typecheck: installBroke || doubtful("V9"),
     test: installBroke || doubtful("V10")
   });
@@ -274012,16 +274130,18 @@ function judgeCheck(checkId, patched, baseline, durationMs, baselineClearlyFaste
     }
   }
 }
-async function readCommands(dir, config) {
+async function readCommands(dir, projectDir, config) {
+  if (!await exists(join16(dir, "package-lock.json"))) return void 0;
+  const configured = projectDir === "" ? config.verification : {};
   let scripts = {};
   try {
     const manifest = JSON.parse(await readFile12(join16(dir, "package.json"), "utf8"));
     scripts = manifest.scripts ?? {};
   } catch {
   }
-  const build = config.verification.buildCommand ?? (typeof scripts.build === "string" ? "npm run build" : void 0);
+  const build = configured.buildCommand ?? (typeof scripts.build === "string" ? "npm run build" : void 0);
   const typecheck = typeof scripts.typecheck === "string" && scripts.typecheck.trim() !== "" ? "npm run typecheck" : void 0;
-  const test = config.verification.testCommand ?? (isRealTestScript(scripts.test) ? "npm test" : void 0);
+  const test = configured.testCommand ?? (isRealTestScript(scripts.test) ? "npm test" : void 0);
   const tsconfig = await readFile12(join16(dir, "tsconfig.json"), "utf8").catch(() => "");
   return {
     nothingToTypecheck: namesNoFiles(tsconfig),
@@ -274047,8 +274167,9 @@ async function applyVerified(ws, remediations) {
     );
   }
 }
-async function runPass(input, dir, commands, deadline, label, wanted) {
+async function runPass(input, checkout, commands, deadline, label, wanted) {
   const now = input.now ?? Date.now;
+  const dir = join16(checkout.dir, input.projectDir);
   const ms = { install: 0, build: 0, typecheck: 0, test: 0 };
   const exec = async (step, command, args2) => {
     const left = deadline - now();
@@ -274073,7 +274194,13 @@ async function runPass(input, dir, commands, deadline, label, wanted) {
 ${res.stderr}`)) input.log(line);
     return res.timedOut ? { kind: "timeout" } : { kind: "failed" };
   };
-  const install2 = await exec("install", "npm", ["ci", "--no-audit", "--no-fund"]);
+  const install2 = await exec("install", "npm", [
+    "ci",
+    "--no-audit",
+    "--no-fund",
+    // The project has its own lockfile, even if the root also lists it as one of its workspaces.
+    ...input.projectDir === "" ? [] : ["--workspaces=false"]
+  ]);
   if (install2.kind !== "passed") {
     const blocked2 = {
       kind: "blocked",
@@ -274484,9 +274611,8 @@ async function loadCandidates(ctx, dir, analysis) {
   return candidates;
 }
 async function finalCandidates(ctx, analysis, candidates) {
-  if (analysis.mode !== "FULL" || !candidates?.remediations.some((r) => r.status === "verified")) {
-    return { candidates };
-  }
+  const verified = candidates?.remediations.filter((r) => r.status === "verified") ?? [];
+  if (analysis.mode !== "FULL" || !candidates || verified.length === 0) return { candidates };
   const dir = getInput(ctx.env, "dynamic-dir");
   let results;
   if (dir && await exists2(join18(dir, ARTIFACT_FILES["dynamic-results"]))) {
@@ -274495,7 +274621,7 @@ async function finalCandidates(ctx, analysis, candidates) {
       ARTIFACT_FILES["dynamic-results"],
       "dynamic-results"
     );
-    if (results.headSha !== candidates.headSha || results.combinedPatchSha256 !== candidates.manifest.combinedPatchSha256) {
+    if (results.headSha !== candidates.headSha || results.combinedPatchSha256 !== candidates.manifest.combinedPatchSha256 || results.projects.length !== projectsOf(verified).length) {
       throw new EngineError(
         "ARTIFACT_SCHEMA_INVALID",
         "The dynamic results belong to a different revision or set of patches."
@@ -274505,9 +274631,11 @@ async function finalCandidates(ctx, analysis, candidates) {
   return {
     candidates: {
       ...candidates,
-      ...applyDynamicRules(candidates.remediations, results?.checks, results?.withoutParentUpdates)
+      ...applyDynamicRules(candidates.remediations, results?.projects)
     },
-    ...results ? { dynamicMs: results.checks.reduce((ms, c) => ms + c.durationMs, 0) } : {},
+    ...results ? {
+      dynamicMs: results.projects.flatMap((p) => p.checks).reduce((ms, c) => ms + c.durationMs, 0)
+    } : {},
     ...results?.nodeVersion ? { nodeVersion: results.nodeVersion } : {}
   };
 }
@@ -274645,8 +274773,8 @@ async function runVerifyDynamic(ctx) {
   const config = configOf(analysis);
   const scratchDir = await mkdtemp4(join19(ctx.env["RUNNER_TEMP"] ?? tmpdir5(), "re-dynamic-"));
   const nodeVersion = await projectNodeVersion(ctx.runner, targetDir(ctx));
-  ctx.log.info(`Node.js of the project: ${nodeVersion ?? "unknown"}.`);
-  const { checks, withoutParentUpdates } = await ctx.log.group(
+  ctx.log.info(`Node.js: ${nodeVersion ?? "unknown"}.`);
+  const projects = await ctx.log.group(
     "Verify (dynamic)",
     () => verifyDynamic({
       head: new Workspace(targetDir(ctx), ctx.runner),
@@ -274663,25 +274791,57 @@ async function runVerifyDynamic(ctx) {
     headSha,
     combinedPatchSha256: candidates.manifest.combinedPatchSha256,
     ...nodeVersion ? { nodeVersion } : {},
-    ...withoutParentUpdates ? { withoutParentUpdates } : {},
-    checks
+    projects
   };
   await writeArtifact(dir, ARTIFACT_FILES["dynamic-results"], "dynamic-results", results);
-  ctx.log.info(
-    `Dynamic verification: ${checks.map((c) => `${c.checkId} ${c.status} (${c.reasonCode})`).join(", ")}.`
-  );
+  for (const [i, dir2] of projectsOf(verified).entries()) {
+    const checks = projects[i]?.checks ?? [];
+    ctx.log.info(
+      `Dynamic verification (${projectLabel(dir2)}): ${checks.map((c) => `${c.checkId} ${c.status} (${c.reasonCode})`).join(", ")}.`
+    );
+  }
   return { mode: "verify-dynamic", status: "completed" };
 }
 
 // src/pipeline/verify-static.ts
 import { mkdir as mkdir4 } from "node:fs/promises";
 import { tmpdir as tmpdir7 } from "node:os";
-import { join as join21 } from "node:path";
+import { join as join22 } from "node:path";
+
+// src/pipeline/node-version.ts
+import { readFile as readFile13, stat } from "node:fs/promises";
+import { join as join20 } from "node:path";
+var isFile = (path3) => stat(path3).then(
+  (s) => s.isFile(),
+  () => false
+);
+async function declaresEngine(manifestPath) {
+  try {
+    const manifest = JSON.parse(await readFile13(manifestPath, "utf8"));
+    const range = manifest?.engines?.node;
+    return typeof range === "string" && range.trim() !== "";
+  } catch {
+    return false;
+  }
+}
+async function nodeVersionFile(checkoutDir, projects) {
+  for (const project of projects) {
+    const parts = project === "" ? [] : project.split("/");
+    for (let depth = parts.length; depth >= 0; depth--) {
+      const at = (name) => [...parts.slice(0, depth), name].join("/");
+      for (const name of [".nvmrc", ".node-version"]) {
+        if (await isFile(join20(checkoutDir, at(name)))) return at(name);
+      }
+      if (await declaresEngine(join20(checkoutDir, at("package.json")))) return at("package.json");
+    }
+  }
+  return "";
+}
 
 // src/pipeline/sqli.ts
-import { readFile as readFile13, writeFile as writeFile7 } from "node:fs/promises";
+import { readFile as readFile14, writeFile as writeFile7 } from "node:fs/promises";
 import { tmpdir as tmpdir6 } from "node:os";
-import { join as join20 } from "node:path";
+import { join as join21 } from "node:path";
 async function verifySqliProposals(ctx, analysis, config, proposals) {
   const codes = new Map(
     proposals.proposals.flatMap((p) => p.status === "proposed" ? [[p.findingId, p]] : [])
@@ -274698,12 +274858,12 @@ async function verifySqliProposals(ctx, analysis, config, proposals) {
   const opengrep = new OpengrepAnalyzer({
     binaryPath: opengrepBin.path,
     toolVersion: opengrepBin.version,
-    rulesDir: join20(ctx.engineRoot, "rules", "javascript-typescript"),
+    rulesDir: join21(ctx.engineRoot, "rules", "javascript-typescript"),
     runner: ctx.runner
   });
   const head = new Workspace(targetDir(ctx), ctx.runner);
   const headSha = analysis.pullRequest.headSha;
-  const dir = join20(ctx.env["RUNNER_TEMP"] ?? tmpdir6(), `re-sqli-${process.pid}`);
+  const dir = join21(ctx.env["RUNNER_TEMP"] ?? tmpdir6(), `re-sqli-${process.pid}`);
   const scratch = await head.addWorktree(dir, headSha);
   const scan = async (filePath) => {
     const res = await opengrep.analyze({
@@ -274718,8 +274878,8 @@ async function verifySqliProposals(ctx, analysis, config, proposals) {
   try {
     for (const { plan, proposal } of planned) {
       const original = await head.showFile(headSha, plan.filePath);
-      const file = join20(scratch.dir, plan.filePath);
-      const current = await readFile13(file, "utf8");
+      const file = join21(scratch.dir, plan.filePath);
+      const current = await readFile14(file, "utf8");
       await writeFile7(file, applyProposal(original ?? "", current, plan, proposal.code), "utf8");
       const unifiedDiff = await scratch.diff();
       await scratch.reset();
@@ -274801,6 +274961,11 @@ async function runVerifyStatic(ctx) {
   setOutput("candidates-sha256", await fileSha256(path3), ctx.env);
   const survivors = final.filter((r) => r.status === "verified");
   setOutput("verified-count", String(survivors.length), ctx.env);
+  setOutput(
+    "node-version-file",
+    await nodeVersionFile(targetDir(ctx), projectsOf(survivors)),
+    ctx.env
+  );
   ctx.log.info(
     `Static verification: ${survivors.length} of ${final.length} remediation(s) verified.`
   );
@@ -274816,7 +274981,7 @@ async function verifyChain(ctx, analysis, initial) {
   });
   const head = new Workspace(targetDir(ctx), ctx.runner);
   const tmp = ctx.env["RUNNER_TEMP"] ?? tmpdir7();
-  const neutralDir = join21(tmp, `re-neutral-${process.pid}`);
+  const neutralDir = join22(tmp, `re-neutral-${process.pid}`);
   await mkdir4(neutralDir, { recursive: true });
   const remediator = new DependencyRemediator({
     runner: ctx.runner,
@@ -274840,7 +275005,7 @@ async function settleChain(ctx, analysis, initial, tools) {
     const res = await verifyStaticRound({
       head,
       headSha,
-      scratchDir: join21(tmp, `re-verify-${process.pid}-${round}`),
+      scratchDir: join22(tmp, `re-verify-${process.pid}-${round}`),
       config: configOf(analysis),
       runner: ctx.runner,
       osv,
@@ -274874,7 +275039,7 @@ async function settleChain(ctx, analysis, initial, tools) {
     if (steps.length === 0) return discarded;
     const outcomes = await remediator.buildChain(
       head,
-      join21(tmp, `re-rebuild-${process.pid}-${round}`),
+      join22(tmp, `re-rebuild-${process.pid}-${round}`),
       headSha,
       steps
     );

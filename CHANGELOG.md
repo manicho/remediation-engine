@@ -7,6 +7,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Build, typecheck and tests now run in every npm project that has fixes, not only in the one at the
+  repository root. Projects in other folders can thus get minor upgrades when their tests pass.
+  They use their own `package.json` scripts; `verification.buildCommand` and
+  `verification.testCommand` still apply to the root only.
+- The Node.js version is also taken from the project that has the fixes, not only from the root.
+
+### Changed
+
+- A regression discards only the fixes of the project where it happens.
+- `verification.timeoutMinutes` is shared among the projects that have fixes.
+- The report shows the results of each project when there are several, or when the only one is not
+  at the root.
+- In the `dynamic-results` artifact, the checks are now in a `projects` list.
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

@@ -25,32 +25,33 @@ const record = (
 ) =>
   buildRunRecord({ analysis: analysis(over), publication, finishedAt: '2026-12-18T00:02:00.000Z' });
 
-describe('an update made for another package (ADR-049)', () => {
-  const fix = (packageName: string, over: Partial<Remediation>, updatedFor?: string) =>
-    ({
-      id: packageName,
-      findingIds: [packageName],
-      remediatorId: 'npm-dependency',
-      plan: {
-        ...planOf(packageName),
-        ...(updatedFor ? { updatedFor } : {}),
+const fix = (packageName: string, over: Partial<Remediation>, updatedFor?: string) =>
+  ({
+    id: packageName,
+    findingIds: [packageName],
+    remediatorId: 'npm-dependency',
+    plan: {
+      ...planOf(packageName),
+      ...(updatedFor ? { updatedFor } : {}),
+    },
+    patch: { unifiedDiff: '', sha256: 'a'.repeat(64), changedFiles: [], changedLines: 0 },
+    commitMessage: 'fix(deps): x',
+    verification: [
+      {
+        checkId: 'V1',
+        remediationId: packageName,
+        status: 'Passed',
+        reasonCode: 'OK',
+        mandatory: true,
+        evidence: { summary: '', durationMs: 0 },
+        executedIn: 'trusted-static',
       },
-      patch: { unifiedDiff: '', sha256: 'a'.repeat(64), changedFiles: [], changedLines: 0 },
-      commitMessage: 'fix(deps): x',
-      verification: [
-        {
-          checkId: 'V1',
-          remediationId: packageName,
-          status: 'Passed',
-          reasonCode: 'OK',
-          mandatory: true,
-          evidence: { summary: '', durationMs: 0 },
-          executedIn: 'trusted-static',
-        },
-      ],
-      status: 'verified',
-      ...over,
-    }) as Remediation;
+    ],
+    status: 'verified',
+    ...over,
+  }) as Remediation;
+
+describe('an update made for another package (ADR-049)', () => {
   const lost = { status: 'discarded', discardCode: 'DISCARD_COMBINED_REGRESSION' } as const;
   const withFixes = (...remediations: Remediation[]) => ({ ...record(), remediations });
   const without = 'The checks passed only without the update of `parent`.';
@@ -239,6 +240,7 @@ describe('report rendering', () => {
   it('explains a check that only passed when repeated (ADR-048)', () => {
     const run = {
       ...record(),
+      remediations: [fix('a', {})],
       combinedVerification: [
         {
           checkId: 'V10',

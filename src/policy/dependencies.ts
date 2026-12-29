@@ -42,12 +42,14 @@ export function minorStepProblem(
   if (!config.dependencies.allowMinor) {
     return { code: 'ABSTAIN_MINOR_DISABLED', detail: `${step} is disabled in the configuration.` };
   }
-  const hasTests = config.verification.testCommand !== undefined || facts.hasTestScript === true;
-  if (facts.projectDir === '' && hasTests) return undefined;
-  const why =
-    facts.projectDir !== ''
-      ? 'only the repository root is built and tested'
-      : 'the project defines no test command';
+  // `verification.testCommand` is about the repository root; other projects have their own script.
+  const root = facts.projectDir === '';
+  if (facts.hasTestScript === true || (root && config.verification.testCommand !== undefined)) {
+    return undefined;
+  }
+  const why = root
+    ? 'the project defines no test command'
+    : `the project in ${facts.projectDir} has no test script`;
   return {
     code: 'ABSTAIN_MINOR_REQUIRES_TESTS',
     detail: `${step} requires passing build and tests; ${why}.`,
@@ -70,8 +72,8 @@ export function allowsParentUpdate(
 /**
  * P1 — dependency policy (docs §8.1). Pure: all registry and OSV knowledge arrives in `facts`.
  * Picks the minimal published version that clears every advisory and judges the step to it.
- * A minor step is only attempted when `verify-dynamic` can run the project's tests (root project
- * with a test command); it is published only if build and tests pass (ADR-017).
+ * A minor step is only attempted when the project has tests that `verify-dynamic` can run; it is
+ * published only if its build and tests pass (ADR-017, ADR-050).
  */
 export function decideDependency(
   finding: Finding,
