@@ -8,7 +8,7 @@ El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, l
 
 ## Pendiente
 
-Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0, v1.4.1 y v1.4.2 están publicadas. v1.5.0 está implementada y pendiente de aceptación. Sigue abierto:
+Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0, v1.4.1 y v1.4.2 están publicadas. v1.5.0 está aceptada y pendiente de publicar. Sigue abierto:
 
 - **C4**: la señal de arreglo revertido acierta con las dependencias de 120 historiales públicos ([ADR-045](adr/ADR-045-medicion-de-la-senal-de-arreglo-revertido.md)). Conectarla al bucle de mejora sigue esperando desenlaces de SQLi de repositorios adoptantes y el motivo de cada reversión ([ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md)).
 - **Varias dependencias a la vez**: se descarta por ahora. Solo hacía falta en 3 de las 37 dependencias transitivas sin arreglar de una réplica ([limitaciones](limitaciones.md#arreglos)).
