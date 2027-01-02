@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- SQL queries that end with a semicolon can now be fixed. The engine took that semicolon for a second
+  statement and only reported the query.
+
 ## [1.6.0] - 2026-12-28
 
 ### Added

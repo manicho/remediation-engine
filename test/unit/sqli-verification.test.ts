@@ -72,6 +72,25 @@ describe('V4 parameterization equivalence', () => {
       '`SELECT * FROM t WHERE a = ${f(a)}`',
       "'SELECT * FROM t WHERE a = $1', [f(a)]",
     ],
+    ['final semicolon', 'pg', '`SELECT 1 WHERE a = ${a};`', "'SELECT 1 WHERE a = $1;', [a]"],
+    [
+      'final semicolon after a quoted value',
+      'mysql2',
+      "`SELECT 1 WHERE b = ? AND a = '${a}';`, [b]",
+      "'SELECT 1 WHERE b = ? AND a = ?;', [b, String(a)]",
+    ],
+    [
+      'final semicolon before a line break',
+      'pg',
+      "`\n  SELECT 1\n  WHERE a LIKE '%${a}%' ;\n`",
+      "'SELECT 1 WHERE a LIKE $1 ;', [`%${a}%`]",
+    ],
+    [
+      'final semicolon after a comment',
+      'pg',
+      '`SELECT 1 WHERE a = ${a} /* one */;`',
+      "'SELECT 1 WHERE a = $1 /* one */;', [a]",
+    ],
   ])('accepts %s', (_name, driver, before, after) => {
     expect(verdict(before, after, driver)).toEqual({ ok: true });
   });
@@ -231,6 +250,35 @@ describe('V4 parameterization equivalence', () => {
       '`SELECT 1 WHERE x = ${a}; DROP TABLE t`',
       "'SELECT 1 WHERE x = $1; DROP TABLE t', [a]",
       'UNSUPPORTED_QUERY_SHAPE',
+    ],
+    ...[
+      '`SELECT 1 WHERE x = ${a}; DROP TABLE t;`',
+      '`SELECT 1; SELECT 2 WHERE x = ${a};`',
+      '`SELECT 1 WHERE x = ${a};;`',
+      '`SELECT 1 WHERE x = ${a}; -- end`',
+      '`SELECT 1 WHERE x = ${a} -- end;`',
+      '`SELECT 1 WHERE x = ${a} /* end;`',
+      "`SELECT 1 WHERE x = ${a} AND y = ';`",
+    ].map((before): [string, SqlDriver, string, string, string] => [
+      `a semicolon that is not just the end: ${before}`,
+      'pg',
+      before,
+      `${before.replace('${a}', '$1')}, [a]`,
+      'UNSUPPORTED_QUERY_SHAPE',
+    ]),
+    [
+      'final semicolon added',
+      'pg',
+      '`SELECT 1 WHERE x = ${a}`',
+      "'SELECT 1 WHERE x = $1;', [a]",
+      'PLACEHOLDER_MISMATCH',
+    ],
+    [
+      'statement added after the final semicolon',
+      'pg',
+      '`SELECT 1 WHERE x = ${a};`',
+      "'SELECT 1 WHERE x = $1; DROP TABLE t;', [a]",
+      'PLACEHOLDER_MISMATCH',
     ],
     [
       'bare identifier second argument',

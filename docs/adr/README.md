@@ -54,5 +54,6 @@ Registro de decisiones de arquitectura de Remediation Engine. Cada ADR recoge co
 | [ADR-048](ADR-048-version-y-repeticion-de-los-arreglos.md) | Qué versión se propone y cuándo se repite una comprobación | D7, D11, D12 |
 | [ADR-049](ADR-049-actualizar-la-dependencia-directa.md) | Actualizar la dependencia directa que trae una vulnerable | D7, D11 |
 | [ADR-050](ADR-050-build-y-tests-en-subproyectos.md) | Build, tipos y tests en los subproyectos | D7, D11 |
+| [ADR-051](ADR-051-punto-y-coma-final-en-sqli.md) | Punto y coma final en las consultas SQL | D8 |
 
 Las concreciones 🟡 tomadas durante la implementación se registran en la sección «Concreciones» del ADR correspondiente. D20 (costes) se documenta en la sección 25 de la especificación y se validará por medición en M1.

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SQLI_CASES } from '../quality/sqli-cases.ts';
 import type { SqliCase } from '../quality/sqli-cases.ts';
 import { connect, load, observable } from './harness.ts';
-import type { Driver, Server } from './harness.ts';
+import type { Client, Driver, Server } from './harness.ts';
 import { SCENARIOS } from './scenarios.ts';
 import type { Scenario } from './scenarios.ts';
 
@@ -38,10 +38,15 @@ for (const driver of DRIVERS) {
       await server.close();
     });
 
-    async function run(c: SqliCase, code: string, args: readonly unknown[]) {
+    async function run(
+      c: SqliCase,
+      code: string,
+      args: readonly unknown[],
+      client: Client = server.client,
+    ) {
       const scenario = SCENARIOS[c.id] as Scenario;
       await server.reset();
-      const fn = load(c, code, scenario.name, server.client) as never;
+      const fn = load(c, code, scenario.name, client) as never;
       let result: unknown;
       try {
         result = observable(await scenario.invoke(fn, args));
@@ -81,6 +86,25 @@ for (const driver of DRIVERS) {
         await inert(after);
         // Otherwise the payload proves nothing.
         expect(await run(c, c.code, scenario.hostile)).not.toEqual(after);
+      },
+    );
+
+    // ADR-051: the engine keeps the `;` that ends a query, so drivers must take it with parameters.
+    it.each(casesFor(driver).map((c) => [c.id, c] as const))(
+      '%s behaves the same with a final semicolon',
+      async (_id, c) => {
+        const { query, execute } = server.client;
+        const ended: Client = {
+          query: (sql, ...rest) => query.call(server.client, `${sql};\n`, ...rest),
+          ...(execute && {
+            execute: (sql, ...rest) => execute.call(server.client, `${sql};\n`, ...rest),
+          }),
+        };
+        const scenario = SCENARIOS[c.id] as Scenario;
+        for (const args of [scenario.benign, scenario.hostile]) {
+          const plain = await run(c, fixedCode(c), args);
+          expect(await run(c, fixedCode(c), args, ended)).toEqual(plain);
+        }
       },
     );
 
