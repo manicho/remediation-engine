@@ -331,7 +331,8 @@ describe('dependency remediation with real npm, OSV and OSV-Scanner', () => {
         after(deps, '2026-08-20'),
       ]);
       expect(tested.fix).toMatchObject({ status: 'verified', plan: { jump: 'minor' } });
-      expect(tested.fix?.findingIds.length).toBeGreaterThanOrEqual(3);
+      // undici and at least one more. New advisories decide how many others stay unresolved.
+      expect(tested.fix?.findingIds.length).toBeGreaterThanOrEqual(2);
       expect(untested.fix).toBeUndefined();
       expect(untested.own['undici']).toBe('ABSTAIN_MINOR_REQUIRES_TESTS');
     });
