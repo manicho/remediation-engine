@@ -35,6 +35,7 @@ No cambian la detección, el prompt ni el conjunto de calidad.
 - Otras 95 llamadas de la muestra siguen en abstención, pero con el motivo real (por ejemplo, un nombre de tabla) en lugar de «varias sentencias».
 - PostgreSQL y MySQL aceptan el `;` final con parámetros, también en las sentencias preparadas de `execute`. Las pruebas de base de datos lo comprueban con todos los arreglos de referencia del conjunto de calidad.
 - El prompt pide declinar si hay varias sentencias, y el modelo podría confundir con eso un `;` final. Con `claude-opus-5-6` no ocurrió en 10 consultas, 5 de `pg` y 5 de `mysql2`: las 10 quedaron verificadas y conservan el `;`, por 0,09 USD en total (ejecuciones [53316638054](https://github.com/manicho/remediation-engine-e2e/actions/runs/53316638054) y [53316921547](https://github.com/manicho/remediation-engine-e2e/actions/runs/53316921547)). Son pocas para descartar un fallo ocasional, que sería una abstención y no un arreglo incorrecto. No se probó con otros modelos.
+- S58 lo prueba de extremo a extremo.
 
 ## Alternativas
 

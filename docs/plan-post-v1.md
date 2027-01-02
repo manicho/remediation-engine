@@ -8,7 +8,7 @@ El plan cubre tres bloques: las limitaciones de v1.0.0 que se pueden corregir, l
 
 ## Pendiente
 
-Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0, v1.4.1, v1.4.2, v1.5.0 y v1.6.0 están publicadas. Sigue abierto:
+Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0, v1.4.1, v1.4.2, v1.5.0 y v1.6.0 están publicadas. v1.6.1 está implementada y pendiente de aceptación. Sigue abierto:
 
 - **C4**: la señal de arreglo revertido acierta con las dependencias de 120 historiales públicos ([ADR-045](adr/ADR-045-medicion-de-la-senal-de-arreglo-revertido.md)). Conectarla al bucle de mejora sigue esperando desenlaces de SQLi de repositorios adoptantes y el motivo de cada reversión ([ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md)).
 - **Varias dependencias a la vez**: se descarta por ahora. Solo hacía falta en 3 de las 37 dependencias transitivas sin arreglar de una réplica ([limitaciones](limitaciones.md#arreglos)).
@@ -31,6 +31,7 @@ Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0, v1.4.1, v1.4.2, 
 | v1.4.2 | Versión que se propone, repetición de lo que falla una vez y de jobs sueltos ([ADR-048](adr/ADR-048-version-y-repeticion-de-los-arreglos.md)) | — | v1.4.1 |
 | v1.5.0 | Actualizar la dependencia directa que trae una vulnerable ([ADR-049](adr/ADR-049-actualizar-la-dependencia-directa.md)) | — | v1.4.2 |
 | v1.6.0 | Build, tipos y tests en los subproyectos ([ADR-050](adr/ADR-050-build-y-tests-en-subproyectos.md)) | — | v1.5.0 |
+| v1.6.1 | Arreglar consultas SQL que terminan en `;` ([ADR-051](adr/ADR-051-punto-y-coma-final-en-sqli.md)) | — | v1.6.0 |
 | Según los datos | Haiku por defecto donde lo supere | C6 | v1.1 sostenido y un ADR |
 
 Cada versión sigue el proceso de v1.0.0: ramas y PRs con Conventional Commits y DCO, CI verde, la ejecución completa de los escenarios E2E sobre el commit final y una aprobación expresa antes de crear el tag.
