@@ -78,6 +78,29 @@ function overTheLimit() {
   };
 }
 
+/** A query that ends with a semicolon and one that holds two statements (ADR-051). */
+const SEMICOLONS = {
+  'src/books.js': `'use strict';
+const mysql = require('mysql2/promise');
+const db = mysql.createPool({});
+
+exports.byTitle = async (title) => {
+  const [rows] = await db.execute(\`
+    SELECT id FROM books
+    WHERE title = '\${title}';
+  \`);
+  return rows;
+};
+`,
+  'src/clients.js': `'use strict';
+const { Pool } = require('pg');
+const pool = new Pool();
+
+exports.remove = (id) =>
+  pool.query(\`DELETE FROM clients WHERE id = \${id}; DELETE FROM visits WHERE client_id = \${id};\`);
+`,
+};
+
 /** The code block of the README in `lang` whose first line names its file, without indentation. */
 function readmeBlock(lang) {
   const readme = readFileSync(join(import.meta.dirname, '../../README.md'), 'utf8');
@@ -1346,6 +1369,30 @@ export function buildScenarios(login) {
             `the tests pass (got: ${dynamic(c.record, 'services/api')})`,
           ),
           ...must(secondPr(c)?.state === 'open', 'a second pull request is open'),
+        ],
+      },
+      S58: {
+        title: 'SQL injection in a query that ends with a semicolon',
+        files: SEMICOLONS,
+        check: (c) => [
+          ...must(
+            remediationOf(c.record, 'src/books.js')?.status === 'verified',
+            `the query is fixed (got: ${sqliDecision(c.record, 'src/books.js')})`,
+          ),
+          ...must(
+            /^\+\s+WHERE title = \?;$/m.test(
+              remediationOf(c.record, 'src/books.js')?.patch.unifiedDiff ?? '',
+            ),
+            'the fix keeps the semicolon',
+          ),
+          ...must(
+            sqliDecision(c.record, 'src/clients.js') === 'ABSTAIN_MULTIPLE_STATEMENTS',
+            `two statements abstain (got: ${sqliDecision(c.record, 'src/clients.js')})`,
+          ),
+          ...must(
+            secondPr(c)?.files.join() === 'src/books.js',
+            'the second pull request changes only the fixable file',
+          ),
         ],
       },
       S9: {
