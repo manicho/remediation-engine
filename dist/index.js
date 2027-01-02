@@ -265244,13 +265244,16 @@ var DML = /^(\s|\(|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(select|insert|update|delete|rep
 var normalizeSql = (sql) => sql.replace(/\s+/g, " ").trim();
 function parameterize(parts, driver, existingParams) {
   const reject = (reason) => ({ ok: false, reason });
-  const all = parts.join(" ");
+  const rest = [...parts];
+  const tail = rest.pop() ?? "";
+  const end = /;\s*$/.exec(tail)?.[0] ?? "";
+  rest.push(tail.slice(0, tail.length - end.length));
+  const all = rest.join(" ");
   if (all.includes(";")) return reject("MULTIPLE_STATEMENTS");
   if (all.includes("\\") || all.includes("??")) return reject("UNSUPPORTED_CONTEXT");
-  if (!DML.test(parts[0] ?? "")) return reject("UNSUPPORTED_STATEMENT");
+  if (!DML.test(rest[0] ?? "")) return reject("UNSUPPORTED_STATEMENT");
   const n = parts.length - 1;
   if (n < 1) return reject("UNSUPPORTED_CONTEXT");
-  const rest = [...parts];
   const params = [];
   let query = "";
   let state = "code";
@@ -265295,9 +265298,11 @@ function parameterize(parts, driver, existingParams) {
     rest[i + 1] = right;
   }
   const last = rest[n];
-  query += last;
+  const closing = lex(last, state);
+  if (end !== "" && closing.state !== "code") return reject("MULTIPLE_STATEMENTS");
+  query += last + end;
   if (driver === "mysql2") {
-    takeExisting(lex(last, state).marks);
+    takeExisting(closing.marks);
     if (existing !== existingParams) return reject("UNSUPPORTED_PLACEHOLDERS");
   } else {
     const used = new Set([...all.matchAll(/\$(\d+)/g)].map((m) => Number(m[1])));

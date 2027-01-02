@@ -85,15 +85,19 @@ export function parameterize(
   existingParams: number,
 ): { ok: true; value: SqlTransformation } | { ok: false; reason: SqlRejection } {
   const reject = (reason: SqlRejection) => ({ ok: false as const, reason });
-  const all = parts.join(' ');
+  // ADR-051: one `;` that ends the query separates nothing. It is set aside and put back at the end.
+  const rest = [...parts];
+  const tail = rest.pop() ?? '';
+  const end = /;\s*$/.exec(tail)?.[0] ?? '';
+  rest.push(tail.slice(0, tail.length - end.length));
+  const all = rest.join(' ');
   if (all.includes(';')) return reject('MULTIPLE_STATEMENTS');
   // Backslash escapes change where a literal ends, depending on the server mode.
   if (all.includes('\\') || all.includes('??')) return reject('UNSUPPORTED_CONTEXT');
-  if (!DML.test(parts[0] ?? '')) return reject('UNSUPPORTED_STATEMENT');
+  if (!DML.test(rest[0] ?? '')) return reject('UNSUPPORTED_STATEMENT');
   const n = parts.length - 1;
   if (n < 1) return reject('UNSUPPORTED_CONTEXT');
 
-  const rest = [...parts];
   const params: ExpectedParam[] = [];
   let query = '';
   let state: Lexical = 'code';
@@ -141,10 +145,13 @@ export function parameterize(
     rest[i + 1] = right;
   }
   const last = rest[n] as string;
-  query += last;
+  const closing = lex(last, state);
+  // Inside a comment or a quoted text, that `;` does not end the statement.
+  if (end !== '' && closing.state !== 'code') return reject('MULTIPLE_STATEMENTS');
+  query += last + end;
 
   if (driver === 'mysql2') {
-    takeExisting(lex(last, state).marks);
+    takeExisting(closing.marks);
     if (existing !== existingParams) return reject('UNSUPPORTED_PLACEHOLDERS');
   } else {
     const used = new Set([...all.matchAll(/\$(\d+)/g)].map((m) => Number(m[1])));

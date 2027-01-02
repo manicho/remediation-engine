@@ -12,6 +12,7 @@ Las versiones v1.0.1, v1.1, v1.2, v1.3, v1.3.1, v1.3.2, v1.4.0, v1.4.1, v1.4.2, 
 
 - **C4**: la señal de arreglo revertido acierta con las dependencias de 120 historiales públicos ([ADR-045](adr/ADR-045-medicion-de-la-senal-de-arreglo-revertido.md)). Conectarla al bucle de mejora sigue esperando desenlaces de SQLi de repositorios adoptantes y el motivo de cada reversión ([ADR-043](adr/ADR-043-senal-de-arreglo-revertido.md)).
 - **Varias dependencias a la vez**: se descarta por ahora. Solo hacía falta en 3 de las 37 dependencias transitivas sin arreglar de una réplica ([limitaciones](limitaciones.md#arreglos)).
+- **Más SQLi en código real**: medido en 2 100 repositorios públicos. Ya se acepta el `;` final ([ADR-051](adr/ADR-051-punto-y-coma-final-en-sqli.md)). Detectar consultas guardadas en una variable y archivos que no importan el driver queda por decidir.
 - **C6**: Haiku por defecto espera a que cumpla D1 de forma sostenida. En la primera medición con el prompt actual lo cumple en dos de las seis clases ([estado](#c6-haiku-por-defecto-donde-lo-supere-según-los-datos)).
 - **B7**: que una corrección de una línea antigua no mueva `v1` solo se puede probar cuando exista v2.
 

@@ -302,7 +302,7 @@ Todas las políticas son ✅ aprobadas (D8). Los valores son **por defecto** y c
 |---|---|---|
 | Elegibilidad | Solo reglas propias con `remediable: true` y `patternId` en lista permitida. | `ABSTAIN_PATTERN_NOT_SUPPORTED` |
 | Posición de identificador | La interpolación ocupa posición de tabla, columna, `ORDER BY`, etc. | `ABSTAIN_IDENTIFIER_POSITION` |
-| Varias sentencias | Separador `;` en partes estáticas. | `ABSTAIN_MULTIPLE_STATEMENTS` |
+| Varias sentencias | Separador `;` en partes estáticas, salvo uno al final de la consulta ([ADR-051](adr/ADR-051-punto-y-coma-final-en-sqli.md)). | `ABSTAIN_MULTIPLE_STATEMENTS` |
 | Consulta construida fuera | El argumento es un identificador inicializado en otra función o archivo. | `ABSTAIN_QUERY_BUILT_ELSEWHERE` |
 | Rutas excluidas | Tests, `vendor`, generados, minificados (configurable). | `ABSTAIN_EXCLUDED_PATH` |
 | Secreto en la región | La región contiene un hallazgo de gitleaks o un literal que el detector propio marca ([ADR-031](adr/ADR-031-detector-propio-de-secretos.md)); nunca se envía al modelo. | `ABSTAIN_SECRET_IN_CONTEXT` (D21) |
